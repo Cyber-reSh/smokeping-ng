@@ -1,0 +1,61 @@
+// Command spng is the Smokeping-ng server and agent.
+package main
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"sort"
+)
+
+// version is set at build time with -ldflags "-X main.version=1.2.3".
+var version = "dev"
+
+// command is one subcommand of spng.
+type command struct {
+	summary string
+	run     func(args []string, out io.Writer) int
+}
+
+// commands lists every subcommand. Later stages register more entries.
+var commands = map[string]command{
+	"version": {
+		summary: "print the version",
+		run: func(_ []string, out io.Writer) int {
+			fmt.Fprintln(out, version)
+			return 0
+		},
+	},
+}
+
+// run dispatches args to a subcommand and returns the process exit code.
+func run(args []string, out io.Writer) int {
+	if len(args) == 0 {
+		usage(out)
+		return 2
+	}
+	cmd, ok := commands[args[0]]
+	if !ok {
+		fmt.Fprintf(out, "Unknown command %q. Run one of the commands below.\n", args[0])
+		usage(out)
+		return 2
+	}
+	return cmd.run(args[1:], out)
+}
+
+// usage prints the usage line and the list of subcommands.
+func usage(out io.Writer) {
+	fmt.Fprintln(out, "Usage: spng <command>")
+	names := make([]string, 0, len(commands))
+	for name := range commands {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		fmt.Fprintf(out, "  %-10s %s\n", name, commands[name].summary)
+	}
+}
+
+func main() {
+	os.Exit(run(os.Args[1:], os.Stdout))
+}

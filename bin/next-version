@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Computes the next version from the current one and the labels of a pull request.
+#
+#   bin/next-version <version> [<labels>]
+#
+# <version> has the form MAJOR.MINOR.PATCH. <labels> is a comma-separated list of the pull request labels.
+# "major" raises the first number and resets the other two, "minor" raises the second and resets the third,
+# "patch" raises the third. With several of these labels the highest wins. Without any of them "patch" applies.
+# The flow lives in .github/workflows/release.yml.
+set -euo pipefail
+
+version="${1:-}"
+labels="${2:-}"
+
+if [[ ! "$version" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+  echo "The version \"$version\" does not have the form MAJOR.MINOR.PATCH, for example 0.1.0. Please check the VERSION file." >&2
+  exit 1
+fi
+major="${BASH_REMATCH[1]}"
+minor="${BASH_REMATCH[2]}"
+patch="${BASH_REMATCH[3]}"
+
+level="patch"
+IFS=',' read -r -a names <<< "$labels"
+for name in "${names[@]:-}"; do
+  name="$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
+  if [[ "$name" == "major" ]]; then
+    level="major"
+  elif [[ "$name" == "minor" && "$level" != "major" ]]; then
+    level="minor"
+  fi
+done
+
+case "$level" in
+  major) printf '%d.0.0\n' $((major + 1)) ;;
+  minor) printf '%d.%d.0\n' "$major" $((minor + 1)) ;;
+  *) printf '%d.%d.%d\n' "$major" "$minor" $((patch + 1)) ;;
+esac
