@@ -95,6 +95,10 @@ func Registry() []Setting {
 			Help: "Minutes an account stays locked after too many failed logins.",
 		},
 		{
+			Key: "graph.default_range_hours", Default: "3", Kind: KindInt, Unit: "h", Min: bound(1), Max: bound(8760),
+			Help: "Hours a graph shows when the browser does not ask for a range.",
+		},
+		{
 			Key: "graph.default_points", Default: "800", Kind: KindInt, Min: bound(50), Max: bound(5000),
 			Help: "Number of points a graph asks for when the browser does not say. More points give finer detail and more data to load.",
 		},

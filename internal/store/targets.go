@@ -132,6 +132,23 @@ func (s *Store) ListTargets(ctx context.Context) ([]Target, error) {
 	return out, rows.Err()
 }
 
+// GetTarget returns one target or ErrNotFound.
+func (s *Store) GetTarget(ctx context.Context, id int64) (Target, error) {
+	var t Target
+	var ms int64
+	err := s.db.QueryRowContext(ctx,
+		"SELECT id, COALESCE(parent_id, 0), kind, name, address, created_at FROM targets WHERE id = ?", id).
+		Scan(&t.ID, &t.ParentID, &t.Kind, &t.Name, &t.Address, &ms)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Target{}, notFound("item", id)
+	}
+	if err != nil {
+		return Target{}, err
+	}
+	t.CreatedAt = time.UnixMilli(ms).UTC()
+	return t, nil
+}
+
 // RenameTarget changes the name of a target.
 func (s *Store) RenameTarget(ctx context.Context, id int64, name string) error {
 	name, err := cleanName(name)

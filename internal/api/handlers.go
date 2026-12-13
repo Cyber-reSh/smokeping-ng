@@ -1,0 +1,392 @@
+package api
+
+import (
+	"fmt"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/brightcolor/smokeping-ng/internal/apperr"
+	"github.com/brightcolor/smokeping-ng/internal/auth"
+	"github.com/brightcolor/smokeping-ng/internal/config"
+	"github.com/brightcolor/smokeping-ng/internal/detect"
+	"github.com/brightcolor/smokeping-ng/internal/store"
+)
+
+// ---- session and setup ----
+
+type credentials struct {
+	Code     string `json:"code"`
+	Username string `json:"username"`
+	Password string `json:"password"`
+}
+
+func (s *server) setup(w http.ResponseWriter, r *http.Request) {
+	var req credentials
+	if err := decode(w, r, &req); err != nil {
+		writeError(w, r, err)
+		return
+	}
+	sess, err := s.Auth.CreateFirstAdmin(r.Context(), req.Code, req.Username, req.Password)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	s.setupDone.Store(true)
+	s.setSessionCookie(w, r, sess)
+	writeJSON(w, http.StatusOK, map[string]any{"user": sess.User})
+}
+
+func (s *server) login(w http.ResponseWriter, r *http.Request) {
+	var req credentials
+	if err := decode(w, r, &req); err != nil {
+		writeError(w, r, err)
+		return
+	}
+	sess, err := s.Auth.Login(r.Context(), req.Username, req.Password)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	s.setSessionCookie(w, r, sess)
+	writeJSON(w, http.StatusOK, map[string]any{"user": sess.User})
+}
+
+func (s *server) logout(w http.ResponseWriter, r *http.Request) {
+	if c, err := r.Cookie(s.Auth.CookieName()); err == nil {
+		_ = s.Auth.Logout(r.Context(), c.Value)
+	}
+	s.clearSessionCookie(w, r)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *server) whoami(w http.ResponseWriter, _ *http.Request, u auth.User) {
+	writeJSON(w, http.StatusOK, map[string]any{"user": u})
+}
+
+// ---- targets ----
+
+type checkView struct {
+	store.Check
+	LastError string `json:"lastError,omitempty"`
+}
+
+func (s *server) checkViews(r *http.Request) ([]checkView, error) {
+	checks, err := s.Store.ListChecks(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	out := make([]checkView, 0, len(checks))
+	for _, c := range checks {
+		v := checkView{Check: c}
+		v.LastError, _ = s.Scheduler.LastError(c.ID)
+		out = append(out, v)
+	}
+	return out, nil
+}
+
+func (s *server) listTargets(w http.ResponseWriter, r *http.Request, _ auth.User) {
+	targets, err := s.Store.ListTargets(r.Context())
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	checks, err := s.checkViews(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	if targets == nil {
+		targets = []store.Target{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"targets": targets, "checks": checks})
+}
+
+type createTargetRequest struct {
+	ParentID int64                  `json:"parentId"`
+	Kind     string                 `json:"kind"`
+	Name     string                 `json:"name"`
+	Address  string                 `json:"address"`
+	Checks   []detect.CheckProposal `json:"checks"`
+}
+
+// knownCheckKinds are the check kinds this version can run.
+var knownCheckKinds = map[string]bool{"icmp": true}
+
+func (s *server) createTarget(w http.ResponseWriter, r *http.Request, _ auth.User) {
+	var req createTargetRequest
+	if err := decode(w, r, &req); err != nil {
+		writeError(w, r, err)
+		return
+	}
+	vals := s.Settings.Current()
+	t := store.Target{ParentID: req.ParentID, Kind: req.Kind, Name: req.Name}
+	var checks []store.Check
+
+	switch req.Kind {
+	case store.KindFolder:
+	case store.KindHost:
+		host, err := detect.Normalize(req.Address)
+		if err != nil {
+			writeError(w, r, err)
+			return
+		}
+		t.Address = host
+		if strings.TrimSpace(t.Name) == "" {
+			t.Name = host
+		}
+		proposals := req.Checks
+		if len(proposals) == 0 {
+			proposals = []detect.CheckProposal{{Kind: "icmp"}}
+		}
+		for _, p := range proposals {
+			if !knownCheckKinds[p.Kind] {
+				writeError(w, r, apperr.New("unknown_check_kind",
+					fmt.Sprintf("The check kind %q is not available in this version.", p.Kind), "Use icmp."))
+				return
+			}
+			step := p.StepSeconds
+			if step != 0 {
+				if err := config.Validate("check.step_seconds", strconv.Itoa(step)); err != nil {
+					writeError(w, r, err)
+					return
+				}
+				// A step equal to the setting is stored as 0, so the check keeps following the setting.
+				if step == vals.Int("check.step_seconds") {
+					step = 0
+				}
+			}
+			checks = append(checks, store.Check{Kind: p.Kind, StepSeconds: step, Enabled: true})
+		}
+	default:
+		writeError(w, r, apperr.New("invalid_kind", fmt.Sprintf("The kind %q is unknown.", req.Kind), "Use folder or host."))
+		return
+	}
+
+	created, err := s.Store.CreateTarget(r.Context(), t)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	var made []checkView
+	for _, c := range checks {
+		c.TargetID = created.ID
+		saved, err := s.Store.CreateCheck(r.Context(), c)
+		if err != nil {
+			_ = s.Store.DeleteTarget(r.Context(), created.ID) // leave nothing half-created behind
+			writeError(w, r, err)
+			return
+		}
+		made = append(made, checkView{Check: saved})
+	}
+	s.reloadScheduler(r.Context())
+	writeJSON(w, http.StatusCreated, map[string]any{"target": created, "checks": made})
+}
+
+type patchTargetRequest struct {
+	Name     *string `json:"name"`
+	ParentID *int64  `json:"parentId"`
+}
+
+func (s *server) patchTarget(w http.ResponseWriter, r *http.Request, _ auth.User) {
+	id, err := parseID(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	var req patchTargetRequest
+	if err := decode(w, r, &req); err != nil {
+		writeError(w, r, err)
+		return
+	}
+	if req.ParentID != nil {
+		if err := s.Store.MoveTarget(r.Context(), id, *req.ParentID); err != nil {
+			writeError(w, r, err)
+			return
+		}
+	}
+	if req.Name != nil {
+		if err := s.Store.RenameTarget(r.Context(), id, *req.Name); err != nil {
+			writeError(w, r, err)
+			return
+		}
+	}
+	t, err := s.Store.GetTarget(r.Context(), id)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	s.reloadScheduler(r.Context())
+	writeJSON(w, http.StatusOK, map[string]any{"target": t})
+}
+
+func (s *server) deleteTarget(w http.ResponseWriter, r *http.Request, _ auth.User) {
+	id, err := parseID(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	if err := s.Store.DeleteTarget(r.Context(), id); err != nil {
+		writeError(w, r, err)
+		return
+	}
+	s.reloadScheduler(r.Context())
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *server) detect(w http.ResponseWriter, r *http.Request, _ auth.User) {
+	var req struct {
+		Input string `json:"input"`
+	}
+	if err := decode(w, r, &req); err != nil {
+		writeError(w, r, err)
+		return
+	}
+	sg, err := detect.Suggest(r.Context(), req.Input, s.Resolver, s.Probe, s.Settings.Current())
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, sg)
+}
+
+// ---- series ----
+
+// parseTimeParam reads a time as RFC 3339 or as a duration relative to now such as -3h.
+func parseTimeParam(name, value string, def, now time.Time) (time.Time, error) {
+	if value == "" {
+		return def, nil
+	}
+	if strings.HasPrefix(value, "-") || strings.HasPrefix(value, "+") {
+		if d, err := time.ParseDuration(value); err == nil {
+			return now.Add(d), nil
+		}
+	}
+	t, err := time.Parse(time.RFC3339, value)
+	if err != nil {
+		return time.Time{}, apperr.New("invalid_time",
+			fmt.Sprintf("The value %q for %s is not a time.", value, name),
+			"Use a time like 2026-12-13T10:00:00Z, or a duration relative to now like -3h.")
+	}
+	return t, nil
+}
+
+func (s *server) series(w http.ResponseWriter, r *http.Request, _ auth.User) {
+	id, err := parseID(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	t, err := s.Store.GetTarget(r.Context(), id)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	if t.Kind != store.KindHost {
+		writeError(w, r, apperr.New("target_not_host", fmt.Sprintf("%q is a folder; graphs exist for hosts.", t.Name), "Open a host inside the folder."))
+		return
+	}
+	checks, err := s.Store.ListChecks(r.Context())
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	var chosen *store.Check
+	for i := range checks {
+		if checks[i].TargetID == id && checks[i].Enabled {
+			chosen = &checks[i]
+			break
+		}
+	}
+	if chosen == nil {
+		writeError(w, r, apperr.New("no_check", fmt.Sprintf("The host %q has no active check.", t.Name), "Add a check to the host or enable it."))
+		return
+	}
+
+	vals := s.Settings.Current()
+	now := s.Now().UTC()
+	q := r.URL.Query()
+	to, err := parseTimeParam("to", q.Get("to"), now, now)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	from, err := parseTimeParam("from", q.Get("from"), to.Add(-vals.Duration("graph.default_range_hours")), now)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	if !from.Before(to) {
+		writeError(w, r, apperr.New("invalid_range", "The start of the range (from) must lie before its end (to).", "Swap the two values or choose a longer range."))
+		return
+	}
+	limit := vals.Int("api.max_series_points")
+	maxPoints := vals.Int("graph.default_points")
+	if v := q.Get("max_points"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 {
+			writeError(w, r, apperr.New("invalid_max_points", fmt.Sprintf("The value %q for max_points is not a positive whole number.", v), "Pass a number such as 800."))
+			return
+		}
+		maxPoints = n
+	}
+	if maxPoints > limit {
+		maxPoints = limit
+	}
+
+	series, err := s.Store.Series(r.Context(), chosen.ID, from, to, maxPoints)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	lastErr, _ := s.Scheduler.LastError(chosen.ID)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"targetId": id, "checkId": chosen.ID, "bucketSeconds": series.BucketSeconds,
+		"from": from, "to": to, "points": series.Points, "lastError": lastErr,
+	})
+}
+
+// ---- settings ----
+
+func (s *server) listSettings(w http.ResponseWriter, _ *http.Request, _ auth.User) {
+	writeJSON(w, http.StatusOK, map[string]any{"settings": s.Settings.Items(), "problems": s.Settings.Problems()})
+}
+
+func (s *server) itemFor(key string) (any, bool) {
+	for _, it := range s.Settings.Items() {
+		if it.Key == key {
+			return it, true
+		}
+	}
+	return nil, false
+}
+
+func (s *server) putSetting(w http.ResponseWriter, r *http.Request, _ auth.User) {
+	key := r.PathValue("key")
+	var req struct {
+		Value string `json:"value"`
+	}
+	if err := decode(w, r, &req); err != nil {
+		writeError(w, r, err)
+		return
+	}
+	if err := s.Settings.Set(r.Context(), key, req.Value); err != nil {
+		writeError(w, r, err)
+		return
+	}
+	s.reloadScheduler(r.Context())
+	item, _ := s.itemFor(key)
+	writeJSON(w, http.StatusOK, item)
+}
+
+func (s *server) resetSetting(w http.ResponseWriter, r *http.Request, _ auth.User) {
+	key := r.PathValue("key")
+	if err := s.Settings.Reset(r.Context(), key); err != nil {
+		writeError(w, r, err)
+		return
+	}
+	s.reloadScheduler(r.Context())
+	item, _ := s.itemFor(key)
+	writeJSON(w, http.StatusOK, item)
+}

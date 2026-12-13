@@ -275,3 +275,16 @@ func TestOpenUnwritablePathGivesReadableError(t *testing.T) {
 		t.Fatal("expected an error")
 	}
 }
+
+func TestGetTarget(t *testing.T) {
+	s := openTemp(t)
+	ctx := context.Background()
+	h := mustTarget(t, s, 0, "host", "H", "192.0.2.1")
+	got, err := s.GetTarget(ctx, h.ID)
+	if err != nil || got.Name != "H" || got.Address != "192.0.2.1" || got.Kind != "host" {
+		t.Fatalf("GetTarget = %+v, %v", got, err)
+	}
+	if _, err := s.GetTarget(ctx, 9999); !errors.Is(err, ErrNotFound) {
+		t.Errorf("unknown id: err = %v, want ErrNotFound", err)
+	}
+}
