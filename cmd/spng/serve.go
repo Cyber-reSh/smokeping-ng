@@ -21,6 +21,7 @@ import (
 	"github.com/brightcolor/smokeping-ng/internal/scheduler"
 	"github.com/brightcolor/smokeping-ng/internal/settings"
 	"github.com/brightcolor/smokeping-ng/internal/store"
+	"github.com/brightcolor/smokeping-ng/internal/svc"
 	"github.com/brightcolor/smokeping-ng/web"
 )
 
@@ -64,11 +65,30 @@ func serve(ctx context.Context, args []string, out io.Writer) int {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	fs.SetOutput(out)
 	configFile := configFlag(fs)
+	serviceName := fs.String("service-name", svc.DefaultName, "name the service manager knows this program by; set by spng install")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
+	if svc.UnderServiceManager() {
+		// The service manager starts and stops the server; its stop request replaces the signals.
+		return svc.RunAsService(*serviceName, serviceStopWait(*configFile), func(c context.Context) int {
+			return serveUntil(c, *configFile, out)
+		})
+	}
+	return serveUntil(ctx, *configFile, out)
+}
 
-	st, mgr, err := boot(ctx, *configFile)
+// serviceStopWait is how long the service manager waits for a clean stop: the shutdown timeout plus a margin.
+func serviceStopWait(configFile string) time.Duration {
+	v, err := config.Load(configFile, os.Getenv, nil)
+	if err != nil {
+		return 15 * time.Second
+	}
+	return v.Duration("server.shutdown_timeout_seconds") + 5*time.Second
+}
+
+func serveUntil(ctx context.Context, configFile string, out io.Writer) int {
+	st, mgr, err := boot(ctx, configFile)
 	if err != nil {
 		return fail(out, err)
 	}
