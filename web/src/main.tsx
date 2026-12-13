@@ -1,5 +1,5 @@
 import { render } from 'preact'
-import { App } from './App'
+import { App, ErrorBoundary } from './App'
 import './styles.css'
 
-render(<App />, document.getElementById('app') as HTMLElement)
+render(<ErrorBoundary><App /></ErrorBoundary>, document.getElementById('app') as HTMLElement)

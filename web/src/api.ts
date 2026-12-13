@@ -55,6 +55,7 @@ export interface SettingItem {
   help: string
   options?: string[]
   allowEmpty?: boolean
+  restart?: boolean
 }
 export interface User {
   id: number
@@ -168,7 +169,11 @@ export const api = {
     request<{ target: Target; checks: Check[] }>('POST', `${base}/targets`, body),
   patchTarget: (id: number, body: { name?: string; parentId?: number }) => request<{ target: Target }>('PATCH', `${base}/targets/${id}`, body),
   deleteTarget: (id: number) => request<void>('DELETE', `${base}/targets/${id}`),
-  detect: (input: string) => request<Suggestion>('POST', `${base}/detect`, { input }),
+  detect: async (input: string) => {
+    const r = await request<Suggestion>('POST', `${base}/detect`, { input })
+    // The server leaves out empty lists; the interface works with real lists.
+    return { ...r, addresses: r.addresses ?? [], checks: r.checks ?? [], notes: r.notes ?? [] }
+  },
   series: async (id: number, from: string, to: string, maxPoints: number) => {
     const r = await request<SeriesResponse>('GET', `${base}/targets/${id}/series?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&max_points=${maxPoints}`)
     // A round without answers has no rank list; the graph code works with an empty list.

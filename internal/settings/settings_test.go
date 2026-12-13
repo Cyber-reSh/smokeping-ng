@@ -140,3 +140,18 @@ func TestInvalidSavedValueDoesNotPreventStart(t *testing.T) {
 		t.Errorf("the ignored value must be reported: %v", m.Problems())
 	}
 }
+
+func TestItemsMarkSettingsThatNeedARestart(t *testing.T) {
+	st, _ := open(t)
+	m, _ := New(context.Background(), st, "", noEnv)
+	restart := map[string]bool{}
+	for _, it := range m.Items() {
+		restart[it.Key] = it.Restart
+	}
+	if !restart["server.listen"] || !restart["data.dir"] {
+		t.Errorf("server.listen and data.dir are read at start: %v", restart)
+	}
+	if restart["check.step_seconds"] {
+		t.Error("check.step_seconds applies right away")
+	}
+}

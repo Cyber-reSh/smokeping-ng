@@ -23,7 +23,8 @@ type Item struct {
 	Max        *float64 `json:"max,omitempty"`
 	Options    []string `json:"options,omitempty"`
 	AllowEmpty bool     `json:"allowEmpty,omitempty"`
-	Saved      bool     `json:"saved"` // true when an administrator saved a value in the interface
+	Restart    bool     `json:"restart,omitempty"` // a change takes effect after a restart
+	Saved      bool     `json:"saved"`             // true when an administrator saved a value in the interface
 }
 
 // Manager resolves and stores settings.
@@ -162,7 +163,7 @@ func (m *Manager) Items() []Item {
 		_, saved := m.saved[s.Key]
 		it := Item{
 			Key: s.Key, Value: m.vals.String(s.Key), Default: s.Default, Help: s.Help,
-			Unit: s.Unit, Min: s.Min, Max: s.Max, Options: s.Options, AllowEmpty: s.AllowEmpty, Saved: saved,
+			Unit: s.Unit, Min: s.Min, Max: s.Max, Options: s.Options, AllowEmpty: s.AllowEmpty, Restart: s.Restart, Saved: saved,
 		}
 		switch s.Kind {
 		case config.KindInt:

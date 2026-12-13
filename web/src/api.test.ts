@@ -66,6 +66,13 @@ describe('request', () => {
     expect(seen).toHaveBeenCalledTimes(1)
     off()
   })
+  it('gives detect answers real lists even when the server leaves them out', async () => {
+    mockFetch(200, '{"name":"a","host":"a","reachable":true}')
+    const r = await api.detect('a')
+    expect(r.notes).toEqual([])
+    expect(r.checks).toEqual([])
+    expect(r.addresses).toEqual([])
+  })
   it('accepts 204 without a body', async () => {
     mockFetch(204, '')
     await expect(api.deleteTarget(3)).resolves.toBeNull()

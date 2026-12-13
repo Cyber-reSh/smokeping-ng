@@ -20,7 +20,7 @@ function Row({ item, onChanged }: { item: SettingItem; onChanged: (i: SettingIte
   return (
     <div class="setting">
       <label for={id}><code>{item.key}</code></label>
-      <p class="muted small">{item.help} {bounds}</p>
+      <p class="muted small">{item.help} {bounds}{item.restart ? ' ' + t('A change takes effect after the server restarts.') : ''}</p>
       <div class="setting-input">
         {item.options ? (
           <select id={id} value={value} onChange={(e) => setValue(e.currentTarget.value)}>{item.options.map((o) => <option key={o}>{o}</option>)}</select>
@@ -48,7 +48,7 @@ export function Settings() {
   for (const i of items) groups.set(i.key.split('.')[0] ?? '', [...(groups.get(i.key.split('.')[0] ?? '') ?? []), i])
   return (
     <section class="page">
-      <header class="page-head"><div><h1>{t('Settings')}</h1><p class="muted">{t('Changes apply right away. Values set through the environment or a file can be overridden here; Reset returns to the default.')}</p></div></header>
+      <header class="page-head"><div><h1>{t('Settings')}</h1><p class="muted">{t('Most changes apply right away; settings marked with a restart note are read when the server starts. Values set through the environment or a file can be overridden here; Reset returns to the default.')}</p></div></header>
       <Alert error={error} />
       {problems.map((p) => <Alert key={p} error={p} kind="warning" />)}
       {[...groups].map(([group, list]) => (

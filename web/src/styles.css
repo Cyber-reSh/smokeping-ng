@@ -18,7 +18,7 @@
   --graph-bg: #ffffff;
   --graph-grid: #e6e9ee;
   --graph-text: #5b6472;
-  --graph-smoke: rgba(40, 48, 60, 0.12);
+  --graph-smoke: rgba(40, 48, 60, 0.16);
   --graph-outage: rgba(224, 48, 48, 0.14);
   --graph-hover: #16191d;
   --graph-selection: rgba(11, 122, 91, 0.18);
@@ -42,7 +42,7 @@
   --graph-bg: #171b21;
   --graph-grid: #262d37;
   --graph-text: #94a0af;
-  --graph-smoke: rgba(200, 212, 228, 0.1);
+  --graph-smoke: rgba(200, 212, 228, 0.14);
   --graph-outage: rgba(255, 90, 90, 0.2);
   --graph-hover: #e8ebef;
   --graph-selection: rgba(60, 207, 159, 0.22);
@@ -67,7 +67,7 @@
     --graph-bg: #171b21;
     --graph-grid: #262d37;
     --graph-text: #94a0af;
-    --graph-smoke: rgba(200, 212, 228, 0.1);
+    --graph-smoke: rgba(200, 212, 228, 0.14);
     --graph-outage: rgba(255, 90, 90, 0.2);
     --graph-hover: #e8ebef;
     --graph-selection: rgba(60, 207, 159, 0.22);

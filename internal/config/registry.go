@@ -22,6 +22,7 @@ type Setting struct {
 	Min, Max   *float64 // for KindInt
 	Options    []string // for KindString: the allowed values; empty means any
 	AllowEmpty bool     // an empty value is valid (and is the default)
+	Restart    bool     // the value is read once at start; a change takes effect after a restart
 	rule       func(value string) *ruleError
 }
 
@@ -31,19 +32,19 @@ func bound(v float64) *float64 { return &v }
 func Registry() []Setting {
 	return []Setting{
 		{
-			Key: "server.listen", Default: ":8080", Kind: KindString, rule: ruleListen,
+			Key: "server.listen", Restart: true, Default: ":8080", Kind: KindString, rule: ruleListen,
 			Help: "Address and port the web interface and API listen on, for example :8080 or 127.0.0.1:8080.",
 		},
 		{
-			Key: "server.read_header_timeout_seconds", Default: "10", Kind: KindInt, Unit: "s", Min: bound(1), Max: bound(300),
+			Key: "server.read_header_timeout_seconds", Restart: true, Default: "10", Kind: KindInt, Unit: "s", Min: bound(1), Max: bound(300),
 			Help: "Seconds a client may take to send its request headers before the connection is closed.",
 		},
 		{
-			Key: "server.shutdown_timeout_seconds", Default: "10", Kind: KindInt, Unit: "s", Min: bound(1), Max: bound(300),
+			Key: "server.shutdown_timeout_seconds", Restart: true, Default: "10", Kind: KindInt, Unit: "s", Min: bound(1), Max: bound(300),
 			Help: "Seconds the server waits for running requests when it stops.",
 		},
 		{
-			Key: "data.dir", Default: "./data", Kind: KindString,
+			Key: "data.dir", Restart: true, Default: "./data", Kind: KindString,
 			Help: "Folder where the database and other files are stored. It must be writable by the service user.",
 		},
 		{

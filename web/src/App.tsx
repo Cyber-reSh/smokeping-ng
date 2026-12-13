@@ -1,5 +1,6 @@
+import { Component } from 'preact'
 import { useCallback, useEffect, useState } from 'preact/hooks'
-import { api, onUnauthenticated, type Check, type Target, type User } from './api'
+import { api, ApiError, onUnauthenticated, type Check, type Target, type User } from './api'
 import { AddEndpoint } from './components/AddEndpoint'
 import { Alert } from './components/Alert'
 import { Tree } from './components/Tree'
@@ -17,6 +18,26 @@ type Phase = 'loading' | 'setup' | 'login' | 'ready' | 'down'
 function applyTheme(theme: string | null) {
   if (theme) document.documentElement.setAttribute('data-theme', theme)
   else document.documentElement.removeAttribute('data-theme')
+}
+
+/** Catches errors while a page is drawn and shows what to do instead of a blank screen. */
+export class ErrorBoundary extends Component<{ children?: preact.ComponentChildren }, { failed: boolean }> {
+  state = { failed: false }
+  componentDidCatch(err: unknown) {
+    console.error('The interface failed to draw a page', err)
+    this.setState({ failed: true })
+  }
+  render() {
+    if (!this.state.failed) return this.props.children
+    return (
+      <main class="auth">
+        <div class="auth-card">
+          <Alert error={new ApiError('render_failed', t('The page could not be displayed.'), t('Reload the page. If it happens again, report it together with what you did before.'), 0)} />
+          <button class="primary" onClick={() => location.reload()}>{t('Reload')}</button>
+        </div>
+      </main>
+    )
+  }
 }
 
 export function App() {
