@@ -1,0 +1,104 @@
+package config
+
+import (
+	"fmt"
+	"net"
+	"net/netip"
+	"regexp"
+	"strconv"
+	"strings"
+)
+
+// ruleError is the result of a failed setting-specific rule.
+type ruleError struct{ message, hint string }
+
+// splitStrict splits a comma-separated value and reports empty items, which a plain list would hide.
+func splitStrict(value string) ([]string, *ruleError) {
+	parts := strings.Split(value, ",")
+	for i, p := range parts {
+		parts[i] = strings.TrimSpace(p)
+		if parts[i] == "" {
+			return nil, &ruleError{"the list contains an empty item.", "Remove the extra comma."}
+		}
+	}
+	return parts, nil
+}
+
+func ruleListen(value string) *ruleError {
+	_, port, err := net.SplitHostPort(value)
+	if err != nil {
+		return &ruleError{fmt.Sprintf("%q is not an address with a port.", value), "Use the form :8080 or 127.0.0.1:8080."}
+	}
+	n, err := strconv.Atoi(port)
+	if err != nil || n < 1 || n > 65535 {
+		return &ruleError{fmt.Sprintf("the port %q is not a number from 1 to 65535.", port), "Use a port such as 8080."}
+	}
+	return nil
+}
+
+func ruleRollups(value string) *ruleError {
+	parts, re := splitStrict(value)
+	if re != nil {
+		return re
+	}
+	for _, p := range parts {
+		secs, days, ok := strings.Cut(p, ":")
+		s, err1 := strconv.Atoi(secs)
+		d, err2 := strconv.Atoi(days)
+		if !ok || err1 != nil || err2 != nil || s < 1 || d < 1 {
+			return &ruleError{fmt.Sprintf("%q is not a pair of bucket-seconds:days.", p), "Use positive numbers like 300:90."}
+		}
+	}
+	return nil
+}
+
+func ruleCIDRs(value string) *ruleError {
+	parts, re := splitStrict(value)
+	if re != nil {
+		return re
+	}
+	for _, p := range parts {
+		if _, err := netip.ParsePrefix(p); err != nil {
+			return &ruleError{fmt.Sprintf("%q is not a network in CIDR notation.", p), "Use a form like 10.0.0.0/8 or 2001:db8::/32."}
+		}
+	}
+	return nil
+}
+
+var (
+	colorPattern  = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+	cookiePattern = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+)
+
+func ruleLossColors(value string) *ruleError {
+	parts, re := splitStrict(value)
+	if re != nil {
+		return re
+	}
+	last := -1.0
+	for _, p := range parts {
+		share, color, ok := strings.Cut(p, ":")
+		f, err := strconv.ParseFloat(share, 64)
+		if !ok || err != nil || f < 0 || f > 1 {
+			return &ruleError{fmt.Sprintf("%q is not a loss-share:color pair with a share from 0 to 1.", p), "Use a form like 0.05:#2f8fe0."}
+		}
+		if !colorPattern.MatchString(color) {
+			return &ruleError{fmt.Sprintf("%q is not a color in #rrggbb form.", color), "Use a form like #2f8fe0."}
+		}
+		if f <= last {
+			return &ruleError{"the shares must rise from step to step.", "Sort the steps by share and remove duplicates."}
+		}
+		last = f
+	}
+	if last != 1 {
+		return &ruleError{"the last step must have the share 1.", "Add a final step such as 1:#e03030 so every loss has a color."}
+	}
+	return nil
+}
+
+func ruleCookieName(value string) *ruleError {
+	if !cookiePattern.MatchString(value) {
+		return &ruleError{fmt.Sprintf("%q contains characters a cookie name cannot have.", value), "Use letters, digits, underscore and hyphen only."}
+	}
+	return nil
+}
