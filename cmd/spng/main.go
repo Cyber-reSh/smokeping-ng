@@ -2,10 +2,13 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"sort"
+	"syscall"
 )
 
 // version is set at build time with -ldflags "-X main.version=1.2.3".
@@ -14,22 +17,28 @@ var version = "dev"
 // command is one subcommand of spng.
 type command struct {
 	summary string
-	run     func(args []string, out io.Writer) int
+	run     func(ctx context.Context, args []string, out io.Writer) int
 }
 
 // commands lists every subcommand. Later stages register more entries.
-var commands = map[string]command{
-	"version": {
-		summary: "print the version",
-		run: func(_ []string, out io.Writer) int {
-			fmt.Fprintln(out, version)
-			return 0
+var commands map[string]command
+
+func init() {
+	commands = map[string]command{
+		"version": {
+			summary: "print the version",
+			run: func(_ context.Context, _ []string, out io.Writer) int {
+				fmt.Fprintln(out, version)
+				return 0
+			},
 		},
-	},
+		"serve":      {summary: "run the server (web interface, API and measurements)", run: serve},
+		"setup-code": {summary: "print the one-time code for the first-run setup", run: setupCode},
+	}
 }
 
 // run dispatches args to a subcommand and returns the process exit code.
-func run(args []string, out io.Writer) int {
+func run(ctx context.Context, args []string, out io.Writer) int {
 	if len(args) == 0 {
 		usage(out)
 		return 2
@@ -40,7 +49,7 @@ func run(args []string, out io.Writer) int {
 		usage(out)
 		return 2
 	}
-	return cmd.run(args[1:], out)
+	return cmd.run(ctx, args[1:], out)
 }
 
 // usage prints the usage line and the list of subcommands.
@@ -57,5 +66,9 @@ func usage(out io.Writer) {
 }
 
 func main() {
-	os.Exit(run(os.Args[1:], os.Stdout))
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	code := run(ctx, os.Args[1:], os.Stdout)
+	stop()
+	os.Exit(code)
 }

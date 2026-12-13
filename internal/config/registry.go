@@ -35,6 +35,14 @@ func Registry() []Setting {
 			Help: "Address and port the web interface and API listen on, for example :8080 or 127.0.0.1:8080.",
 		},
 		{
+			Key: "server.read_header_timeout_seconds", Default: "10", Kind: KindInt, Unit: "s", Min: bound(1), Max: bound(300),
+			Help: "Seconds a client may take to send its request headers before the connection is closed.",
+		},
+		{
+			Key: "server.shutdown_timeout_seconds", Default: "10", Kind: KindInt, Unit: "s", Min: bound(1), Max: bound(300),
+			Help: "Seconds the server waits for running requests when it stops.",
+		},
+		{
 			Key: "data.dir", Default: "./data", Kind: KindString,
 			Help: "Folder where the database and other files are stored. It must be writable by the service user.",
 		},
