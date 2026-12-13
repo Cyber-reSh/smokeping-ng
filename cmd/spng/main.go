@@ -21,20 +21,16 @@ type command struct {
 }
 
 // commands lists every subcommand. Later stages register more entries.
-var commands map[string]command
-
-func init() {
-	commands = map[string]command{
-		"version": {
-			summary: "print the version",
-			run: func(_ context.Context, _ []string, out io.Writer) int {
-				fmt.Fprintln(out, version)
-				return 0
-			},
+var commands = map[string]command{
+	"version": {
+		summary: "print the version",
+		run: func(_ context.Context, _ []string, out io.Writer) int {
+			fmt.Fprintln(out, version)
+			return 0
 		},
-		"serve":      {summary: "run the server (web interface, API and measurements)", run: serve},
-		"setup-code": {summary: "print the one-time code for the first-run setup", run: setupCode},
-	}
+	},
+	"serve":      {summary: "run the server (web interface, API and measurements)", run: serve},
+	"setup-code": {summary: "print the one-time code for the first-run setup", run: setupCode},
 }
 
 // run dispatches args to a subcommand and returns the process exit code.

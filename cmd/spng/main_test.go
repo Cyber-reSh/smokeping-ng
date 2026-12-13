@@ -156,3 +156,45 @@ func TestServeReportsPortInUseReadably(t *testing.T) {
 		t.Errorf("exit %d, message %q", code, out.String())
 	}
 }
+
+func TestHealthURL(t *testing.T) {
+	for listen, want := range map[string]string{
+		":8080":          "http://127.0.0.1:8080/healthz",
+		"0.0.0.0:9000":   "http://127.0.0.1:9000/healthz",
+		"10.1.2.3:8081":  "http://10.1.2.3:8081/healthz",
+		"[::]:8080":      "http://127.0.0.1:8080/healthz",
+		"[::1]:8082":     "http://[::1]:8082/healthz",
+		"not-an-address": "http://127.0.0.1:8080/healthz",
+	} {
+		if got := healthURL(listen); got != want {
+			t.Errorf("healthURL(%q) = %q, want %q", listen, got, want)
+		}
+	}
+}
+
+func TestHealthcheckAgainstRunningAndMissingServer(t *testing.T) {
+	addr := freeAddr(t)
+	t.Setenv("SPNG_DATA_DIR", t.TempDir())
+	t.Setenv("SPNG_SERVER_LISTEN", addr)
+	var out bytes.Buffer
+	if code := run(context.Background(), []string{"healthcheck", "--timeout", "1s"}, &out); code == 0 || !strings.Contains(out.String(), "does not answer") {
+		t.Errorf("no server: exit %d, %q", code, out.String())
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan int, 1)
+	go func() { done <- run(ctx, []string{"serve"}, io.Discard) }()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		out.Reset()
+		if run(context.Background(), []string{"healthcheck", "--timeout", "1s"}, &out) == 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			cancel()
+			t.Fatalf("the healthcheck never succeeded: %s", out.String())
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	cancel()
+	<-done
+}

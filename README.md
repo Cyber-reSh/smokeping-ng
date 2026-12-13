@@ -1,28 +1,36 @@
 # Smokeping-ng
 
 Latency and availability monitoring with the smoke graph you know from SmokePing, rebuilt in Go.
-One binary (or one Docker image) brings the measuring engine, storage, web interface, REST API and an MCP server.
+One binary (or one Docker image) brings the measuring engine, storage, web interface and REST API.
 
-Current version: **@@VERSION@@**. Status: early development, stage 1 (core) in progress.
+Current version: **@@VERSION@@**. Status: stage 1 (core) is complete; the later stages are the roadmap below.
 
-## What it is
+## What works today
 
-- **The smoke graph stays.** A median line with shaded bands from the sorted pings of every round, line color by packet loss. Jitter and loss in one picture.
-- **Adding an endpoint takes seconds.** Enter a name or address, Smokeping-ng detects what is there and proposes checks. One click confirms.
-- **Modern checks.** Ping, DNS, HTTP(S) with certificate expiry, TCP, API with response assertions, MCP servers.
-- **New hosts find you.** DNS zones and name lists are watched, new names land in an inbox.
-- **API and MCP first.** Everything the web interface does is available through the REST API and the built-in MCP server.
+- **The smoke graph.** A median line with shaded bands from the sorted pings of every round, line color by packet loss, gaps and outages visible. Zoom by dragging, hover for exact values, a table view for screen readers.
+- **Adding an endpoint takes seconds.** Paste a host name, an IP address or a URL. Smokeping-ng extracts the host, resolves it, tests it and proposes a check. One click confirms.
+- **ICMP ping checks** with 20 pings per round by default, rolled up for long ranges (3 hours up to 360 days).
+- **A web interface** with folders, dark mode, setup and sign-in, and a settings page for every behavior of the server.
+- **A REST API** under `/api/v1` for everything the interface does.
 - **Small and fast.** A static binary, SQLite storage, no Perl, no RRDtool, no extra services.
+- **Easy to run.** A Docker image, or one file that installs itself as a service with `spng install`.
 
-The roadmap is in five stages: core, checks, discovery and alerts, API tokens and MCP, remote agents and Prometheus export.
+## Roadmap
+
+1. Core (done): ICMP, smoke graph, interface, API, service install.
+2. More checks: DNS, HTTP(S) with certificate expiry, TCP, API with response assertions, MCP servers.
+3. Discovery and alerts: watch DNS zones and name lists, new hosts land in an inbox; alert rules and notifications.
+4. API tokens, OpenAPI description and the built-in MCP server (read-only by default).
+5. Remote agents, Prometheus export, import from SmokePing RRD files.
 
 ## Install
 
-Documentation will appear with the first release. The plan:
+The full guide is in [docs/install.md](docs/install.md). The short version:
 
 ```sh
 # Docker
-docker run -d --name spng -p 8080:8080 -v spng-data:/data ghcr.io/brightcolor/smokeping-ng
+docker run -d --name spng -p 8080:8080 -v spng-data:/data \
+  --sysctl net.ipv4.ping_group_range="0 2147483647" ghcr.io/brightcolor/smokeping-ng
 
 # Single file, installs itself as a service
 sudo ./spng install

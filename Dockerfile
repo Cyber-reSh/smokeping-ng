@@ -1,0 +1,30 @@
+# Build the web interface, then the program with the interface embedded, then a small image that runs as a normal user.
+FROM node:22-alpine AS web
+WORKDIR /src/web
+COPY web/package.json web/package-lock.json ./
+RUN npm ci
+COPY web/ ./
+RUN npm run build
+
+FROM golang:1.26-alpine AS build
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+COPY --from=web /src/web/dist ./web/dist
+ARG VERSION=dev
+ENV CGO_ENABLED=0
+RUN go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/spng ./cmd/spng
+# The data folder belongs to the unprivileged user of the image, so a fresh volume is writable.
+RUN mkdir -p /out/data && chown 65532:65532 /out/data
+
+FROM gcr.io/distroless/static-debian12:nonroot
+COPY --from=build /out/spng /usr/local/bin/spng
+COPY --from=build --chown=65532:65532 /out/data /data
+ENV SPNG_DATA_DIR=/data SPNG_SERVER_LISTEN=:8080
+VOLUME /data
+EXPOSE 8080
+USER 65532:65532
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 CMD ["/usr/local/bin/spng", "healthcheck"]
+ENTRYPOINT ["/usr/local/bin/spng"]
+CMD ["serve"]

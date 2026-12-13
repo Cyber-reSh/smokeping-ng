@@ -15,12 +15,15 @@ type recSystem struct {
 	calls      []string
 }
 
-func (r *recSystem) IsPrivileged() bool               { return r.privileged }
-func (r *recSystem) FileExists(string) bool           { return false }
-func (r *recSystem) UserExists(string) bool           { return false }
-func (r *recSystem) AddUser(n, _ string) error        { r.calls = append(r.calls, "adduser "+n); return nil }
-func (r *recSystem) MkdirAll(p, _ string) error       { r.calls = append(r.calls, "mkdir "+p); return nil }
-func (r *recSystem) CopyExecutable(_, d string) error { r.calls = append(r.calls, "copy "+d); return nil }
+func (r *recSystem) IsPrivileged() bool         { return r.privileged }
+func (r *recSystem) FileExists(string) bool     { return false }
+func (r *recSystem) UserExists(string) bool     { return false }
+func (r *recSystem) AddUser(n, _ string) error  { r.calls = append(r.calls, "adduser "+n); return nil }
+func (r *recSystem) MkdirAll(p, _ string) error { r.calls = append(r.calls, "mkdir "+p); return nil }
+func (r *recSystem) CopyExecutable(_, d string) error {
+	r.calls = append(r.calls, "copy "+d)
+	return nil
+}
 func (r *recSystem) WriteFile(p string, _ []byte, _ os.FileMode) error {
 	r.calls = append(r.calls, "write "+p)
 	return nil

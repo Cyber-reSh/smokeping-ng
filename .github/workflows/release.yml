@@ -1,7 +1,7 @@
 # On merge of a pull request into main this assigns the next version: the level comes from the pull request
 # labels (major, minor or patch; without one of them patch applies). The VERSION file and the placeholder
 # @@VERSION@@ in the READMEs are set, one commit and an annotated tag vMAJOR.MINOR.PATCH follow.
-# Pull requests never touch VERSION. The tag starts the build and publishing workflow (build.yml).
+# Pull requests never touch VERSION. The last step starts the build and publishing workflow (build.yml) for the tag.
 #
 # The starting point is the version on main before the merge (first parent of the merge commit).
 # The commit carries [skip ci] so it triggers no further CI run. Runs of this flow wait for each other.
@@ -18,6 +18,7 @@ concurrency:
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
   release:
@@ -66,3 +67,10 @@ jobs:
           done
           git tag -a "v$NEW" -m "Version $NEW: $TITLE"
           git push origin "v$NEW"
+
+      # A tag pushed with the workflow token does not start other workflows, so the build is started explicitly.
+      - name: Start build and publishing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEW: ${{ steps.version.outputs.new }}
+        run: gh workflow run build.yml --ref "v$NEW"
