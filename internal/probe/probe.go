@@ -5,7 +5,13 @@ import (
 	"context"
 	"sync"
 	"time"
+
+	"github.com/brightcolor/smokeping-ng/internal/apperr"
 )
+
+// ErrHostUnresolvable is returned when the name of a target cannot be resolved to an address.
+// A target that cannot be resolved counts as unreachable, so callers store such a round as fully lost.
+var ErrHostUnresolvable = apperr.New("host_unresolvable", "The name could not be resolved to an IP address.", "Check the spelling of the name and the DNS settings.")
 
 // Options are the settings of one measurement round.
 type Options struct {

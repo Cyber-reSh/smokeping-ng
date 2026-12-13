@@ -43,6 +43,10 @@ func Registry() []Setting {
 			Help: "Seconds between two measurement rounds of a check. Shorter steps give finer graphs and more traffic.",
 		},
 		{
+			Key: "check.max_parallel", Default: "100", Kind: KindInt, Min: bound(1), Max: bound(10000),
+			Help: "Maximum number of checks that measure at the same moment. Lower it on small devices.",
+		},
+		{
 			Key: "probe.icmp.count", Default: "20", Kind: KindInt, Min: bound(3), Max: bound(100),
 			Help: "Number of pings sent per round. More pings make the smoke bands more detailed.",
 		},
@@ -61,6 +65,10 @@ func Registry() []Setting {
 		{
 			Key: "retention.rollups", Default: "300:90,3600:730,86400:3650", Kind: KindList, rule: ruleRollups,
 			Help: "Condensed levels as bucket-seconds:days pairs, for example 300:90 keeps 5-minute buckets for 90 days.",
+		},
+		{
+			Key: "retention.consolidate_interval_minutes", Default: "5", Kind: KindInt, Unit: "min", Min: bound(1), Max: bound(1440),
+			Help: "Minutes between two runs that condense old rounds and delete expired data.",
 		},
 		{
 			Key: "target.allowed_networks", Default: "", Kind: KindList, AllowEmpty: true, rule: ruleCIDRs,
