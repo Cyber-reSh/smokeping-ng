@@ -59,6 +59,10 @@ func Registry() []Setting {
 			Help: "How long to wait for an answer in milliseconds before a ping counts as lost.",
 		},
 		{
+			Key: "detect.ping_count", Default: "3", Kind: KindInt, Min: bound(1), Max: bound(10),
+			Help: "Number of test pings sent when a new endpoint is added, to tell whether it answers.",
+		},
+		{
 			Key: "retention.raw_days", Default: "14", Kind: KindInt, Unit: "d", Min: bound(1), Max: bound(365),
 			Help: "Days to keep the individual measurement rounds. Older data lives on in the condensed levels.",
 		},
