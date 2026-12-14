@@ -19,9 +19,9 @@ Current version: **0.1.0**. Status: stage 1 (core) is complete; the later stages
 
 1. Core (done): ICMP, smoke graph, interface, API, service install.
 2. More checks: DNS, HTTP(S) with certificate expiry, TCP, API with response assertions, MCP servers.
-3. Discovery and alerts: alert rules for ping checks are done (see [docs/alerts.md](docs/alerts.md)); notifications
-   by mail, webhook, ntfy, Telegram and Mattermost, and watching DNS zones and name lists with an inbox for new hosts,
-   come next.
+3. Discovery and alerts: alert rules for ping checks (see [docs/alerts.md](docs/alerts.md)) and notifications by
+   ntfy, Telegram, Mattermost, email, webhook and more (see [docs/notifications.md](docs/notifications.md)) are done;
+   watching DNS zones and name lists with an inbox for new hosts comes next.
 4. API tokens, OpenAPI description and the built-in MCP server (read-only by default).
 5. Remote agents, Prometheus export, import from SmokePing RRD files.
 

@@ -56,7 +56,10 @@ type harness struct {
 	probe  *probe.Fake
 }
 
-func newHarness(t *testing.T) *harness {
+func newHarness(t *testing.T) *harness { return newHarnessWith(t, nil) }
+
+// newHarnessWith builds the harness; adjust may change the dependencies before the server is created.
+func newHarnessWith(t *testing.T, adjust func(*Deps)) *harness {
 	t.Helper()
 	st, err := store.Open(filepath.Join(t.TempDir(), "spng.db"))
 	if err != nil {
@@ -74,11 +77,15 @@ func newHarness(t *testing.T) *harness {
 		"index.html":  {Data: []byte("<!doctype html><title>spng</title>")},
 		"assets/x.js": {Data: []byte("console.log(1)")},
 	}
-	handler := NewServer(Deps{
+	deps := Deps{
 		Store: st, Auth: h.auth, Settings: mgr, Scheduler: h.sched, Alerts: h.alerts, Probe: h.probe,
 		Resolver: fakeResolver{"known.example.de": {netip.MustParseAddr("192.0.2.1")}},
 		Web:      web, Version: "test", Now: time.Now,
-	})
+	}
+	if adjust != nil {
+		adjust(&deps)
+	}
+	handler := NewServer(deps)
 	h.srv = httptest.NewServer(handler)
 	t.Cleanup(h.srv.Close)
 	jar, _ := cookiejar.New(nil)

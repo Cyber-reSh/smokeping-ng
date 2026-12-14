@@ -59,5 +59,5 @@ starting limit.
 
 ## Notifications
 
-Alarms are shown in the interface and the API. Sending them by mail, webhook, ntfy, Telegram or Mattermost is the next
-step on the roadmap.
+Alarms are shown in the interface and the API. Channels carry them to ntfy, Telegram, Mattermost, email, webhooks and
+more; see [notifications](notifications.md).

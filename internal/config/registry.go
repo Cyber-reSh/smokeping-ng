@@ -116,6 +116,26 @@ func Registry() []Setting {
 			Help: "How many entries of the alarm history the alarms page and the API show at once.",
 		},
 		{
+			Key: "notify.send_timeout_seconds", Default: "15", Kind: KindInt, Unit: "s", Min: bound(1), Max: bound(300),
+			Help: "How long one attempt to deliver a notification may take before it counts as failed.",
+		},
+		{
+			Key: "notify.retries", Default: "2", Kind: KindInt, Min: bound(0), Max: bound(10),
+			Help: "How many more times a notification is tried after a failed delivery. 0 tries once.",
+		},
+		{
+			Key: "notify.retry_wait_seconds", Default: "5", Kind: KindInt, Unit: "s", Min: bound(1), Max: bound(300),
+			Help: "How long to wait before a failed notification is tried again.",
+		},
+		{
+			Key: "notify.queue_size", Restart: true, Default: "1000", Kind: KindInt, Min: bound(10), Max: bound(100000),
+			Help: "How many notifications may wait for delivery. When more arrive, the newest are dropped and the log says so.",
+		},
+		{
+			Key: "security.key_file", Restart: true, Default: "secret.key", Kind: KindString,
+			Help: "The file with the key that seals the addresses of notification channels. A relative path lies in the data folder. Keep the file in the backup together with the database; without it the saved addresses cannot be read.",
+		},
+		{
 			Key: "detect.ping_count", Default: "3", Kind: KindInt, Min: bound(1), Max: bound(10),
 			Help: "Number of test pings sent when a new endpoint is added, to tell whether it answers.",
 		},
