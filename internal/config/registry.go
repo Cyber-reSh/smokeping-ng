@@ -52,8 +52,20 @@ func Registry() []Setting {
 			Help: "Seconds between two measurement rounds of a check. Shorter steps give finer graphs and more traffic.",
 		},
 		{
-			Key: "check.max_parallel", Default: "100", Kind: KindInt, Min: bound(1), Max: bound(10000),
-			Help: "Maximum number of checks that measure at the same moment. Lower it on small devices.",
+			Key: "check.max_parallel", Restart: true, Default: "100", Kind: KindInt, Min: bound(1), Max: bound(10000),
+			Help: "Maximum number of checks that measure at the same moment. Lower it on small devices, raise it for many checks.",
+		},
+		{
+			Key: "health.late_start_seconds", Default: "5", Kind: KindInt, Unit: "s", Min: bound(1), Max: bound(600),
+			Help: "A round that starts this many seconds after its planned time counts as late and raises a warning.",
+		},
+		{
+			Key: "health.window_minutes", Default: "15", Kind: KindInt, Unit: "min", Min: bound(1), Max: bound(1440),
+			Help: "How many minutes a missed round keeps raising a warning.",
+		},
+		{
+			Key: "health.utilization_warning_percent", Default: "80", Kind: KindInt, Min: bound(10), Max: bound(100),
+			Help: "Warn when this share of the measuring slots (check.max_parallel) is in use on average, before rounds start late.",
 		},
 		{
 			Key: "probe.icmp.count", Default: "20", Kind: KindInt, Min: bound(3), Max: bound(100),

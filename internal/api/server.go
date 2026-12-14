@@ -18,6 +18,7 @@ import (
 	"github.com/brightcolor/smokeping-ng/internal/auth"
 	"github.com/brightcolor/smokeping-ng/internal/detect"
 	"github.com/brightcolor/smokeping-ng/internal/probe"
+	"github.com/brightcolor/smokeping-ng/internal/scheduler"
 	"github.com/brightcolor/smokeping-ng/internal/settings"
 	"github.com/brightcolor/smokeping-ng/internal/store"
 )
@@ -26,6 +27,7 @@ import (
 type Scheduler interface {
 	Reload(ctx context.Context) error
 	LastError(checkID int64) (string, bool)
+	Health() scheduler.Health
 }
 
 // Deps are the parts the server is built from.
@@ -48,7 +50,7 @@ type server struct {
 
 // knownPaths lists the shapes of the API paths, so that a wrong method can be told from an unknown path.
 var knownPaths = []*regexp.Regexp{
-	regexp.MustCompile(`^/api/v1/(status|setup|session|detect|targets|settings)$`),
+	regexp.MustCompile(`^/api/v1/(status|setup|session|health|detect|targets|settings)$`),
 	regexp.MustCompile(`^/api/v1/targets/[^/]+$`),
 	regexp.MustCompile(`^/api/v1/targets/[^/]+/series$`),
 	regexp.MustCompile(`^/api/v1/settings/[^/]+$`),
@@ -71,6 +73,7 @@ func NewServer(d Deps) http.Handler {
 	mux.HandleFunc("GET /api/v1/session", s.authed(s.whoami))
 	mux.HandleFunc("POST /api/v1/session", s.login)
 	mux.HandleFunc("DELETE /api/v1/session", s.logout)
+	mux.HandleFunc("GET /api/v1/health", s.authed(s.measuring))
 	mux.HandleFunc("GET /api/v1/targets", s.authed(s.listTargets))
 	mux.HandleFunc("POST /api/v1/targets", s.authed(s.createTarget))
 	mux.HandleFunc("PATCH /api/v1/targets/{id}", s.authed(s.patchTarget))
