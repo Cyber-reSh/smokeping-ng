@@ -25,6 +25,7 @@ var statusByCode = map[string]int{
 	"bad_setup_code":         http.StatusForbidden,
 	"network_not_allowed":    http.StatusForbidden,
 	"invalid_json":           http.StatusBadRequest,
+	"request_too_large":      http.StatusRequestEntityTooLarge,
 	"unsupported_media_type": http.StatusUnsupportedMediaType,
 	"method_not_allowed":     http.StatusMethodNotAllowed,
 }

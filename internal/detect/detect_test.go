@@ -190,3 +190,27 @@ func (o *optsSpy) Run(_ context.Context, _ string, opts probe.Options) (probe.Re
 	o.opts = opts
 	return probe.Result{Sent: opts.Count, RTTs: []time.Duration{time.Millisecond}}, nil
 }
+
+func TestAddressAllowed(t *testing.T) {
+	nets := []string{"10.0.0.0/8", "2001:db8::/32"}
+	cases := []struct {
+		host string
+		nets []string
+		want bool
+	}{
+		{"10.1.2.3", nets, true},
+		{"192.0.2.1", nets, false},
+		{"2001:db8::5", nets, true},
+		{"example.org", nets, true}, // a name is only checked when it is measured
+		{"192.0.2.1", nil, true},    // no networks allow everything
+	}
+	for _, c := range cases {
+		got, err := AddressAllowed(c.host, c.nets)
+		if err != nil || got != c.want {
+			t.Errorf("AddressAllowed(%q, %v) = %v, %v; want %v", c.host, c.nets, got, err, c.want)
+		}
+	}
+	if _, err := AddressAllowed("10.0.0.1", []string{"nonsense"}); err == nil {
+		t.Error("a broken network list must be reported")
+	}
+}

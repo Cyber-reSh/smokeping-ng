@@ -63,6 +63,7 @@ function FolderView({ target }: { target: Target }) {
       </header>
       <div class="actions">
         <button type="button" class="primary" onClick={() => app.openAdd(target.id)}>{t('Add endpoint here')}</button>
+        <a class="button" href={`/import?folder=${target.id}`} onClick={linkClick}>{t('Import hosts here')}</a>
         {below.length > 1 && <a class="button" href={`/compare?hosts=${below.slice(0, COMPARE_MAX_HOSTS).join(',')}`} onClick={linkClick}>{t('Compare the hosts in this folder')}</a>}
       </div>
       {kids.length === 0 ? <p class="muted">{t('This folder is empty.')}</p> : (

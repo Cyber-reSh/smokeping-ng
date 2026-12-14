@@ -156,6 +156,14 @@ func Registry() []Setting {
 			Help: "Networks that may be monitored, as CIDR list. Empty allows every network.",
 		},
 		{
+			Key: "import.max_entries", Default: "1000", Kind: KindInt, Min: bound(1), Max: bound(100000),
+			Help: "Most hosts one bulk import may hold. A longer list is refused with a hint to split it.",
+		},
+		{
+			Key: "import.smokeping_ping_probes", Default: "FPing,FPing6,FPingContinuous", Kind: KindList, rule: ruleProbeNames,
+			Help: "SmokePing probes whose hosts are imported as ping checks. Hosts of every other probe are left out with a remark.",
+		},
+		{
 			Key: "auth.password_min_length", Default: "12", Kind: KindInt, Min: bound(8), Max: bound(128),
 			Help: "Minimum number of characters for passwords.",
 		},

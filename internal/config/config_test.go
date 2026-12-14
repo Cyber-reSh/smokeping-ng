@@ -243,3 +243,24 @@ func TestListTrimsAndDropsEmpty(t *testing.T) {
 		t.Fatalf("empty setting must give an empty list, got %q", got)
 	}
 }
+
+func TestImportSettingsValidation(t *testing.T) {
+	for _, ok := range []string{"1", "1000", "100000"} {
+		if err := Validate("import.max_entries", ok); err != nil {
+			t.Errorf("import.max_entries %s rejected: %v", ok, err)
+		}
+	}
+	for _, bad := range []string{"0", "100001", "many"} {
+		if err := Validate("import.max_entries", bad); err == nil {
+			t.Errorf("import.max_entries %s must be rejected", bad)
+		}
+	}
+	if err := Validate("import.smokeping_ping_probes", "FPing, FPing6, Custom_Ping"); err != nil {
+		t.Errorf("valid probe list rejected: %v", err)
+	}
+	for _, bad := range []string{"", "FPing,,x", "9Ping", "F Ping", "FPing;DNS"} {
+		if err := Validate("import.smokeping_ping_probes", bad); err == nil {
+			t.Errorf("probe list %q must be rejected", bad)
+		}
+	}
+}

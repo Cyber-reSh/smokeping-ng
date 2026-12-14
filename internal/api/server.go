@@ -4,6 +4,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"log/slog"
@@ -67,7 +68,8 @@ type server struct {
 
 // knownPaths lists the shapes of the API paths, so that a wrong method can be told from an unknown path.
 var knownPaths = []*regexp.Regexp{
-	regexp.MustCompile(`^/api/v1/(status|setup|session|health|detect|targets|settings|alerts|alert-rules|notification-channels|notification-tests)$`),
+	regexp.MustCompile(`^/api/v1/(status|setup|session|health|detect|targets|settings|alerts|alert-rules|notification-channels|notification-tests|imports)$`),
+	regexp.MustCompile(`^/api/v1/imports/preview$`),
 	regexp.MustCompile(`^/api/v1/alert-rules/[^/]+$`),
 	regexp.MustCompile(`^/api/v1/notification-channels/[^/]+$`),
 	regexp.MustCompile(`^/api/v1/targets/[^/]+$`),
@@ -99,6 +101,8 @@ func NewServer(d Deps) http.Handler {
 	mux.HandleFunc("DELETE /api/v1/targets/{id}", s.authed(s.deleteTarget))
 	mux.HandleFunc("GET /api/v1/targets/{id}/series", s.authed(s.series))
 	mux.HandleFunc("POST /api/v1/detect", s.authed(s.detect))
+	mux.HandleFunc("POST /api/v1/imports/preview", s.authed(s.previewImport))
+	mux.HandleFunc("POST /api/v1/imports", s.authed(s.runImport))
 	mux.HandleFunc("GET /api/v1/settings", s.authed(s.listSettings))
 	mux.HandleFunc("PUT /api/v1/settings/{key}", s.authed(s.putSetting))
 	mux.HandleFunc("DELETE /api/v1/settings/{key}", s.authed(s.resetSetting))
@@ -196,6 +200,10 @@ func (s *server) apiFallback(w http.ResponseWriter, r *http.Request) {
 // decode reads a JSON request body of at most 1 MiB.
 func decode(w http.ResponseWriter, r *http.Request, v any) error {
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(v); err != nil {
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			return apperr.New("request_too_large", "The request is larger than 1 MB.", "Send less data per request, for example split a long import list into several parts.")
+		}
 		return apperr.New("invalid_json", "The request body is not valid JSON.",
 			"Send a JSON object, for example {\"name\": \"Router\"}, with the header Content-Type: application/json.")
 	}
