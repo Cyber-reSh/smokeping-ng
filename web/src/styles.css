@@ -212,3 +212,21 @@ details > summary { cursor: pointer; }
 @media (prefers-reduced-motion: no-preference) {
   button, a { transition: background-color 0.12s, border-color 0.12s; }
 }
+
+/* alarms */
+.badge { display: inline-block; min-width: 1.2rem; padding: 0 0.4rem; border-radius: 999px; font-size: 0.75rem; font-weight: 700; line-height: 1.2rem; text-align: center; }
+.badge-bad { background: var(--bad-soft); color: var(--bad); border: 1px solid var(--bad); }
+.badge-ok { background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent); }
+.badge.count { margin-left: 0.35rem; }
+.alarm-list { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: 0.5rem; }
+.alarm { background: var(--bad-soft); border: 1px solid var(--bad); border-radius: var(--radius); padding: 0.6rem 0.8rem; }
+table.rules th, table.rules td, table.history th, table.history td { text-align: left; vertical-align: top; }
+table.rules tr.off td { color: var(--ink-2); }
+td.sentence { max-width: 28rem; }
+.row-actions { white-space: nowrap; }
+.row-actions button + button { margin-left: 0.3rem; }
+.rule-form { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 1rem 1.2rem; margin: 1rem 0; max-width: 40rem; }
+.rule-form h2 { margin-top: 0; }
+.rule-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; }
+.presets { display: flex; gap: 0.4rem; flex-wrap: wrap; margin-bottom: 0.4rem; }
+.rule-preview { background: var(--accent-soft); color: var(--accent); border-radius: var(--radius); padding: 0.5rem 0.7rem; }

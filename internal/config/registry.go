@@ -96,6 +96,26 @@ func Registry() []Setting {
 			Help: "Maximum number of rounds written to the database in one step. Larger steps are faster when thousands of checks finish around the same time.",
 		},
 		{
+			Key: "alerts.default_raise_rounds", Default: "3", Kind: KindInt, Min: bound(1), Max: bound(1000),
+			Help: "Rounds in a row a value must stay beyond the limit before an alarm starts. New alert rules in the interface begin with this number.",
+		},
+		{
+			Key: "alerts.default_clear_rounds", Default: "3", Kind: KindInt, Min: bound(1), Max: bound(1000),
+			Help: "Rounds in a row a value must stay back inside the limit before an alarm ends. New alert rules in the interface begin with this number.",
+		},
+		{
+			Key: "alerts.max_rounds", Default: "100", Kind: KindInt, Min: bound(1), Max: bound(1000),
+			Help: "The highest number of rounds in a row an alert rule may ask for.",
+		},
+		{
+			Key: "alerts.history_days", Default: "90", Kind: KindInt, Unit: "d", Min: bound(1), Max: bound(3650),
+			Help: "How long the history of started and ended alarms is kept.",
+		},
+		{
+			Key: "alerts.history_page_size", Default: "100", Kind: KindInt, Min: bound(1), Max: bound(1000),
+			Help: "How many entries of the alarm history the alarms page and the API show at once.",
+		},
+		{
 			Key: "detect.ping_count", Default: "3", Kind: KindInt, Min: bound(1), Max: bound(10),
 			Help: "Number of test pings sent when a new endpoint is added, to tell whether it answers.",
 		},

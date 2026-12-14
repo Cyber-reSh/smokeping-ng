@@ -1,0 +1,160 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { App } from './App'
+import { Tree } from './components/Tree'
+import { describe as describeRule } from './pages/Alerts'
+
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+  history.pushState(null, '', '/')
+})
+
+const json = (status: number, body: unknown) => () => new Response(status === 204 ? null : JSON.stringify(body), { status })
+
+const targets = [
+  { id: 1, parentId: 0, kind: 'folder', name: 'Core', address: '' },
+  { id: 2, parentId: 1, kind: 'host', name: 'Router', address: '10.0.0.1' },
+  { id: 3, parentId: 0, kind: 'host', name: 'Edge', address: '10.0.0.9' },
+]
+const alarm = { ruleId: 5, checkId: 7, ruleName: 'Loss', targetId: 2, targetName: 'Core / Router', since: '2026-12-14T12:00:00Z', value: 50, message: 'Loss on "Core / Router" is 50 %.' }
+const rule = { id: 5, name: 'Loss', targetId: 0, metric: 'loss', raiseAbove: 20, raiseRounds: 3, clearBelow: 5, clearRounds: 3, enabled: true, sentence: 'Loss above 20 % for 3 rounds in a row starts an alarm.' }
+
+function serve(extra: Record<string, () => Response> = {}, active: unknown[] = [alarm]) {
+  const calls: string[] = []
+  const map: Record<string, () => Response> = {
+    'GET /api/v1/status': json(200, { setupRequired: false, version: '1', language: 'en' }),
+    'GET /api/v1/session': json(200, { user: { id: 1, name: 'admin', role: 'admin' } }),
+    'GET /api/v1/targets': json(200, { targets, checks: [] }),
+    'GET /api/v1/settings': json(200, { settings: [], problems: [] }),
+    'GET /api/v1/health': json(200, { health: { checks: 2, maxParallel: 100, late: 0, skipping: 0, utilization: 0.1, problems: [] } }),
+    'GET /api/v1/alerts?limit=1': json(200, { active, events: [] }),
+    'GET /api/v1/alerts': json(200, { active, events: [{ id: 1, at: '2026-12-14T12:00:00Z', kind: 'raised', ruleId: 5, ruleName: 'Loss', targetId: 2, targetName: 'Core / Router', value: 50, message: alarm.message }] }),
+    'GET /api/v1/alert-rules': json(200, { rules: [rule], defaults: { raiseRounds: 3, clearRounds: 3, maxRounds: 100 } }),
+    ...extra,
+  }
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    const key = `${init?.method ?? 'GET'} ${String(input)}`
+    calls.push(key + (init?.body ? ` ${String(init.body)}` : ''))
+    const handler = map[key]
+    if (!handler) throw new TypeError(`unexpected request ${key}`)
+    return handler()
+  })
+  return calls
+}
+
+describe('alarm notice and tree', () => {
+  it('names the active alarms above every page and links to the alarms page', async () => {
+    serve()
+    render(<App />)
+    const notice = await screen.findByText('1 alarm is active.')
+    expect(notice.closest('.alert')?.textContent).toContain('Core / Router')
+    expect(screen.getByRole('link', { name: 'Open alarms' }).getAttribute('href')).toBe('/alerts')
+    expect(screen.getByRole('link', { name: /Alarms/ }).textContent).toContain('1')
+  })
+  it('shows nothing while no alarm is active', async () => {
+    serve({}, [])
+    render(<App />)
+    await screen.findByText('Router')
+    expect(screen.queryByText(/alarm is active|alarms are active/)).toBeNull()
+  })
+  it('marks the host and the folder above it', () => {
+    render(<Tree targets={targets as never} checks={[]} alarms={[alarm]} selected={0} />)
+    expect(screen.getByRole('link', { name: /Router/ }).querySelector('[aria-label="Alarm active"]')).toBeTruthy()
+    expect(screen.getByRole('link', { name: /Core/ }).parentElement?.querySelector('[aria-label="Alarm active"]')).toBeTruthy()
+    expect(screen.getByRole('link', { name: /Edge/ }).querySelector('[aria-label="Alarm active"]')).toBeNull()
+  })
+  it('says "and more" when more alarms are active than the notice names', async () => {
+    const many = [1, 2, 3, 4, 5].map((i) => ({ ...alarm, checkId: i, targetName: `Host ${i}` }))
+    serve({}, many)
+    render(<App />)
+    expect(await screen.findByText('5 alarms are active.')).toBeTruthy()
+    expect(screen.getByText(/and 2 more/)).toBeTruthy()
+  })
+})
+
+describe('alarms page', () => {
+  beforeEach(() => history.pushState(null, '', '/alerts'))
+
+  it('lists active alarms, rules and the history', async () => {
+    serve()
+    render(<App />)
+    expect(await screen.findByRole('heading', { name: 'Alarms' })).toBeTruthy()
+    expect(await screen.findByText('Loss above 20 % for 3 rounds in a row starts an alarm.')).toBeTruthy()
+    expect(screen.getAllByText('Loss on "Core / Router" is 50 %.').length).toBeGreaterThanOrEqual(2) // active list and history
+    expect(screen.getByText('Started')).toBeTruthy()
+  })
+
+  it('explains an empty state in plain words', async () => {
+    serve({
+      'GET /api/v1/alerts': json(200, { active: [], events: [] }),
+      'GET /api/v1/alert-rules': json(200, { rules: [], defaults: { raiseRounds: 3, clearRounds: 3, maxRounds: 100 } }),
+    }, [])
+    render(<App />)
+    expect(await screen.findByText('No alarm is active.')).toBeTruthy()
+    expect(screen.getByText('No rules yet')).toBeTruthy()
+    expect(screen.getByText('Nothing has happened yet.')).toBeTruthy()
+  })
+
+  it('creates a rule from a starting point and shows the sentence while typing', async () => {
+    const calls = serve({ 'POST /api/v1/alert-rules': json(201, { rule }) })
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Add rule' }))
+    const form = await screen.findByRole('form', { name: 'Add rule' })
+    fireEvent.click(within(form).getByRole('button', { name: 'Slow answers' }))
+    expect(form.querySelector('.rule-preview')?.textContent).toContain('Median above 100 ms for 3 rounds in a row')
+    fireEvent.input(within(form).getByLabelText('Rounds in a row to start'), { target: { value: '1' } })
+    expect(form.querySelector('.rule-preview')?.textContent).toContain('for 1 round in a row')
+    fireEvent.submit(form)
+    await waitFor(() => expect(calls.some((c) => c.startsWith('POST /api/v1/alert-rules'))).toBe(true))
+    const body = JSON.parse(calls.find((c) => c.startsWith('POST /api/v1/alert-rules'))!.split(' ').slice(2).join(' '))
+    expect(body).toMatchObject({ metric: 'median', raiseAbove: 100, raiseRounds: 1, clearBelow: 80, clearRounds: 3, targetId: 0 })
+  })
+
+  it('explains a number that was not filled in instead of sending the form', async () => {
+    const calls = serve()
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Add rule' }))
+    const form = await screen.findByRole('form', { name: 'Add rule' })
+    fireEvent.input(within(form).getByLabelText('Starts when above'), { target: { value: '' } })
+    fireEvent.submit(form)
+    expect((await screen.findByRole('alert')).textContent).toContain('Enter a number for "Starts when above".')
+    expect(calls.some((c) => c.startsWith('POST'))).toBe(false)
+  })
+
+  it('shows the readable reason when the server refuses a rule', async () => {
+    serve({ 'POST /api/v1/alert-rules': json(422, { error: { code: 'invalid_limits', message: 'The value that ends an alarm (30) is higher than the value that starts it (10).', hint: 'Choose an ending value that is equal to or lower than the starting value.' } }) })
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Add rule' }))
+    fireEvent.submit(await screen.findByRole('form', { name: 'Add rule' }))
+    expect((await screen.findByRole('alert')).textContent).toContain('equal to or lower than the starting value')
+  })
+
+  it('turns a rule off with one click', async () => {
+    const calls = serve({ 'PATCH /api/v1/alert-rules/5': json(200, { rule: { ...rule, enabled: false } }) })
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Turn off' }))
+    await waitFor(() => expect(calls.some((c) => c.startsWith('PATCH /api/v1/alert-rules/5') && c.includes('"enabled":false'))).toBe(true))
+  })
+
+  it('deletes a rule only after confirmation', async () => {
+    const calls = serve({ 'DELETE /api/v1/alert-rules/5': json(204, null) })
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
+    render(<App />)
+    const button = await screen.findByRole('button', { name: 'Delete' })
+    fireEvent.click(button)
+    expect(calls.some((c) => c.startsWith('DELETE'))).toBe(false)
+    fireEvent.click(button)
+    await waitFor(() => expect(calls.some((c) => c.startsWith('DELETE /api/v1/alert-rules/5'))).toBe(true))
+    expect(confirmSpy).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('describe', () => {
+  const base = { name: '', targetId: 0, metric: 'loss' as const, raiseAbove: '20', raiseRounds: '3', clearBelow: '5', clearRounds: '1' }
+  it('writes the rule in plain words and stays empty while limits are missing', () => {
+    expect(describeRule(base)).toBe('Loss above 20 % for 3 rounds in a row starts an alarm; it ends when the value stays at or below 5 % for 1 round in a row.')
+    expect(describeRule({ ...base, raiseAbove: '' })).toBe('')
+    expect(describeRule({ ...base, clearBelow: 'x' })).toBe('')
+  })
+})

@@ -32,6 +32,10 @@ func (f *fakeScheduler) Reload(context.Context) error   { f.reloads.Add(1); retu
 func (f *fakeScheduler) LastError(int64) (string, bool) { return "", false }
 func (f *fakeScheduler) Health() scheduler.Health       { return f.health }
 
+type fakeAlerts struct{ reloads atomic.Int32 }
+
+func (f *fakeAlerts) Reload(context.Context) error { f.reloads.Add(1); return nil }
+
 type fakeResolver map[string][]netip.Addr
 
 func (f fakeResolver) LookupNetIP(_ context.Context, _ string, host string) ([]netip.Addr, error) {
@@ -48,6 +52,7 @@ type harness struct {
 	st     *store.Store
 	auth   *auth.Service
 	sched  *fakeScheduler
+	alerts *fakeAlerts
 	probe  *probe.Fake
 }
 
@@ -62,7 +67,7 @@ func newHarness(t *testing.T) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := &harness{t: t, st: st, sched: &fakeScheduler{}, probe: &probe.Fake{Results: []probe.Result{{Sent: 3, RTTs: []time.Duration{time.Millisecond}}}}}
+	h := &harness{t: t, st: st, sched: &fakeScheduler{}, alerts: &fakeAlerts{}, probe: &probe.Fake{Results: []probe.Result{{Sent: 3, RTTs: []time.Duration{time.Millisecond}}}}}
 	h.auth = auth.New(st, mgr.Current(), time.Now)
 	mgr.OnChange(h.auth.SetValues)
 	web := fstest.MapFS{
@@ -70,7 +75,7 @@ func newHarness(t *testing.T) *harness {
 		"assets/x.js": {Data: []byte("console.log(1)")},
 	}
 	handler := NewServer(Deps{
-		Store: st, Auth: h.auth, Settings: mgr, Scheduler: h.sched, Probe: h.probe,
+		Store: st, Auth: h.auth, Settings: mgr, Scheduler: h.sched, Alerts: h.alerts, Probe: h.probe,
 		Resolver: fakeResolver{"known.example.de": {netip.MustParseAddr("192.0.2.1")}},
 		Web:      web, Version: "test", Now: time.Now,
 	})
