@@ -34,6 +34,8 @@ describe('probeText and lossLegend', () => {
   it('describes what is measured and how often', () => {
     expect(probeText({ kind: 'icmp', count: 20, stepSeconds: 30 }, fill)).toBe('20 ICMP echo pings every 30 s')
     expect(probeText({ kind: 'http', count: 1, stepSeconds: 60 }, fill)).toBe('http check every 60 s')
+    expect(probeText({ kind: 'icmp', count: 20, stepSeconds: 30, packetSize: 56, ipVersion: 'auto', sourceAddress: '' }, fill)).toBe('20 ICMP echo pings every 30 s, 56 bytes each')
+    expect(probeText({ kind: 'icmp', count: 5, stepSeconds: 30, packetSize: 1400, ipVersion: '4', sourceAddress: '192.0.2.7' }, fill)).toBe('5 ICMP echo pings every 30 s, 1400 bytes each, IPv4 only, from 192.0.2.7')
     expect(probeText(undefined, fill)).toBe('')
   })
   it('turns the loss steps into a legend', () => {

@@ -226,6 +226,56 @@ func (s *server) patchTarget(w http.ResponseWriter, r *http.Request, _ auth.User
 	writeJSON(w, http.StatusOK, map[string]any{"target": t})
 }
 
+type patchCheckRequest struct {
+	StepSeconds *int            `json:"stepSeconds"`
+	Enabled     *bool           `json:"enabled"`
+	Settings    *map[string]any `json:"settings"`
+}
+
+// patchCheck changes the step, the switch or the own ping settings of a check. Settings replace the whole set
+// of own settings; an empty object makes the check follow the global settings again.
+func (s *server) patchCheck(w http.ResponseWriter, r *http.Request, _ auth.User) {
+	id, err := parseID(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	var req patchCheckRequest
+	if err := decode(w, r, &req); err != nil {
+		writeError(w, r, err)
+		return
+	}
+	update := store.CheckUpdate{Enabled: req.Enabled}
+	if req.StepSeconds != nil {
+		step := *req.StepSeconds
+		if step != 0 {
+			if err := config.Validate("check.step_seconds", strconv.Itoa(step)); err != nil {
+				writeError(w, r, err)
+				return
+			}
+			if step == s.Settings.Current().Int("check.step_seconds") {
+				step = 0 // equal to the setting: keep following it
+			}
+		}
+		update.StepSeconds = &step
+	}
+	if req.Settings != nil {
+		own, err := config.NormalizeCheckSettings(*req.Settings)
+		if err != nil {
+			writeError(w, r, err)
+			return
+		}
+		update.Settings = &own
+	}
+	c, err := s.Store.UpdateCheck(r.Context(), id, update)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	s.reloadScheduler(r.Context())
+	writeJSON(w, http.StatusOK, map[string]any{"check": checkView{Check: c}})
+}
+
 func (s *server) deleteTarget(w http.ResponseWriter, r *http.Request, _ auth.User) {
 	id, err := parseID(r)
 	if err != nil {
@@ -354,8 +404,21 @@ func (s *server) series(w http.ResponseWriter, r *http.Request, _ auth.User) {
 		"targetId": id, "checkId": chosen.ID, "bucketSeconds": series.BucketSeconds,
 		"from": from, "to": to, "points": series.Points, "lastError": lastErr,
 		// What the check measures, for the legend under the graph: "20 ICMP echo pings every 30 s".
-		"probe": map[string]any{"kind": chosen.Kind, "count": vals.Int("probe.icmp.count"), "stepSeconds": step},
+		"probe": probeView(*chosen, vals, step),
 	})
+}
+
+// probeView describes what a check measures: its own settings where it has them, the global ones otherwise.
+func probeView(c store.Check, vals config.Values, step int) map[string]any {
+	eff := config.ParseCheckSettings(c.Settings).Resolve(vals)
+	version := "auto"
+	if eff.IPVersion != 0 {
+		version = strconv.Itoa(eff.IPVersion)
+	}
+	return map[string]any{
+		"kind": c.Kind, "count": eff.Count, "stepSeconds": step,
+		"packetSize": eff.PacketSize, "ipVersion": version, "sourceAddress": eff.SourceAddress,
+	}
 }
 
 // ---- settings ----

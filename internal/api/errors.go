@@ -15,6 +15,7 @@ var statusByCode = map[string]int{
 	"setup_closed":           http.StatusNotFound,
 	"unknown_setting":        http.StatusNotFound,
 	"no_check":               http.StatusNotFound,
+	"check_not_found":        http.StatusNotFound,
 	"duplicate_name":         http.StatusConflict,
 	"cycle":                  http.StatusConflict,
 	"parent_not_folder":      http.StatusConflict,

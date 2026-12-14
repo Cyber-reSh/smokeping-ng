@@ -72,6 +72,18 @@ func Registry() []Setting {
 			Help: "Number of pings sent per round. More pings make the smoke bands more detailed.",
 		},
 		{
+			Key: "probe.icmp.packet_size", Default: "56", Kind: KindInt, Min: bound(16), Max: bound(1400),
+			Help: "Bytes of data in every ping, not counting the 8 byte ICMP header and the IP header. 56 is the classic ping size. Larger packets reveal problems with the path size (MTU); the lower bound of 16 holds the marker that assigns answers to their round.",
+		},
+		{
+			Key: "probe.icmp.ip_version", Default: "auto", Kind: KindString, Options: []string{"auto", "4", "6"},
+			Help: "Which IP version pings use. auto takes the first address the name resolves to, 4 and 6 insist on that version. Single hosts can override this.",
+		},
+		{
+			Key: "probe.icmp.source_address", Default: "", Kind: KindString, AllowEmpty: true, rule: ruleIPAddress,
+			Help: "IP address of this machine that pings leave from, useful on machines with several interfaces. Empty lets the system choose. Single hosts can override this.",
+		},
+		{
 			Key: "probe.icmp.packet_interval_ms", Default: "200", Kind: KindInt, Unit: "ms", Min: bound(10), Max: bound(5000),
 			Help: "Pause between two pings of one round in milliseconds. Count times interval must stay below the check step.",
 		},
