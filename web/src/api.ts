@@ -1,7 +1,7 @@
 // Typed access to the Smokeping-ng API. Every failure becomes an ApiError with a message people can act on,
 // including answers that are not JSON at all (proxy error pages, timeouts, a stopped server).
 import type { Point } from './graph/math'
-import { REQUEST_TIMEOUT_MS } from './defaults'
+import { REQUEST_TIMEOUT_MS, UPLOAD_TIMEOUT_MS } from './defaults'
 
 export class ApiError extends Error {
   code: string
@@ -63,6 +63,26 @@ export interface ImportResult {
   createdHosts: number
   createdFolders: number
   failed: Array<{ name: string; message: string }>
+}
+export interface RRDMatch {
+  path: string
+  /** 0 when no single host fits the path of the file. */
+  targetId: number
+  hostPath?: string
+}
+export interface RRDLevelResult {
+  bucketSeconds: number
+  found: number
+  added: number
+  from: string
+  to: string
+}
+export interface RRDResult {
+  targetId: number
+  pings: number
+  levels: RRDLevelResult[]
+  /** When Smokeping-ng began to measure the host itself; null when it has not yet. */
+  ownSince: string | null
 }
 export interface Suggestion {
   name: string
@@ -235,14 +255,16 @@ export function onUnauthenticated(fn: Listener): () => void {
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
+  // A file is sent as it is; everything else is JSON.
+  const upload = typeof Blob !== 'undefined' && body instanceof Blob
+  const timer = setTimeout(() => controller.abort(), upload ? UPLOAD_TIMEOUT_MS : REQUEST_TIMEOUT_MS)
   let resp: Response
   try {
     resp = await fetch(path, {
       method,
       credentials: 'same-origin',
-      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: body === undefined ? undefined : { 'Content-Type': upload ? 'application/octet-stream' : 'application/json' },
+      body: body === undefined ? undefined : upload ? (body as Blob) : JSON.stringify(body),
       signal: controller.signal,
     })
   } catch (err) {
@@ -291,6 +313,14 @@ export const api = {
   runImport: async (parentId: number, entries: Array<Pick<ImportEntry, 'path' | 'name' | 'address'>>) => {
     const r = await request<ImportResult>('POST', `${base}/imports`, { parentId, entries })
     return { ...r, failed: r.failed ?? [] }
+  },
+  matchRRD: async (paths: string[]) => {
+    const r = await request<{ matches: RRDMatch[] | null }>('POST', `${base}/imports/rrd/match`, { paths })
+    return r.matches ?? []
+  },
+  importRRD: async (targetId: number, file: string, content: Blob) => {
+    const r = await request<RRDResult>('POST', `${base}/imports/rrd?target=${targetId}&file=${encodeURIComponent(file)}`, content)
+    return { ...r, levels: r.levels ?? [] }
   },
   patchCheck: (id: number, body: { stepSeconds?: number; enabled?: boolean; settings?: CheckSettings }) =>
     request<{ check: Check }>('PATCH', `${base}/checks/${id}`, body),

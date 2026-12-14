@@ -283,8 +283,11 @@ a.button[aria-current='page'] { border-color: var(--accent); color: var(--accent
 .import-issues summary { cursor: pointer; font-weight: 600; }
 .import-issues ul { margin: 0.4rem 0 0; padding-left: 1.2rem; }
 .import-table { max-height: 24rem; }
-table.data.import-table td, table.data.import-table th { text-align: left; }
-table.data.import-table td:first-child input { width: auto; }
+.import-table table.data td, .import-table table.data th { text-align: left; }
+.import-table table.data td:first-child input { width: auto; }
+.import-table + .actions { margin-top: 0.9rem; }
+.import-table select { min-width: 12rem; }
+.import-failed { color: var(--bad); }
 .import-table .is-off { opacity: 0.55; }
 .import-select { margin: 0.6rem 0; }
 

@@ -188,6 +188,26 @@ func Registry() []Setting {
 			Help: "SmokePing probes whose hosts are imported as ping checks. Hosts of every other probe are left out with a remark.",
 		},
 		{
+			Key: "import.rrd_max_file_mb", Default: "32", Kind: KindInt, Unit: "MB", Min: bound(1), Max: bound(512),
+			Help: "Largest RRD file of SmokePing that one upload may hold. A bigger file is refused with a hint.",
+		},
+		{
+			Key: "import.rrd_function", Default: "AVERAGE", Kind: KindString, Options: []string{"AVERAGE", "MAX", "MIN", "LAST"},
+			Help: "Which archives of an RRD file are taken over. SmokePing keeps one set per kind; AVERAGE is the one its graphs show.",
+		},
+		{
+			Key: "import.rrd_ping_prefix", Default: "ping", Kind: KindString, rule: ruleDataSourceName,
+			Help: "Start of the names of the data sources that hold the round-trip times of a round, followed by a number (ping1, ping2, ...).",
+		},
+		{
+			Key: "import.rrd_loss_source", Default: "loss", Kind: KindString, AllowEmpty: true, rule: ruleDataSourceName,
+			Help: "Name of the data source with the lost packets per round. Empty when the files have none; the loss is then derived from the missing answers.",
+		},
+		{
+			Key: "import.rrd_median_source", Default: "median", Kind: KindString, AllowEmpty: true, rule: ruleDataSourceName,
+			Help: "Name of the data source with the median per round. Empty when the files have none; the median is then taken from the answers.",
+		},
+		{
 			Key: "auth.password_min_length", Default: "12", Kind: KindInt, Min: bound(8), Max: bound(128),
 			Help: "Minimum number of characters for passwords.",
 		},

@@ -1,0 +1,408 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE rrd SYSTEM "https://oss.oetiker.ch/rrdtool/rrdtool.dtd">
+<!-- Round Robin Database Dump -->
+<rrd>
+	<version>0003</version>
+	<step>300</step> <!-- Seconds -->
+	<lastupdate>1765012200</lastupdate> <!-- 2025-12-06 09:10:00 UTC -->
+
+	<ds>
+		<name> uptime </name>
+		<type> GAUGE </type>
+		<minimal_heartbeat>600</minimal_heartbeat>
+		<min>0.0000000000e+00</min>
+		<max>NaN</max>
+
+		<!-- PDP Status -->
+		<last_ds>3639</last_ds>
+		<value>0.0000000000e+00</value>
+		<unknown_sec> 0 </unknown_sec>
+	</ds>
+
+	<ds>
+		<name> loss </name>
+		<type> GAUGE </type>
+		<minimal_heartbeat>600</minimal_heartbeat>
+		<min>0.0000000000e+00</min>
+		<max>5.0000000000e+00</max>
+
+		<!-- PDP Status -->
+		<last_ds>0</last_ds>
+		<value>0.0000000000e+00</value>
+		<unknown_sec> 0 </unknown_sec>
+	</ds>
+
+	<ds>
+		<name> median </name>
+		<type> GAUGE </type>
+		<minimal_heartbeat>600</minimal_heartbeat>
+		<min>0.0000000000e+00</min>
+		<max>NaN</max>
+
+		<!-- PDP Status -->
+		<last_ds>0.017800</last_ds>
+		<value>0.0000000000e+00</value>
+		<unknown_sec> 0 </unknown_sec>
+	</ds>
+
+	<ds>
+		<name> ping1 </name>
+		<type> GAUGE </type>
+		<minimal_heartbeat>600</minimal_heartbeat>
+		<min>0.0000000000e+00</min>
+		<max>NaN</max>
+
+		<!-- PDP Status -->
+		<last_ds>0.016910</last_ds>
+		<value>0.0000000000e+00</value>
+		<unknown_sec> 0 </unknown_sec>
+	</ds>
+
+	<ds>
+		<name> ping2 </name>
+		<type> GAUGE </type>
+		<minimal_heartbeat>600</minimal_heartbeat>
+		<min>0.0000000000e+00</min>
+		<max>NaN</max>
+
+		<!-- PDP Status -->
+		<last_ds>0.017800</last_ds>
+		<value>0.0000000000e+00</value>
+		<unknown_sec> 0 </unknown_sec>
+	</ds>
+
+	<ds>
+		<name> ping3 </name>
+		<type> GAUGE </type>
+		<minimal_heartbeat>600</minimal_heartbeat>
+		<min>0.0000000000e+00</min>
+		<max>NaN</max>
+
+		<!-- PDP Status -->
+		<last_ds>0.018690</last_ds>
+		<value>0.0000000000e+00</value>
+		<unknown_sec> 0 </unknown_sec>
+	</ds>
+
+	<ds>
+		<name> ping4 </name>
+		<type> GAUGE </type>
+		<minimal_heartbeat>600</minimal_heartbeat>
+		<min>0.0000000000e+00</min>
+		<max>NaN</max>
+
+		<!-- PDP Status -->
+		<last_ds>0.019580</last_ds>
+		<value>0.0000000000e+00</value>
+		<unknown_sec> 0 </unknown_sec>
+	</ds>
+
+	<ds>
+		<name> ping5 </name>
+		<type> GAUGE </type>
+		<minimal_heartbeat>600</minimal_heartbeat>
+		<min>0.0000000000e+00</min>
+		<max>NaN</max>
+
+		<!-- PDP Status -->
+		<last_ds>0.020470</last_ds>
+		<value>0.0000000000e+00</value>
+		<unknown_sec> 0 </unknown_sec>
+	</ds>
+
+	<!-- Round Robin Archives -->
+	<rra>
+		<cf>AVERAGE</cf>
+		<pdp_per_row>1</pdp_per_row> <!-- 300 seconds -->
+
+		<params>
+		<xff>5.0000000000e-01</xff>
+		</params>
+		<cdp_prep>
+			<ds>
+			<primary_value>3.6390000000e+03</primary_value>
+			<secondary_value>0.0000000000e+00</secondary_value>
+			<value>NaN</value>
+			<unknown_datapoints>0</unknown_datapoints>
+			</ds>
+			<ds>
+			<primary_value>0.0000000000e+00</primary_value>
+			<secondary_value>0.0000000000e+00</secondary_value>
+			<value>NaN</value>
+			<unknown_datapoints>0</unknown_datapoints>
+			</ds>
+			<ds>
+			<primary_value>1.7800000000e-02</primary_value>
+			<secondary_value>0.0000000000e+00</secondary_value>
+			<value>NaN</value>
+			<unknown_datapoints>0</unknown_datapoints>
+			</ds>
+			<ds>
+			<primary_value>1.6910000000e-02</primary_value>
+			<secondary_value>0.0000000000e+00</secondary_value>
+			<value>NaN</value>
+			<unknown_datapoints>0</unknown_datapoints>
+			</ds>
+			<ds>
+			<primary_value>1.7800000000e-02</primary_value>
+			<secondary_value>0.0000000000e+00</secondary_value>
+			<value>NaN</value>
+			<unknown_datapoints>0</unknown_datapoints>
+			</ds>
+			<ds>
+			<primary_value>1.8690000000e-02</primary_value>
+			<secondary_value>0.0000000000e+00</secondary_value>
+			<value>NaN</value>
+			<unknown_datapoints>0</unknown_datapoints>
+			</ds>
+			<ds>
+			<primary_value>1.9580000000e-02</primary_value>
+			<secondary_value>0.0000000000e+00</secondary_value>
+			<value>NaN</value>
+			<unknown_datapoints>0</unknown_datapoints>
+			</ds>
+			<ds>
+			<primary_value>2.0470000000e-02</primary_value>
+			<secondary_value>0.0000000000e+00</secondary_value>
+			<value>NaN</value>
+			<unknown_datapoints>0</unknown_datapoints>
+			</ds>
+		</cdp_prep>
+		<database>
+			<!-- 2025-12-06 07:15:00 UTC / 1765005300 --> <row><v>3.6160000000e+03</v><v>0.0000000000e+00</v><v>1.3200000000e-02</v><v>1.2540000000e-02</v><v>1.3200000000e-02</v><v>1.3860000000e-02</v><v>1.4520000000e-02</v><v>1.5180000000e-02</v></row>
+			<!-- 2025-12-06 07:20:00 UTC / 1765005600 --> <row><v>3.6170000000e+03</v><v>0.0000000000e+00</v><v>1.3400000000e-02</v><v>1.2730000000e-02</v><v>1.3400000000e-02</v><v>1.4070000000e-02</v><v>1.4740000000e-02</v><v>1.5410000000e-02</v></row>
+			<!-- 2025-12-06 07:25:00 UTC / 1765005900 --> <row><v>3.6180000000e+03</v><v>0.0000000000e+00</v><v>1.3600000000e-02</v><v>1.2920000000e-02</v><v>1.3600000000e-02</v><v>1.4280000000e-02</v><v>1.4960000000e-02</v><v>1.5640000000e-02</v></row>
+			<!-- 2025-12-06 07:30:00 UTC / 1765006200 --> <row><v>3.6190000000e+03</v><v>0.0000000000e+00</v><v>1.3800000000e-02</v><v>1.3110000000e-02</v><v>1.3800000000e-02</v><v>1.4490000000e-02</v><v>1.5180000000e-02</v><v>1.5870000000e-02</v></row>
+			<!-- 2025-12-06 07:35:00 UTC / 1765006500 --> <row><v>3.6200000000e+03</v><v>5.0000000000e+00</v><v>1.4000000000e-02</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v></row>
+			<!-- 2025-12-06 07:40:00 UTC / 1765006800 --> <row><v>3.6210000000e+03</v><v>5.0000000000e+00</v><v>1.4200000000e-02</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v></row>
+			<!-- 2025-12-06 07:45:00 UTC / 1765007100 --> <row><v>3.6220000000e+03</v><v>5.0000000000e+00</v><v>1.4400000000e-02</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v></row>
+			<!-- 2025-12-06 07:50:00 UTC / 1765007400 --> <row><v>3.6230000000e+03</v><v>0.0000000000e+00</v><v>1.4600000000e-02</v><v>1.3870000000e-02</v><v>1.4600000000e-02</v><v>1.5330000000e-02</v><v>1.6060000000e-02</v><v>1.6790000000e-02</v></row>
+			<!-- 2025-12-06 07:55:00 UTC / 1765007700 --> <row><v>3.6240000000e+03</v><v>0.0000000000e+00</v><v>1.4800000000e-02</v><v>1.4060000000e-02</v><v>1.4800000000e-02</v><v>1.5540000000e-02</v><v>1.6280000000e-02</v><v>1.7020000000e-02</v></row>
+			<!-- 2025-12-06 08:00:00 UTC / 1765008000 --> <row><v>3.6250000000e+03</v><v>0.0000000000e+00</v><v>1.5000000000e-02</v><v>1.4250000000e-02</v><v>1.5000000000e-02</v><v>1.5750000000e-02</v><v>1.6500000000e-02</v><v>1.7250000000e-02</v></row>
+			<!-- 2025-12-06 08:05:00 UTC / 1765008300 --> <row><v>3.6260000000e+03</v><v>0.0000000000e+00</v><v>1.5200000000e-02</v><v>1.4440000000e-02</v><v>1.5200000000e-02</v><v>1.5960000000e-02</v><v>1.6720000000e-02</v><v>1.7480000000e-02</v></row>
+			<!-- 2025-12-06 08:10:00 UTC / 1765008600 --> <row><v>3.6270000000e+03</v><v>0.0000000000e+00</v><v>1.5400000000e-02</v><v>1.4630000000e-02</v><v>1.5400000000e-02</v><v>1.6170000000e-02</v><v>1.6940000000e-02</v><v>1.7710000000e-02</v></row>
+			<!-- 2025-12-06 08:15:00 UTC / 1765008900 --> <row><v>3.6280000000e+03</v><v>1.0000000000e+00</v><v>1.5600000000e-02</v><v>1.4820000000e-02</v><v>1.5600000000e-02</v><v>1.6380000000e-02</v><v>1.7160000000e-02</v><v>NaN</v></row>
+			<!-- 2025-12-06 08:20:00 UTC / 1765009200 --> <row><v>3.6290000000e+03</v><v>0.0000000000e+00</v><v>1.5800000000e-02</v><v>1.5010000000e-02</v><v>1.5800000000e-02</v><v>1.6590000000e-02</v><v>1.7380000000e-02</v><v>1.8170000000e-02</v></row>
+			<!-- 2025-12-06 08:25:00 UTC / 1765009500 --> <row><v>3.6300000000e+03</v><v>NaN</v><v>1.6000000000e-02</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v></row>
+			<!-- 2025-12-06 08:30:00 UTC / 1765009800 --> <row><v>3.6310000000e+03</v><v>0.0000000000e+00</v><v>1.6200000000e-02</v><v>1.5390000000e-02</v><v>1.6200000000e-02</v><v>1.7010000000e-02</v><v>1.7820000000e-02</v><v>1.8630000000e-02</v></row>
+			<!-- 2025-12-06 08:35:00 UTC / 1765010100 --> <row><v>3.6320000000e+03</v><v>0.0000000000e+00</v><v>1.6400000000e-02</v><v>1.5580000000e-02</v><v>1.6400000000e-02</v><v>1.7220000000e-02</v><v>1.8040000000e-02</v><v>1.8860000000e-02</v></row>
+			<!-- 2025-12-06 08:40:00 UTC / 1765010400 --> <row><v>3.6330000000e+03</v><v>0.0000000000e+00</v><v>1.6600000000e-02</v><v>1.5770000000e-02</v><v>1.6600000000e-02</v><v>1.7430000000e-02</v><v>1.8260000000e-02</v><v>1.9090000000e-02</v></row>
+			<!-- 2025-12-06 08:45:00 UTC / 1765010700 --> <row><v>3.6340000000e+03</v><v>0.0000000000e+00</v><v>1.6800000000e-02</v><v>1.5960000000e-02</v><v>1.6800000000e-02</v><v>1.7640000000e-02</v><v>1.8480000000e-02</v><v>1.9320000000e-02</v></row>
+			<!-- 2025-12-06 08:50:00 UTC / 1765011000 --> <row><v>3.6350000000e+03</v><v>1.0000000000e+00</v><v>1.7000000000e-02</v><v>1.6150000000e-02</v><v>1.7000000000e-02</v><v>1.7850000000e-02</v><v>1.8700000000e-02</v><v>NaN</v></row>
+			<!-- 2025-12-06 08:55:00 UTC / 1765011300 --> <row><v>3.6360000000e+03</v><v>0.0000000000e+00</v><v>1.7200000000e-02</v><v>1.6340000000e-02</v><v>1.7200000000e-02</v><v>1.8060000000e-02</v><v>1.8920000000e-02</v><v>1.9780000000e-02</v></row>
+			<!-- 2025-12-06 09:00:00 UTC / 1765011600 --> <row><v>3.6370000000e+03</v><v>0.0000000000e+00</v><v>1.7400000000e-02</v><v>1.6530000000e-02</v><v>1.7400000000e-02</v><v>1.8270000000e-02</v><v>1.9140000000e-02</v><v>2.0010000000e-02</v></row>
+			<!-- 2025-12-06 09:05:00 UTC / 1765011900 --> <row><v>3.6380000000e+03</v><v>0.0000000000e+00</v><v>1.7600000000e-02</v><v>1.6720000000e-02</v><v>1.7600000000e-02</v><v>1.8480000000e-02</v><v>1.9360000000e-02</v><v>2.0240000000e-02</v></row>
+			<!-- 2025-12-06 09:10:00 UTC / 1765012200 --> <row><v>3.6390000000e+03</v><v>0.0000000000e+00</v><v>1.7800000000e-02</v><v>1.6910000000e-02</v><v>1.7800000000e-02</v><v>1.8690000000e-02</v><v>1.9580000000e-02</v><v>2.0470000000e-02</v></row>
+		</database>
+	</rra>
+	<rra>
+		<cf>AVERAGE</cf>
+		<pdp_per_row>6</pdp_per_row> <!-- 1800 seconds -->
+
+		<params>
+		<xff>5.0000000000e-01</xff>
+		</params>
+		<cdp_prep>
+			<ds>
+			<primary_value>3.6345000000e+03</primary_value>
+			<secondary_value>3.6370000000e+03</secondary_value>
+			<value>7.2770000000e+03</value>
+			<unknown_datapoints>0</unknown_datapoints>
+			</ds>
+			<ds>
+			<primary_value>1.6666666667e-01</primary_value>
+			<secondary_value>0.0000000000e+00</secondary_value>
+			<value>0.0000000000e+00</value>
+			<unknown_datapoints>0</unknown_datapoints>
+			</ds>
+			<ds>
+			<primary_value>1.6900000000e-02</primary_value>
+			<secondary_value>1.7400000000e-02</secondary_value>
+			<value>3.5400000000e-02</value>
+			<unknown_datapoints>0</unknown_datapoints>
+			</ds>
+			<ds>
+			<primary_value>1.6055000000e-02</primary_value>
+			<secondary_value>1.6530000000e-02</secondary_value>
+			<value>3.3630000000e-02</value>
+			<unknown_datapoints>0</unknown_datapoints>
+			</ds>
+			<ds>
+			<primary_value>1.6900000000e-02</primary_value>
+			<secondary_value>1.7400000000e-02</secondary_value>
+			<value>3.5400000000e-02</value>
+			<unknown_datapoints>0</unknown_datapoints>
+			</ds>
+			<ds>
+			<primary_value>1.7745000000e-02</primary_value>
+			<secondary_value>1.8270000000e-02</secondary_value>
+			<value>3.7170000000e-02</value>
+			<unknown_datapoints>0</unknown_datapoints>
+			</ds>
+			<ds>
+			<primary_value>1.8590000000e-02</primary_value>
+			<secondary_value>1.9140000000e-02</secondary_value>
+			<value>3.8940000000e-02</value>
+			<unknown_datapoints>0</unknown_datapoints>
+			</ds>
+			<ds>
+			<primary_value>1.9412000000e-02</primary_value>
+			<secondary_value>2.0010000000e-02</secondary_value>
+			<value>4.0710000000e-02</value>
+			<unknown_datapoints>0</unknown_datapoints>
+			</ds>
+		</cdp_prep>
+		<database>
+			<!-- 2025-12-06 04:30:00 UTC / 1764995400 --> <row><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v></row>
+			<!-- 2025-12-06 05:00:00 UTC / 1764997200 --> <row><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v></row>
+			<!-- 2025-12-06 05:30:00 UTC / 1764999000 --> <row><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v></row>
+			<!-- 2025-12-06 06:00:00 UTC / 1765000800 --> <row><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v></row>
+			<!-- 2025-12-06 06:30:00 UTC / 1765002600 --> <row><v>3.6045000000e+03</v><v>1.6666666667e-01</v><v>1.0900000000e-02</v><v>1.0355000000e-02</v><v>1.0900000000e-02</v><v>1.1445000000e-02</v><v>1.1990000000e-02</v><v>1.2420000000e-02</v></row>
+			<!-- 2025-12-06 07:00:00 UTC / 1765004400 --> <row><v>3.6105000000e+03</v><v>0.0000000000e+00</v><v>1.2100000000e-02</v><v>1.1495000000e-02</v><v>1.2100000000e-02</v><v>1.2705000000e-02</v><v>1.3310000000e-02</v><v>1.3915000000e-02</v></row>
+			<!-- 2025-12-06 07:30:00 UTC / 1765006200 --> <row><v>3.6165000000e+03</v><v>1.6666666667e-01</v><v>1.3300000000e-02</v><v>1.2635000000e-02</v><v>1.3300000000e-02</v><v>1.3965000000e-02</v><v>1.4630000000e-02</v><v>1.5410000000e-02</v></row>
+			<!-- 2025-12-06 08:00:00 UTC / 1765008000 --> <row><v>3.6225000000e+03</v><v>2.5000000000e+00</v><v>1.4500000000e-02</v><v>1.4060000000e-02</v><v>1.4800000000e-02</v><v>1.5540000000e-02</v><v>1.6280000000e-02</v><v>1.7020000000e-02</v></row>
+			<!-- 2025-12-06 08:30:00 UTC / 1765009800 --> <row><v>3.6285000000e+03</v><v>2.0000000000e-01</v><v>1.5700000000e-02</v><v>1.4858000000e-02</v><v>1.5640000000e-02</v><v>1.6422000000e-02</v><v>1.7204000000e-02</v><v>1.7997500000e-02</v></row>
+			<!-- 2025-12-06 09:00:00 UTC / 1765011600 --> <row><v>3.6345000000e+03</v><v>1.6666666667e-01</v><v>1.6900000000e-02</v><v>1.6055000000e-02</v><v>1.6900000000e-02</v><v>1.7745000000e-02</v><v>1.8590000000e-02</v><v>1.9412000000e-02</v></row>
+		</database>
+	</rra>
+	<rra>
+		<cf>MAX</cf>
+		<pdp_per_row>6</pdp_per_row> <!-- 1800 seconds -->
+
+		<params>
+		<xff>5.0000000000e-01</xff>
+		</params>
+		<cdp_prep>
+			<ds>
+			<primary_value>3.6370000000e+03</primary_value>
+			<secondary_value>3.6370000000e+03</secondary_value>
+			<value>3.6390000000e+03</value>
+			<unknown_datapoints>0</unknown_datapoints>
+			</ds>
+			<ds>
+			<primary_value>1.0000000000e+00</primary_value>
+			<secondary_value>0.0000000000e+00</secondary_value>
+			<value>0.0000000000e+00</value>
+			<unknown_datapoints>0</unknown_datapoints>
+			</ds>
+			<ds>
+			<primary_value>1.7400000000e-02</primary_value>
+			<secondary_value>1.7400000000e-02</secondary_value>
+			<value>1.7800000000e-02</value>
+			<unknown_datapoints>0</unknown_datapoints>
+			</ds>
+			<ds>
+			<primary_value>1.6530000000e-02</primary_value>
+			<secondary_value>1.6530000000e-02</secondary_value>
+			<value>1.6910000000e-02</value>
+			<unknown_datapoints>0</unknown_datapoints>
+			</ds>
+			<ds>
+			<primary_value>1.7400000000e-02</primary_value>
+			<secondary_value>1.7400000000e-02</secondary_value>
+			<value>1.7800000000e-02</value>
+			<unknown_datapoints>0</unknown_datapoints>
+			</ds>
+			<ds>
+			<primary_value>1.8270000000e-02</primary_value>
+			<secondary_value>1.8270000000e-02</secondary_value>
+			<value>1.8690000000e-02</value>
+			<unknown_datapoints>0</unknown_datapoints>
+			</ds>
+			<ds>
+			<primary_value>1.9140000000e-02</primary_value>
+			<secondary_value>1.9140000000e-02</secondary_value>
+			<value>1.9580000000e-02</value>
+			<unknown_datapoints>0</unknown_datapoints>
+			</ds>
+			<ds>
+			<primary_value>2.0010000000e-02</primary_value>
+			<secondary_value>2.0010000000e-02</secondary_value>
+			<value>2.0470000000e-02</value>
+			<unknown_datapoints>0</unknown_datapoints>
+			</ds>
+		</cdp_prep>
+		<database>
+			<!-- 2025-12-06 04:30:00 UTC / 1764995400 --> <row><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v></row>
+			<!-- 2025-12-06 05:00:00 UTC / 1764997200 --> <row><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v></row>
+			<!-- 2025-12-06 05:30:00 UTC / 1764999000 --> <row><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v></row>
+			<!-- 2025-12-06 06:00:00 UTC / 1765000800 --> <row><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v></row>
+			<!-- 2025-12-06 06:30:00 UTC / 1765002600 --> <row><v>3.6070000000e+03</v><v>1.0000000000e+00</v><v>1.1400000000e-02</v><v>1.0830000000e-02</v><v>1.1400000000e-02</v><v>1.1970000000e-02</v><v>1.2540000000e-02</v><v>1.2880000000e-02</v></row>
+			<!-- 2025-12-06 07:00:00 UTC / 1765004400 --> <row><v>3.6130000000e+03</v><v>0.0000000000e+00</v><v>1.2600000000e-02</v><v>1.1970000000e-02</v><v>1.2600000000e-02</v><v>1.3230000000e-02</v><v>1.3860000000e-02</v><v>1.4490000000e-02</v></row>
+			<!-- 2025-12-06 07:30:00 UTC / 1765006200 --> <row><v>3.6190000000e+03</v><v>1.0000000000e+00</v><v>1.3800000000e-02</v><v>1.3110000000e-02</v><v>1.3800000000e-02</v><v>1.4490000000e-02</v><v>1.5180000000e-02</v><v>1.5870000000e-02</v></row>
+			<!-- 2025-12-06 08:00:00 UTC / 1765008000 --> <row><v>3.6250000000e+03</v><v>5.0000000000e+00</v><v>1.5000000000e-02</v><v>1.4250000000e-02</v><v>1.5000000000e-02</v><v>1.5750000000e-02</v><v>1.6500000000e-02</v><v>1.7250000000e-02</v></row>
+			<!-- 2025-12-06 08:30:00 UTC / 1765009800 --> <row><v>3.6310000000e+03</v><v>1.0000000000e+00</v><v>1.6200000000e-02</v><v>1.5390000000e-02</v><v>1.6200000000e-02</v><v>1.7010000000e-02</v><v>1.7820000000e-02</v><v>1.8630000000e-02</v></row>
+			<!-- 2025-12-06 09:00:00 UTC / 1765011600 --> <row><v>3.6370000000e+03</v><v>1.0000000000e+00</v><v>1.7400000000e-02</v><v>1.6530000000e-02</v><v>1.7400000000e-02</v><v>1.8270000000e-02</v><v>1.9140000000e-02</v><v>2.0010000000e-02</v></row>
+		</database>
+	</rra>
+	<rra>
+		<cf>MIN</cf>
+		<pdp_per_row>6</pdp_per_row> <!-- 1800 seconds -->
+
+		<params>
+		<xff>5.0000000000e-01</xff>
+		</params>
+		<cdp_prep>
+			<ds>
+			<primary_value>3.6320000000e+03</primary_value>
+			<secondary_value>3.6370000000e+03</secondary_value>
+			<value>3.6380000000e+03</value>
+			<unknown_datapoints>0</unknown_datapoints>
+			</ds>
+			<ds>
+			<primary_value>0.0000000000e+00</primary_value>
+			<secondary_value>0.0000000000e+00</secondary_value>
+			<value>0.0000000000e+00</value>
+			<unknown_datapoints>0</unknown_datapoints>
+			</ds>
+			<ds>
+			<primary_value>1.6400000000e-02</primary_value>
+			<secondary_value>1.7400000000e-02</secondary_value>
+			<value>1.7600000000e-02</value>
+			<unknown_datapoints>0</unknown_datapoints>
+			</ds>
+			<ds>
+			<primary_value>1.5580000000e-02</primary_value>
+			<secondary_value>1.6530000000e-02</secondary_value>
+			<value>1.6720000000e-02</value>
+			<unknown_datapoints>0</unknown_datapoints>
+			</ds>
+			<ds>
+			<primary_value>1.6400000000e-02</primary_value>
+			<secondary_value>1.7400000000e-02</secondary_value>
+			<value>1.7600000000e-02</value>
+			<unknown_datapoints>0</unknown_datapoints>
+			</ds>
+			<ds>
+			<primary_value>1.7220000000e-02</primary_value>
+			<secondary_value>1.8270000000e-02</secondary_value>
+			<value>1.8480000000e-02</value>
+			<unknown_datapoints>0</unknown_datapoints>
+			</ds>
+			<ds>
+			<primary_value>1.8040000000e-02</primary_value>
+			<secondary_value>1.9140000000e-02</secondary_value>
+			<value>1.9360000000e-02</value>
+			<unknown_datapoints>0</unknown_datapoints>
+			</ds>
+			<ds>
+			<primary_value>1.8860000000e-02</primary_value>
+			<secondary_value>2.0010000000e-02</secondary_value>
+			<value>2.0240000000e-02</value>
+			<unknown_datapoints>0</unknown_datapoints>
+			</ds>
+		</cdp_prep>
+		<database>
+			<!-- 2025-12-06 04:30:00 UTC / 1764995400 --> <row><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v></row>
+			<!-- 2025-12-06 05:00:00 UTC / 1764997200 --> <row><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v></row>
+			<!-- 2025-12-06 05:30:00 UTC / 1764999000 --> <row><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v></row>
+			<!-- 2025-12-06 06:00:00 UTC / 1765000800 --> <row><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v><v>NaN</v></row>
+			<!-- 2025-12-06 06:30:00 UTC / 1765002600 --> <row><v>3.6020000000e+03</v><v>0.0000000000e+00</v><v>1.0400000000e-02</v><v>9.8800000000e-03</v><v>1.0400000000e-02</v><v>1.0920000000e-02</v><v>1.1440000000e-02</v><v>1.1960000000e-02</v></row>
+			<!-- 2025-12-06 07:00:00 UTC / 1765004400 --> <row><v>3.6080000000e+03</v><v>0.0000000000e+00</v><v>1.1600000000e-02</v><v>1.1020000000e-02</v><v>1.1600000000e-02</v><v>1.2180000000e-02</v><v>1.2760000000e-02</v><v>1.3340000000e-02</v></row>
+			<!-- 2025-12-06 07:30:00 UTC / 1765006200 --> <row><v>3.6140000000e+03</v><v>0.0000000000e+00</v><v>1.2800000000e-02</v><v>1.2160000000e-02</v><v>1.2800000000e-02</v><v>1.3440000000e-02</v><v>1.4080000000e-02</v><v>1.4950000000e-02</v></row>
+			<!-- 2025-12-06 08:00:00 UTC / 1765008000 --> <row><v>3.6200000000e+03</v><v>0.0000000000e+00</v><v>1.4000000000e-02</v><v>1.3870000000e-02</v><v>1.4600000000e-02</v><v>1.5330000000e-02</v><v>1.6060000000e-02</v><v>1.6790000000e-02</v></row>
+			<!-- 2025-12-06 08:30:00 UTC / 1765009800 --> <row><v>3.6260000000e+03</v><v>0.0000000000e+00</v><v>1.5200000000e-02</v><v>1.4440000000e-02</v><v>1.5200000000e-02</v><v>1.5960000000e-02</v><v>1.6720000000e-02</v><v>1.7480000000e-02</v></row>
+			<!-- 2025-12-06 09:00:00 UTC / 1765011600 --> <row><v>3.6320000000e+03</v><v>0.0000000000e+00</v><v>1.6400000000e-02</v><v>1.5580000000e-02</v><v>1.6400000000e-02</v><v>1.7220000000e-02</v><v>1.8040000000e-02</v><v>1.8860000000e-02</v></row>
+		</database>
+	</rra>
+</rrd>
