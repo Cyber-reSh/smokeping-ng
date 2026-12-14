@@ -140,6 +140,18 @@ func Registry() []Setting {
 			Help: "How long to wait before a failed notification is tried again.",
 		},
 		{
+			Key: "notify.group_window_seconds", Default: "10", Kind: KindInt, Unit: "s", Min: bound(0), Max: bound(600),
+			Help: "Alarms that start or end within this many seconds of the first one are collected and announced together, so that a failing router does not send hundreds of messages. A single alarm waits this long before it is announced. 0 announces every alarm at once.",
+		},
+		{
+			Key: "notify.group_threshold", Default: "3", Kind: KindInt, Min: bound(1), Max: bound(1000),
+			Help: "Up to this many alarms of one kind (started or ended) in one collection are announced one by one. More become a single summary message.",
+		},
+		{
+			Key: "notify.group_list_max", Default: "10", Kind: KindInt, Min: bound(1), Max: bound(200),
+			Help: "How many hosts a summary message names. The rest is counted and refers to the alarm history.",
+		},
+		{
 			Key: "notify.queue_size", Restart: true, Default: "1000", Kind: KindInt, Min: bound(10), Max: bound(100000),
 			Help: "How many notifications may wait for delivery. When more arrive, the newest are dropped and the log says so.",
 		},
