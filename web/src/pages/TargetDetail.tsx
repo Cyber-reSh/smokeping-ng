@@ -2,12 +2,12 @@ import { useCallback, useEffect, useMemo, useState } from 'preact/hooks'
 import { api, type SeriesResponse, type Target } from '../api'
 import { Alert } from '../components/Alert'
 import { SmokeGraph } from '../components/SmokeGraph'
-import { GRAPH_REFRESH_SECONDS, RANGES } from '../defaults'
+import { GRAPH_REFRESH_SECONDS, MAX_SPAN_HOURS, MIN_SPAN_SECONDS, PAN_BUTTON_SHARE, RANGES, ZOOM_FACTOR } from '../defaults'
+import { estimateStepSeconds } from '../graph/math'
+import { panSpan, readView, viewQuery, zoomSpan, describeRange, type View } from '../graph/range'
 import { t } from '../i18n'
-import { linkClick, navigate } from '../router'
+import { linkClick, navigate, useSearch } from '../router'
 import { pathOf, useApp } from '../state'
-
-type Span = { preset: string } | { from: number; to: number }
 
 export function TargetDetail({ id }: { id: number }) {
   const app = useApp()
@@ -67,24 +67,45 @@ function FolderView({ target }: { target: Target }) {
   )
 }
 
+const DEFAULT_RANGE = RANGES[0]?.id ?? '3h'
+const PRESET_IDS = RANGES.map((r) => r.id)
+const hoursOf = (id: string) => RANGES.find((r) => r.id === id)?.hours ?? 3
+const labelOf = (id: string) => RANGES.find((r) => r.id === id)?.label ?? id
+
+/** The value of an <input type="datetime-local"> for a time: local time without seconds. */
+function localInput(ms: number): string {
+  const d = new Date(ms - new Date(ms).getTimezoneOffset() * 60e3)
+  return d.toISOString().slice(0, 16)
+}
+
 function HostView({ target }: { target: Target }) {
   const app = useApp()
-  const [span, setSpan] = useState<Span>({ preset: RANGES[0]?.id ?? '3h' })
+  const search = useSearch()
+  const q = useMemo(() => new URLSearchParams(search), [search])
+  const view = useMemo(() => readView(q, PRESET_IDS, DEFAULT_RANGE), [q])
+  const log = q.get('scale') === 'log'
+  const smoke = q.get('smoke') !== 'off'
   const [data, setData] = useState<SeriesResponse | null>(null)
   const [error, setError] = useState<unknown>(null)
   const [tick, setTick] = useState(0)
+  const [custom, setCustom] = useState(false)
+  const [note, setNote] = useState('')
   const check = app.checks.find((c) => c.targetId === target.id && c.enabled)
+  const here = `/targets/${target.id}`
+
+  /** Shows another range, scale or smoke setting by changing the address, so that the link always matches the screen. */
+  const show = (v: View, o: { log?: boolean; smoke?: boolean } = {}, replace = false) =>
+    navigate(here + viewQuery(v, DEFAULT_RANGE, { log: o.log ?? log, smoke: o.smoke ?? smoke }), replace)
 
   const bounds = useMemo(() => {
-    if ('preset' in span) {
-      const hours = RANGES.find((r) => r.id === span.preset)?.hours ?? 3
+    if ('preset' in view) {
       const to = Date.now()
-      return { from: to - hours * 3600e3, to }
+      return { from: to - hoursOf(view.preset) * 3600e3, to }
     }
-    return span
+    return view
     // tick makes preset ranges slide forward with every refresh
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [span, tick])
+  }, [view, tick])
 
   const load = useCallback(async () => {
     try {
@@ -96,40 +117,101 @@ function HostView({ target }: { target: Target }) {
     }
   }, [target.id, bounds])
 
-  useEffect(() => { setData(null); setSpan({ preset: RANGES[0]?.id ?? '3h' }) }, [target.id])
+  useEffect(() => { setData(null); setCustom(false); setNote('') }, [target.id])
   useEffect(() => { void load() }, [load])
   useEffect(() => {
-    if (!('preset' in span) || GRAPH_REFRESH_SECONDS <= 0) return
+    if (!('preset' in view) || GRAPH_REFRESH_SECONDS <= 0) return
     const timer = setInterval(() => setTick((n) => n + 1), GRAPH_REFRESH_SECONDS * 1000)
     return () => clearInterval(timer)
-  }, [span])
+  }, [view])
 
-  const stepSeconds = data?.bucketSeconds || check?.stepSeconds || 30
+  const minMs = MIN_SPAN_SECONDS * 1000
+  const maxMs = MAX_SPAN_HOURS * 3600e3
+  const zoomBy = (factor: number, anchor: number) => show(zoomSpan(bounds, factor, anchor, minMs, maxMs))
+  const pan = (share: number) => show(panSpan(bounds, share, Date.now()), {}, true)
+  const live = 'preset' in view
+
+  const applyCustom = (e: Event) => {
+    e.preventDefault()
+    const form = e.currentTarget as HTMLFormElement
+    const from = new Date((form.elements.namedItem('from') as HTMLInputElement).value).getTime()
+    const to = new Date((form.elements.namedItem('to') as HTMLInputElement).value).getTime()
+    if (!Number.isFinite(from) || !Number.isFinite(to)) return setNote(t('Enter both a start and an end time.'))
+    if (from >= to) return setNote(t('The start must lie before the end. Swap the two times or choose a later end.'))
+    if (to - from > maxMs) return setNote(t('The longest range is {days} days. Choose a shorter one.', { days: Math.round(MAX_SPAN_HOURS / 24) }))
+    if (to - from < minMs) return setNote(t('The shortest range is {seconds} seconds. Choose a longer one.', { seconds: MIN_SPAN_SECONDS }))
+    setNote('')
+    setCustom(false)
+    show({ from, to })
+  }
+
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(location.href)
+      setNote(t('The link to this graph is copied. It opens exactly this range.'))
+    } catch {
+      prompt(t('Copy the link to this graph'), location.href)
+    }
+  }
+
+  const stepSeconds = estimateStepSeconds(data?.points ?? [], data?.bucketSeconds || check?.stepSeconds || 30)
+  const heading = describeRange(view, (id) => t('Last {range}', { range: t(labelOf(id)) }), (ms) => new Date(ms).toLocaleString())
   return (
     <section class="page">
       <header class="page-head">
         <div>
           <p class="crumb">{pathOf(app.targets, target.parentId) || t('Top level')}</p>
           <h1>{target.name}</h1>
-          <p class="muted">{target.address} · {check ? t('Ping every {n} s', { n: check.stepSeconds || stepSeconds }) : t('No active check')}</p>
+          <p class="muted">{target.address} · {check ? t('Ping every {n} s', { n: data?.probe?.stepSeconds ?? (check.stepSeconds || stepSeconds) }) : t('No active check')}</p>
         </div>
         <Actions target={target} />
       </header>
-      <div class="ranges" role="group" aria-label={t('Time range')}>
-        {RANGES.map((r) => (
-          <button key={r.id} type="button" aria-pressed={'preset' in span && span.preset === r.id} onClick={() => setSpan({ preset: r.id })}>{t(r.label)}</button>
-        ))}
-        {!('preset' in span) && <button type="button" onClick={() => setSpan({ preset: RANGES[0]?.id ?? '3h' })}>{t('Reset zoom')}</button>}
+      <div class="graph-tools">
+        <div class="ranges" role="group" aria-label={t('Time range')}>
+          {RANGES.map((r) => (
+            <button key={r.id} type="button" aria-pressed={'preset' in view && view.preset === r.id} onClick={() => show({ preset: r.id })}>{t(r.label)}</button>
+          ))}
+          <button type="button" aria-pressed={custom || !live} onClick={() => setCustom(!custom)}>{t('Custom range')}</button>
+        </div>
+        <div class="tool-group" role="group" aria-label={t('Move and zoom')}>
+          <button type="button" onClick={() => pan(-PAN_BUTTON_SHARE)}>{t('◀ Earlier')}</button>
+          <button type="button" onClick={() => pan(PAN_BUTTON_SHARE)} disabled={live || bounds.to >= Date.now()}>{t('Later ▶')}</button>
+          <button type="button" onClick={() => zoomBy(1 / ZOOM_FACTOR, 0.5)} disabled={bounds.to - bounds.from <= minMs}>{t('Zoom in')}</button>
+          <button type="button" onClick={() => zoomBy(ZOOM_FACTOR, 0.5)} disabled={bounds.to - bounds.from >= maxMs}>{t('Zoom out')}</button>
+          {!live && <button type="button" onClick={() => show({ preset: DEFAULT_RANGE })}>{t('Back to live')}</button>}
+        </div>
+        <div class="tool-group" role="group" aria-label={t('Display')}>
+          <button type="button" aria-pressed={log} onClick={() => show(view, { log: !log }, true)}>{t('Logarithmic scale')}</button>
+          <button type="button" aria-pressed={smoke} onClick={() => show(view, { smoke: !smoke }, true)}>{t('Smoke')}</button>
+          <button type="button" onClick={copyLink}>{t('Copy link')}</button>
+        </div>
       </div>
+      {custom && (
+        <form class="custom-range" onSubmit={applyCustom} aria-label={t('Custom range')}>
+          <label>{t('From')}<input name="from" type="datetime-local" defaultValue={localInput(bounds.from)} /></label>
+          <label>{t('To')}<input name="to" type="datetime-local" defaultValue={localInput(bounds.to)} /></label>
+          <button type="submit" class="primary">{t('Show range')}</button>
+        </form>
+      )}
+      {note && <p class="muted" role="status">{note}</p>}
       {data?.lastError && <Alert error={t('The last measurement could not run: {reason}', { reason: data.lastError })} kind="warning" />}
       <Alert error={error} />
+      <h2 class="graph-title">{heading}</h2>
       <SmokeGraph
+        title={target.name}
+        rangeText={heading}
         points={data?.points ?? []}
         from={bounds.from}
         to={bounds.to}
         stepSeconds={stepSeconds}
         lossSteps={app.lossSteps}
-        onZoom={(from, to) => setSpan({ from, to })}
+        probe={data?.probe}
+        logScale={log}
+        showSmoke={smoke}
+        onZoom={(from, to) => show({ from, to })}
+        onZoomBy={zoomBy}
+        onPan={pan}
+        onReset={() => show({ preset: DEFAULT_RANGE })}
       />
     </section>
   )

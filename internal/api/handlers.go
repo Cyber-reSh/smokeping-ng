@@ -346,9 +346,15 @@ func (s *server) series(w http.ResponseWriter, r *http.Request, _ auth.User) {
 		return
 	}
 	lastErr, _ := s.Scheduler.LastError(chosen.ID)
+	step := chosen.StepSeconds
+	if step <= 0 {
+		step = vals.Int("check.step_seconds")
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"targetId": id, "checkId": chosen.ID, "bucketSeconds": series.BucketSeconds,
 		"from": from, "to": to, "points": series.Points, "lastError": lastErr,
+		// What the check measures, for the legend under the graph: "20 ICMP echo pings every 30 s".
+		"probe": map[string]any{"kind": chosen.Kind, "count": vals.Int("probe.icmp.count"), "stepSeconds": step},
 	})
 }
 

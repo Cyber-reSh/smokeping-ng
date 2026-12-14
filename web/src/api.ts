@@ -70,6 +70,8 @@ export interface SeriesResponse {
   to: string
   points: Point[]
   lastError: string
+  /** What the check measures; absent when talking to an older server. */
+  probe?: { kind: string; count: number; stepSeconds: number }
 }
 export interface Health {
   checks: number

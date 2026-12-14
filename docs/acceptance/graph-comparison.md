@@ -31,6 +31,26 @@ random loss and one full outage at about 16:05):
 | Interaction | Tooltip with time, median, range and loss; table view of the same values | Readable for screen readers and for anyone who prefers numbers. |
 | Colors | Palette follows light and dark mode | Same graph in both. |
 
+## Closer to the original in the second iteration
+
+The graph now carries the elements people know from SmokePing graphs (see [the tools](../graph.md)):
+
+| Element in the original | Smokeping-ng |
+| --- | --- |
+| Legend lines "median rtt" and "packet loss" with avg, max, min, now and sd | Two legend rows with the same numbers for the range on screen |
+| Loss color legend (0, 1/20, 2/20 ...) | Color key under the graph with the shares from the setting `graph.loss_color_steps` |
+| Probe line "20 ICMP Echo Pings (56 Bytes) every 300s" | "20 ICMP echo pings every 30 s", taken from the settings of the server (packet size is not a setting yet) |
+| Dots on the median line in loss colors | Dot per round when the points lie far enough apart |
+| Cyan vertical stripes for loss | Faint columns in the loss color behind lossy rounds |
+| Title "Last 30 Hours" | Title above the graph, also in the PNG export |
+
+Added beyond the original: custom range, zoom and move buttons, Ctrl and wheel zoom, keyboard control, logarithmic
+scale, smoke switch, links to a view and PNG export. Screenshot with the exported image on top of the screen:
+[graph-dark-legend-and-export.jpg](graph-dark-legend-and-export.jpg).
+
+Deviations on purpose: the legend sits below the graph as text that scales with the page, the colors follow the light
+and dark mode, and the y axis starts at 0 on the linear scale.
+
 ## Still to confirm
 
 - [ ] Loss color shares and shades compared with the original's color legend.

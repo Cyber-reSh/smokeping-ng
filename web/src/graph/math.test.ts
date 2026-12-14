@@ -4,7 +4,11 @@ import {
   buildBands,
   buildGeometry,
   computeStats,
+  estimateStepSeconds,
   hitTest,
+  logAxis,
+  minPositive,
+  yScale,
   lossColor,
   niceTicks,
   parseLossSteps,
@@ -195,8 +199,23 @@ describe('computeStats', () => {
     expect(s.max).toBe(40)
     expect(s.loss).toBeCloseTo((0 + 5 + 10) / 30)
   })
+  it('adds the lowest and highest median, the standard deviation and the loss of single rounds', () => {
+    const s = computeStats([pt(0, [10, 20, 30], 0.1, 10), pt(30, [30, 40, 50], 0.5, 10), pt(60, [10, 10, 10], 0, 10)])
+    expect(s.medianMin).toBe(10)
+    expect(s.medianMax).toBe(40)
+    expect(s.avg).toBeCloseTo(23.333, 2)
+    expect(s.sd).toBeCloseTo(Math.sqrt(((20 - 23.333) ** 2 + (40 - 23.333) ** 2 + (10 - 23.333) ** 2) / 3), 5)
+    expect([s.lossMin, s.lossMax, s.lossNow]).toEqual([0, 0.5, 0])
+  })
+  it('has no standard deviation without any answer', () => {
+    const s = computeStats([pt(0, [], 1, 10)])
+    expect(s.sd).toBeNull()
+    expect(s.medianMin).toBeNull()
+    expect(s.lossNow).toBe(1)
+  })
   it('reports nulls for an empty series', () => {
-    expect(computeStats([])).toEqual({ current: null, avg: null, min: null, max: null, loss: null })
+    const s = computeStats([])
+    expect(Object.values(s).every((v) => v === null)).toBe(true)
   })
 })
 
@@ -207,5 +226,57 @@ describe('toTable', () => {
     expect(t.rows).toHaveLength(2)
     expect(t.rows[0]).toEqual(['T:10:00:00', '20.00', '10.00', '30.00', '10%'])
     expect(t.rows[1]).toEqual(['T:10:00:30', '–', '–', '–', '100%'])
+  })
+})
+
+describe('logarithmic axis', () => {
+  it('reaches from a power of ten below the smallest answer to one above the largest', () => {
+    const a = logAxis([pt(0, [0.4, 2, 130])])
+    expect(a.min).toBe(0.1)
+    expect(a.max).toBe(1000)
+    expect(a.ticks[0]).toBe(0.1)
+    expect(a.ticks).toContain(5)
+    expect(a.ticks).toContain(200)
+    expect(a.ticks[a.ticks.length - 1]).toBe(1000)
+  })
+  it('still has a usable axis for a flat series and for no answers', () => {
+    const flat = logAxis([pt(0, [10, 10, 10])])
+    expect(flat.max).toBeGreaterThan(flat.min)
+    const none = logAxis([pt(0, [], 1)])
+    expect(none.max).toBeGreaterThan(none.min)
+    expect(minPositive([pt(0, [])])).toBeNull()
+  })
+  it('maps equal ratios to equal distances', () => {
+    const y = yScale({ width: 100, height: 300, from: 0, to: 1, yMax: 1000, yMin: 1 })
+    expect(y(1000)).toBeCloseTo(0)
+    expect(y(1)).toBeCloseTo(300)
+    expect(y(10) - y(100)).toBeCloseTo(y(100) - y(1000))
+    expect(y(0)).toBeCloseTo(300) // values below the axis stay at the bottom
+  })
+  it('keeps the linear mapping without yMin', () => {
+    const y = yScale({ width: 100, height: 200, from: 0, to: 1, yMax: 100 })
+    expect(y(50)).toBe(100)
+  })
+})
+
+describe('loss marks', () => {
+  it('marks every round with lost packets, also the ones that were answered in part', () => {
+    const view = { width: 100, height: 50, from: t0, to: t0 + 90_000, yMax: 40 }
+    const g = buildGeometry([pt(0, ranks20), pt(30, ranks20.slice(0, 15), 0.25), pt(60, [], 1)], view, 30_000)
+    expect(g.lossMarks.map((m) => m.loss)).toEqual([0.25])
+    expect(g.outages).toHaveLength(1)
+  })
+})
+
+describe('estimateStepSeconds', () => {
+  it('keeps the announced step for evenly spaced points', () => {
+    expect(estimateStepSeconds([pt(0, [1]), pt(30, [1]), pt(60, [1])], 30)).toBe(30)
+  })
+  it('uses the typical distance when points were merged, and ignores single gaps', () => {
+    expect(estimateStepSeconds([pt(0, [1]), pt(150, [1]), pt(300, [1]), pt(450, [1]), pt(5000, [1])], 30)).toBe(150)
+  })
+  it('falls back to the announced step for fewer than two points', () => {
+    expect(estimateStepSeconds([], 30)).toBe(30)
+    expect(estimateStepSeconds([pt(0, [1])], 45)).toBe(45)
   })
 })

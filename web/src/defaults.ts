@@ -12,6 +12,20 @@ export const RANGES: Array<{ id: string; label: string; hours: number }> = [
   { id: '360d', label: '360 days', hours: 8640 },
 ]
 
+/** The shortest range the graph can zoom in to, in seconds. */
+export const MIN_SPAN_SECONDS = 120
+
+/** The longest range the graph shows, in hours: the longest preset. */
+export const MAX_SPAN_HOURS = Math.max(...RANGES.map((r) => r.hours))
+
+/** How much of the range the buttons and arrow keys move it: the buttons by half, the keys by a quarter. */
+export const PAN_BUTTON_SHARE = 0.5
+export const PAN_KEY_SHARE = 0.25
+
+/** How much one step of the zoom buttons, the keys and the mouse wheel changes the range. */
+export const ZOOM_FACTOR = 2
+export const ZOOM_WHEEL_FACTOR = 1.25
+
 /** Seconds between automatic reloads of the graph; 0 would switch refreshing off. */
 export const GRAPH_REFRESH_SECONDS = 30
 

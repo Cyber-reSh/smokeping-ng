@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatTick, timeTicks } from './draw'
+import { formatTick, formatValue, timeTicks } from './draw'
 
 describe('timeTicks', () => {
   it('returns round clock times inside the range', () => {
@@ -30,5 +30,15 @@ describe('formatTick', () => {
     expect(formatTick(t, 3 * 3600e3)).toBe('09:05')
     expect(formatTick(t, 10 * 86400e3)).toBe('13.12 09:00')
     expect(formatTick(t, 360 * 86400e3)).toBe('13.12.')
+  })
+})
+
+describe('formatValue', () => {
+  it('shows whole numbers from 10 up and keeps the decimals below', () => {
+    expect(formatValue(1000)).toBe('1000')
+    expect(formatValue(12.6)).toBe('13')
+    expect(formatValue(0.5)).toBe('0.5')
+    expect(formatValue(2)).toBe('2')
+    expect(formatValue(0.1)).toBe('0.1')
   })
 })
