@@ -61,16 +61,107 @@ func (s *Service) Event(ev store.AlertEvent) {
 	}
 }
 
-// Run delivers queued alarms until ctx ends.
+// Run delivers queued alarms until ctx ends. Alarms that arrive within notify.group_window_seconds of the
+// first one are collected and announced together.
 func (s *Service) Run(ctx context.Context) {
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case ev := <-s.queue:
-			s.deliver(ctx, ev)
+			s.deliverBatch(ctx, s.collect(ctx, ev))
 		}
 	}
+}
+
+// collect gathers the alarms that follow first within the grouping window. A window of 0 returns first alone.
+func (s *Service) collect(ctx context.Context, first store.AlertEvent) []store.AlertEvent {
+	batch := []store.AlertEvent{first}
+	window := s.values().Duration("notify.group_window_seconds")
+	if window <= 0 {
+		return batch
+	}
+	timer := time.NewTimer(window)
+	defer timer.Stop()
+	for {
+		select {
+		case ev := <-s.queue:
+			batch = append(batch, ev)
+		case <-timer.C:
+			return batch
+		case <-ctx.Done():
+			return batch
+		}
+	}
+}
+
+// deliverBatch announces a collection: up to notify.group_threshold alarms of one kind one by one, more as one
+// summary message per kind.
+func (s *Service) deliverBatch(ctx context.Context, batch []store.AlertEvent) {
+	var raised, cleared []store.AlertEvent
+	for _, ev := range batch {
+		if ev.Kind == store.EventRaised {
+			raised = append(raised, ev)
+		} else {
+			cleared = append(cleared, ev)
+		}
+	}
+	limit := s.values().Int("notify.group_threshold")
+	for _, group := range [][]store.AlertEvent{raised, cleared} {
+		switch {
+		case len(group) == 0:
+		case len(group) <= limit:
+			for _, ev := range group {
+				s.deliver(ctx, ev)
+			}
+		default:
+			s.deliverSummary(ctx, group)
+		}
+	}
+}
+
+// SummaryTitle is the title of the message that stands for several alarms of one kind.
+func SummaryTitle(kind string, n int) string {
+	if kind == store.EventRaised {
+		return fmt.Sprintf("%d alarms started", n)
+	}
+	return fmt.Sprintf("%d alarms ended", n)
+}
+
+// SummaryBody lists the first max hosts of a group of alarms and counts the rest.
+func SummaryBody(group []store.AlertEvent, max int) string {
+	var b strings.Builder
+	verb := "started"
+	if group[0].Kind != store.EventRaised {
+		verb = "ended"
+	}
+	first, last := group[0].At, group[0].At
+	for _, ev := range group {
+		if ev.At.Before(first) {
+			first = ev.At
+		}
+		if ev.At.After(last) {
+			last = ev.At
+		}
+	}
+	fmt.Fprintf(&b, "%d alarms %s at about the same time.\n", len(group), verb)
+	for i, ev := range group {
+		if i == max {
+			fmt.Fprintf(&b, "... and %d more. The alarm history in the web interface lists all of them.\n", len(group)-max)
+			break
+		}
+		fmt.Fprintf(&b, "- %s (%s)\n", ev.TargetName, ev.RuleName)
+	}
+	fmt.Fprintf(&b, "Time: %s", first.UTC().Format(time.RFC3339))
+	if last.Sub(first) >= time.Second {
+		fmt.Fprintf(&b, " to %s", last.UTC().Format(time.RFC3339))
+	}
+	return b.String()
+}
+
+// deliverSummary sends one message for a group of alarms of the same kind.
+func (s *Service) deliverSummary(ctx context.Context, group []store.AlertEvent) {
+	s.fanOut(ctx, group[0].Kind, SummaryTitle(group[0].Kind, len(group)), SummaryBody(group, s.values().Int("notify.group_list_max")))
 }
 
 // Title and Body are the text of a message about an alarm.
@@ -88,6 +179,12 @@ func Body(ev store.AlertEvent) string {
 
 // deliver sends one alarm to every enabled channel, the channels in parallel.
 func (s *Service) deliver(ctx context.Context, ev store.AlertEvent) {
+	s.fanOut(ctx, ev.Kind, Title(ev), Body(ev))
+}
+
+// fanOut sends a message to every enabled channel in parallel. Channels that do not want to hear about ended
+// alarms are skipped for messages of kind cleared.
+func (s *Service) fanOut(ctx context.Context, kind, title, body string) {
 	channels, err := s.st.ListChannels(ctx)
 	if err != nil {
 		s.log.Error("The channels could not be read, so an alarm was not announced.", "problem", err.Error())
@@ -95,13 +192,13 @@ func (s *Service) deliver(ctx context.Context, ev store.AlertEvent) {
 	}
 	var wg sync.WaitGroup
 	for _, ch := range channels {
-		if !ch.Enabled || (ev.Kind == store.EventCleared && !ch.SendEnded) {
+		if !ch.Enabled || (kind == store.EventCleared && !ch.SendEnded) {
 			continue
 		}
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			s.send(ctx, ch, Title(ev), Body(ev))
+			s.send(ctx, ch, title, body)
 		}()
 	}
 	wg.Wait()
