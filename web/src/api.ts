@@ -28,7 +28,15 @@ export interface Check {
   kind: string
   stepSeconds: number
   enabled: boolean
+  /** The own ping settings of the check; a missing key follows the global setting. */
+  settings?: CheckSettings
   lastError?: string
+}
+export interface CheckSettings {
+  count?: number
+  packetSize?: number
+  ipVersion?: 'auto' | '4' | '6'
+  sourceAddress?: string
 }
 export interface CheckProposal {
   kind: string
@@ -92,7 +100,7 @@ export interface SeriesResponse {
   points: Point[]
   lastError: string
   /** What the check measures; absent when talking to an older server. */
-  probe?: { kind: string; count: number; stepSeconds: number }
+  probe?: { kind: string; count: number; stepSeconds: number; packetSize?: number; ipVersion?: string; sourceAddress?: string }
 }
 export interface Health {
   checks: number
@@ -284,6 +292,8 @@ export const api = {
     const r = await request<ImportResult>('POST', `${base}/imports`, { parentId, entries })
     return { ...r, failed: r.failed ?? [] }
   },
+  patchCheck: (id: number, body: { stepSeconds?: number; enabled?: boolean; settings?: CheckSettings }) =>
+    request<{ check: Check }>('PATCH', `${base}/checks/${id}`, body),
   detect: async (input: string) => {
     const r = await request<Suggestion>('POST', `${base}/detect`, { input })
     // The server leaves out empty lists; the interface works with real lists.

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'preact/hooks'
 import { api, type SeriesResponse, type Target } from '../api'
 import { Alert } from '../components/Alert'
 import { GraphToolbar } from '../components/GraphToolbar'
+import { PingSettings } from '../components/PingSettings'
 import { COMPARE_MAX_HOSTS } from '../defaults'
 import { SmokeGraph } from '../components/SmokeGraph'
 import { hostsBelow } from '../graph/compare'
@@ -109,6 +110,7 @@ function HostView({ target }: { target: Target }) {
         </div>
         <Actions target={target} />
       </header>
+      {check && <PingSettings check={check} />}
       <GraphToolbar gv={gv}>
         <a class="button" href={`/compare?hosts=${target.id}`} onClick={linkClick}>{t('Compare with other hosts')}</a>
       </GraphToolbar>

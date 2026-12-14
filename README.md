@@ -9,6 +9,7 @@ Current version: **0.1.0**. Status: stage 1 (core) is complete; the later stages
 
 - **The smoke graph.** A median line with shaded bands from the sorted pings of every round, line color by packet loss, gaps and outages visible. Zoom by dragging, custom ranges, logarithmic scale, SmokePing-style legend, PNG export and links that open the same view, hover for exact values, a table view for screen readers. Compare up to 8 hosts in one graph. See [docs/graph.md](docs/graph.md).
 - **Adding an endpoint takes seconds.** Paste a host name, an IP address or a URL. Smokeping-ng extracts the host, resolves it, tests it and proposes a check. One click confirms.
+- **Ping settings per host.** Pings per round, packet size, IP version, source address and step can be set for a single host. See [docs/ping-settings.md](docs/ping-settings.md).
 - **Bulk import.** Paste a list of hosts, load a file or paste the Targets section of a SmokePing configuration; folders and hosts are created in one go. See [docs/import.md](docs/import.md).
 - **ICMP ping checks** with 20 pings per round by default, rolled up for long ranges (3 hours up to 360 days).
 - **A web interface** with folders, dark mode, setup and sign-in, and a settings page for every behavior of the server.

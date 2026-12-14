@@ -409,7 +409,7 @@ func TestProbeOptionsCarryTheCacheAndBufferSettings(t *testing.T) {
 	e := newEnv(t, map[string]probe.Probe{"icmp": &probe.Fake{}}, map[string]string{
 		"probe.icmp.dns_cache_seconds": "77", "probe.icmp.receive_buffer_kb": "512",
 	})
-	o := e.sched.options("icmp")
+	o := e.sched.options(spec{kind: "icmp"})
 	if o.ResolveCacheTTL != 77*time.Second || o.ReceiveBufferBytes != 512*1024 {
 		t.Errorf("options = %+v, want 77 s name cache and a 512 KiB buffer", o)
 	}
@@ -447,4 +447,45 @@ func TestObserverSeesEveryRoundAndTheMaintenanceRuns(t *testing.T) {
 	}
 	e.clock.Advance(7 * time.Minute)
 	waitFor(t, "the maintenance told the observer", func() bool { return obs.maintain.Load() >= 1 })
+}
+
+func TestChecksMeasureWithTheirOwnPingSettings(t *testing.T) {
+	plain := &probe.Fake{Results: []probe.Result{ok3}}
+	e := newEnv(t, map[string]probe.Probe{"icmp": plain}, map[string]string{"probe.icmp.count": "12", "probe.icmp.packet_size": "64"})
+	c := e.addHost(t, "Own", "192.0.2.5", 60)
+	if _, err := e.st.UpdateCheck(context.Background(), c.ID, store.CheckUpdate{Settings: &map[string]any{"count": 5, "packetSize": 900, "ipVersion": "4", "sourceAddress": "192.0.2.77"}}); err != nil {
+		t.Fatal(err)
+	}
+	e.run(t)
+	e.idle(t, 2)
+	e.clock.Advance(60 * time.Second)
+	waitFor(t, "a round", func() bool { return plain.Calls() == 1 })
+	o := plain.LastOptions()
+	if o.Count != 5 || o.PacketSize != 900 || o.IPVersion != 4 || o.SourceAddress != "192.0.2.77" {
+		t.Errorf("options = %+v, want the own settings of the check", o)
+	}
+	if o.PacketInterval != 200*time.Millisecond {
+		t.Errorf("the interval still follows the setting, got %v", o.PacketInterval)
+	}
+}
+
+func TestAChangedPingSettingTakesEffectAfterReload(t *testing.T) {
+	f := &probe.Fake{Results: []probe.Result{ok3}}
+	e := newEnv(t, map[string]probe.Probe{"icmp": f}, map[string]string{"probe.icmp.packet_size": "64"})
+	c := e.addHost(t, "A", "192.0.2.5", 60)
+	e.run(t)
+	e.idle(t, 2)
+	if _, err := e.st.UpdateCheck(context.Background(), c.ID, store.CheckUpdate{Settings: &map[string]any{"packetSize": 1000}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.sched.Reload(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(100 * time.Millisecond) // the old loop stops and the new one sets its timer in their own goroutines
+	e.idle(t, 2)
+	e.clock.Advance(60 * time.Second)
+	waitFor(t, "a round", func() bool { return f.Calls() >= 1 })
+	if n := f.LastOptions().PacketSize; n != 1000 {
+		t.Errorf("packet size = %d, want the changed 1000", n)
+	}
 }

@@ -62,6 +62,7 @@ type spec struct {
 	kind    string
 	address string
 	step    time.Duration
+	own     config.CheckOverrides // the own ping settings of the check; empty fields follow the settings
 }
 
 // New creates a scheduler. probes maps a check kind such as "icmp" to its probe.
@@ -209,7 +210,7 @@ func (s *Scheduler) Reload(ctx context.Context) error {
 			s.setErr(c.ID, fmt.Sprintf("No probe is available for the check kind %q. Update Smokeping-ng or change the check.", c.Kind))
 			continue
 		}
-		desired[c.ID] = spec{kind: c.Kind, address: a, step: stepFor(c, vals)}
+		desired[c.ID] = spec{kind: c.Kind, address: a, step: stepFor(c, vals), own: config.ParseCheckSettings(c.Settings)}
 	}
 
 	s.mu.Lock()
@@ -297,13 +298,18 @@ func (s *Scheduler) loop(ctx context.Context, id int64, sp spec) {
 	}
 }
 
-// options returns the settings of one round for a check kind.
-func (s *Scheduler) options(kind string) probe.Options {
+// options returns the settings of one round: the own settings of the check where it has them, the
+// global settings otherwise. A change of a global setting applies from the next round on.
+func (s *Scheduler) options(sp spec) probe.Options {
 	v := s.values()
-	switch kind {
+	switch sp.kind {
 	default: // "icmp"
+		eff := sp.own.Resolve(v)
 		return probe.Options{
-			Count:          v.Int("probe.icmp.count"),
+			Count:          eff.Count,
+			PacketSize:     eff.PacketSize,
+			IPVersion:      eff.IPVersion,
+			SourceAddress:  eff.SourceAddress,
 			PacketInterval: v.Duration("probe.icmp.packet_interval_ms"),
 			Timeout:        v.Duration("probe.icmp.timeout_ms"),
 
@@ -325,7 +331,7 @@ func (s *Scheduler) measure(ctx context.Context, id int64, sp spec, slot time.Ti
 	}
 
 	started := s.clock.Now()
-	opts := s.options(sp.kind)
+	opts := s.options(sp)
 	res, err := s.probes[sp.kind].Run(ctx, sp.address, opts)
 	if ctx.Err() != nil {
 		return

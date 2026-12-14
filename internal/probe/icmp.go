@@ -47,7 +47,7 @@ type icmpProbe struct {
 	listen func(network, address string) (packetConn, error)
 
 	mu      sync.Mutex
-	sockets [2]*socket // index 0: IPv4, index 1: IPv6; nil until the first round of that family
+	sockets map[socketKey]*socket // opened with the first round that needs the family and source address
 	closed  bool
 
 	names namesCache
@@ -70,11 +70,9 @@ func (p *icmpProbe) Close() error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.closed = true
-	for i, s := range p.sockets {
-		if s != nil {
-			s.conn.Close()
-			p.sockets[i] = nil
-		}
+	for k, s := range p.sockets {
+		s.conn.Close()
+		delete(p.sockets, k)
 	}
 	return nil
 }
@@ -84,6 +82,12 @@ type namesCache struct {
 	mu        sync.Mutex
 	entries   map[string]nameEntry
 	nextPrune time.Time
+}
+
+// socketKey names a socket: the address family and the local address it is bound to ("" for any).
+type socketKey struct {
+	v6     bool
+	source string
 }
 
 type nameEntry struct {
@@ -120,14 +124,38 @@ func (c *namesCache) put(host string, ip net.IP, ttl time.Duration, now time.Tim
 	c.entries[host] = nameEntry{ip: ip, expires: now.Add(ttl)}
 }
 
-// resolve turns a host name or literal address into the IP to ping, preferring the first answer of the
-// resolver. With a positive ttl the answer is remembered for that long.
-func (p *icmpProbe) resolve(ctx context.Context, host string, ttl time.Duration) (net.IP, error) {
+func familyName(version int) string {
+	if version == 6 {
+		return "IPv6"
+	}
+	return "IPv4"
+}
+
+// matches reports whether ip belongs to the IP version (4 or 6); version 0 takes every address.
+func matches(ip net.IP, version int) bool {
+	switch version {
+	case 4:
+		return ip.To4() != nil
+	case 6:
+		return ip.To4() == nil
+	}
+	return true
+}
+
+// resolve turns a host name or literal address into the IP to ping, taking the first answer of the resolver
+// that belongs to the IP version (0: any). With a positive ttl the answer is remembered for that long.
+func (p *icmpProbe) resolve(ctx context.Context, host string, version int, ttl time.Duration) (net.IP, error) {
 	if ip := net.ParseIP(host); ip != nil {
+		if !matches(ip, version) {
+			return nil, apperr.New("ip_version_mismatch",
+				fmt.Sprintf("The address %s is not an %s address, but this check is set to %s only.", host, familyName(version), familyName(version)),
+				"Set the IP version of the check to auto, or enter an address of the chosen version.")
+		}
 		return ip, nil
 	}
+	key := fmt.Sprintf("%s|%d", host, version)
 	if ttl > 0 {
-		if ip, ok := p.names.get(host, time.Now()); ok {
+		if ip, ok := p.names.get(key, time.Now()); ok {
 			return ip, nil
 		}
 	}
@@ -140,10 +168,42 @@ func (p *icmpProbe) resolve(ctx context.Context, host string, ttl time.Duration)
 			fmt.Sprintf("The name %q could not be resolved to an IP address.", host),
 			"Check the spelling of the name and the DNS settings of the machine running Smokeping-ng.")
 	}
-	if ttl > 0 {
-		p.names.put(host, addrs[0].IP, ttl, time.Now())
+	for _, a := range addrs {
+		if matches(a.IP, version) {
+			if ttl > 0 {
+				p.names.put(key, a.IP, ttl, time.Now())
+			}
+			return a.IP, nil
+		}
 	}
-	return addrs[0].IP, nil
+	return nil, apperr.New("host_unresolvable",
+		fmt.Sprintf("The name %q has no %s address.", host, familyName(version)),
+		"Set the IP version of the check to auto, or check the DNS records of the name.")
+}
+
+// wantedVersion combines the IP version and the source address of a round: the source address decides the
+// version when none is set, and a source address of the other version is refused.
+func wantedVersion(opts Options) (version int, source net.IP, err error) {
+	version = opts.IPVersion
+	if opts.SourceAddress == "" {
+		return version, nil, nil
+	}
+	source = net.ParseIP(opts.SourceAddress)
+	if source == nil {
+		return 0, nil, apperr.New("invalid_source_address",
+			fmt.Sprintf("The source address %q is not an IP address.", opts.SourceAddress),
+			"Enter an IPv4 or IPv6 address of this machine, or leave the field empty.")
+	}
+	have := 6
+	if source.To4() != nil {
+		have = 4
+	}
+	if version != 0 && version != have {
+		return 0, nil, apperr.New("source_address_mismatch",
+			fmt.Sprintf("The source address %s is an %s address, but this check is set to %s only.", opts.SourceAddress, familyName(have), familyName(version)),
+			"Set the IP version of the check to auto, or use a source address of the chosen version.")
+	}
+	return have, source, nil
 }
 
 func isPermission(err error) bool {
@@ -156,21 +216,25 @@ func isPermission(err error) bool {
 }
 
 // open tries the networks that fit the platform and the address family, unprivileged datagram first.
-func (p *icmpProbe) open(v6 bool) (conn packetConn, network string, err error) {
+func (p *icmpProbe) open(v6 bool, source string) (conn packetConn, network string, err error) {
 	var candidates []struct{ network, address string }
+	any4, any6 := "0.0.0.0", "::"
+	if source != "" {
+		any4, any6 = source, source
+	}
 	switch {
 	case v6 && runtime.GOOS == "windows":
-		candidates = append(candidates, struct{ network, address string }{"ip6:ipv6-icmp", "::"})
+		candidates = append(candidates, struct{ network, address string }{"ip6:ipv6-icmp", any6})
 	case v6:
 		candidates = append(candidates,
-			struct{ network, address string }{"udp6", "::"},
-			struct{ network, address string }{"ip6:ipv6-icmp", "::"})
+			struct{ network, address string }{"udp6", any6},
+			struct{ network, address string }{"ip6:ipv6-icmp", any6})
 	case runtime.GOOS == "windows":
-		candidates = append(candidates, struct{ network, address string }{"ip4:icmp", "0.0.0.0"})
+		candidates = append(candidates, struct{ network, address string }{"ip4:icmp", any4})
 	default:
 		candidates = append(candidates,
-			struct{ network, address string }{"udp4", "0.0.0.0"},
-			struct{ network, address string }{"ip4:icmp", "0.0.0.0"})
+			struct{ network, address string }{"udp4", any4},
+			struct{ network, address string }{"ip4:icmp", any4})
 	}
 	var last error
 	for _, c := range candidates {
@@ -183,6 +247,11 @@ func (p *icmpProbe) open(v6 bool) (conn packetConn, network string, err error) {
 	if isPermission(last) {
 		return nil, "", ErrNoPermission
 	}
+	if source != "" {
+		return nil, "", apperr.New("source_address_unusable",
+			fmt.Sprintf("Pings cannot leave from the source address %s: %v.", source, last),
+			"Use an address that is assigned to a network interface of this machine, or clear the source address.")
+	}
 	return nil, "", apperr.New("icmp_socket_failed",
 		fmt.Sprintf("An ICMP socket could not be opened: %v.", last),
 		"Check that the system allows ICMP and, for IPv6, that IPv6 is enabled.")
@@ -194,7 +263,7 @@ func (p *icmpProbe) open(v6 bool) (conn packetConn, network string, err error) {
 // unprivileged sockets) and answers meant for other programs are ignored.
 type socket struct {
 	owner     *icmpProbe
-	index     int
+	key       socketKey
 	conn      packetConn
 	udp       bool
 	reqType   icmp.Type
@@ -207,21 +276,18 @@ type socket struct {
 	next   uint64
 }
 
-// socketFor returns the open socket of the family and opens it on first use.
-func (p *icmpProbe) socketFor(v6 bool, opts Options) (*socket, error) {
-	idx := 0
-	if v6 {
-		idx = 1
-	}
+// socketFor returns the open socket for the family and source address and opens it on first use.
+func (p *icmpProbe) socketFor(v6 bool, source string, opts Options) (*socket, error) {
+	key := socketKey{v6: v6, source: source}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.closed {
 		return nil, apperr.New("probe_closed", "The ping probe has been shut down.", "Start Smokeping-ng again.")
 	}
-	if s := p.sockets[idx]; s != nil {
+	if s := p.sockets[key]; s != nil {
 		return s, nil
 	}
-	conn, network, err := p.open(v6)
+	conn, network, err := p.open(v6, source)
 	if err != nil {
 		return nil, err
 	}
@@ -230,7 +296,7 @@ func (p *icmpProbe) socketFor(v6 bool, opts Options) (*socket, error) {
 			_ = b.SetReadBuffer(opts.ReceiveBufferBytes) // the system may cap it; the probe works with any size
 		}
 	}
-	s := &socket{owner: p, index: idx, conn: conn, udp: strings.HasPrefix(network, "udp"), rounds: map[uint64]*pingRound{}}
+	s := &socket{owner: p, key: key, conn: conn, udp: strings.HasPrefix(network, "udp"), rounds: map[uint64]*pingRound{}}
 	s.reqType, s.replyType = icmp.Type(ipv4.ICMPTypeEcho), byte(ipv4.ICMPTypeEchoReply)
 	if v6 {
 		s.reqType, s.replyType = ipv6.ICMPTypeEchoRequest, byte(ipv6.ICMPTypeEchoReply)
@@ -242,7 +308,10 @@ func (p *icmpProbe) socketFor(v6 bool, opts Options) (*socket, error) {
 	}
 	copy(s.nonce[:], seed[:8])
 	s.id = int(binary.BigEndian.Uint16(seed[8:]))
-	p.sockets[idx] = s
+	if p.sockets == nil {
+		p.sockets = map[socketKey]*socket{}
+	}
+	p.sockets[key] = s
 	go s.readLoop()
 	return s, nil
 }
@@ -273,8 +342,8 @@ func (s *socket) readLoop() {
 func (p *icmpProbe) drop(s *socket) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.sockets[s.index] == s {
-		p.sockets[s.index] = nil
+	if p.sockets[s.key] == s {
+		delete(p.sockets, s.key)
 	}
 	s.conn.Close()
 }
@@ -358,12 +427,20 @@ func (p *icmpProbe) Run(ctx context.Context, address string, opts Options) (Resu
 	if opts.Count < 1 {
 		return Result{}, apperr.New("invalid_options", "A round needs at least one packet.", "Set probe.icmp.count to 1 or more.")
 	}
-	ip, err := p.resolve(ctx, address, opts.ResolveCacheTTL)
+	version, source, err := wantedVersion(opts)
+	if err != nil {
+		return Result{}, err
+	}
+	ip, err := p.resolve(ctx, address, version, opts.ResolveCacheTTL)
 	if err != nil {
 		return Result{}, err
 	}
 	v6 := ip.To4() == nil
-	s, err := p.socketFor(v6, opts)
+	sourceKey := ""
+	if source != nil {
+		sourceKey = source.String()
+	}
+	s, err := p.socketFor(v6, sourceKey, opts)
 	if err != nil {
 		return Result{}, err
 	}
@@ -385,8 +462,12 @@ func (p *icmpProbe) Run(ctx context.Context, address string, opts Options) (Resu
 		s.mu.Unlock()
 	}()
 
-	var payload [16]byte
-	copy(payload[:], s.nonce[:])
+	// The first 16 bytes carry the marker; the rest of the packet is filled with a counting pattern like ping does.
+	payload := make([]byte, max(opts.PacketSize, 16))
+	for i := 16; i < len(payload); i++ {
+		payload[i] = byte(i)
+	}
+	copy(payload, s.nonce[:])
 	binary.BigEndian.PutUint64(payload[8:], roundID)
 
 	var pause *time.Timer
@@ -396,7 +477,7 @@ func (p *icmpProbe) Run(ctx context.Context, address string, opts Options) (Resu
 		}
 	}()
 	for seq := 0; seq < opts.Count; seq++ {
-		wire, err := (&icmp.Message{Type: s.reqType, Code: 0, Body: &icmp.Echo{ID: s.id, Seq: seq, Data: payload[:]}}).Marshal(nil)
+		wire, err := (&icmp.Message{Type: s.reqType, Code: 0, Body: &icmp.Echo{ID: s.id, Seq: seq, Data: payload}}).Marshal(nil)
 		if err != nil {
 			return Result{}, err
 		}

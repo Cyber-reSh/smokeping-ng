@@ -70,6 +70,7 @@ type server struct {
 var knownPaths = []*regexp.Regexp{
 	regexp.MustCompile(`^/api/v1/(status|setup|session|health|detect|targets|settings|alerts|alert-rules|notification-channels|notification-tests|imports)$`),
 	regexp.MustCompile(`^/api/v1/imports/preview$`),
+	regexp.MustCompile(`^/api/v1/checks/\d+$`),
 	regexp.MustCompile(`^/api/v1/alert-rules/[^/]+$`),
 	regexp.MustCompile(`^/api/v1/notification-channels/[^/]+$`),
 	regexp.MustCompile(`^/api/v1/targets/[^/]+$`),
@@ -99,6 +100,7 @@ func NewServer(d Deps) http.Handler {
 	mux.HandleFunc("POST /api/v1/targets", s.authed(s.createTarget))
 	mux.HandleFunc("PATCH /api/v1/targets/{id}", s.authed(s.patchTarget))
 	mux.HandleFunc("DELETE /api/v1/targets/{id}", s.authed(s.deleteTarget))
+	mux.HandleFunc("PATCH /api/v1/checks/{id}", s.authed(s.patchCheck))
 	mux.HandleFunc("GET /api/v1/targets/{id}/series", s.authed(s.series))
 	mux.HandleFunc("POST /api/v1/detect", s.authed(s.detect))
 	mux.HandleFunc("POST /api/v1/imports/preview", s.authed(s.previewImport))

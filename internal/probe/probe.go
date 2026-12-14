@@ -19,6 +19,15 @@ type Options struct {
 	PacketInterval time.Duration // pause between two packets of the round
 	Timeout        time.Duration // how long to wait for an answer before a packet counts as lost
 
+	// PacketSize is the number of data bytes in every ping. Zero or a value below the 16 bytes the probe needs
+	// for its own marker sends 16.
+	PacketSize int
+	// IPVersion restricts the pings to IPv4 (4) or IPv6 (6); zero takes the first address a name resolves to.
+	IPVersion int
+	// SourceAddress is the local IP address the pings leave from; empty lets the system choose. A source address
+	// also decides the IP version when IPVersion is zero.
+	SourceAddress string
+
 	// ResolveCacheTTL is how long a resolved host name is remembered; zero asks the resolver every round.
 	ResolveCacheTTL time.Duration
 	// ReceiveBufferBytes is the size asked for the receive buffer of the ping socket; it applies when the
@@ -48,16 +57,18 @@ type Fake struct {
 
 	mu    sync.Mutex
 	calls int
+	last  Options
 }
 
 // Run implements Probe.
-func (f *Fake) Run(ctx context.Context, _ string, _ Options) (Result, error) {
+func (f *Fake) Run(ctx context.Context, _ string, opts Options) (Result, error) {
 	if err := ctx.Err(); err != nil {
 		return Result{}, err
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls++
+	f.last = opts
 	if f.Err != nil {
 		return Result{}, f.Err
 	}
@@ -69,6 +80,13 @@ func (f *Fake) Run(ctx context.Context, _ string, _ Options) (Result, error) {
 		i = len(f.Results) - 1
 	}
 	return f.Results[i], nil
+}
+
+// LastOptions returns the options of the latest call.
+func (f *Fake) LastOptions() Options {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.last
 }
 
 // Calls returns how often Run was called.
