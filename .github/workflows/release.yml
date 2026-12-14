@@ -1,0 +1,76 @@
+# On merge of a pull request into main this assigns the next version: the level comes from the pull request
+# labels (major, minor or patch; without one of them patch applies). The VERSION file and the placeholder
+# @@VERSION@@ in the READMEs are set, one commit and an annotated tag vMAJOR.MINOR.PATCH follow.
+# Pull requests never touch VERSION. The last step starts the build and publishing workflow (build.yml) for the tag.
+#
+# The starting point is the version on main before the merge (first parent of the merge commit).
+# The commit carries [skip ci] so it triggers no further CI run. Runs of this flow wait for each other.
+name: Assign version
+
+on:
+  pull_request:
+    types: [closed]
+    branches: [main]
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  release:
+    if: github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          fetch-depth: 0
+
+      - name: Compute next version
+        id: version
+        env:
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: |
+          base="$(git show HEAD^1:VERSION | tr -d '[:space:]')"
+          new="$(bin/next-version "$base" "$LABELS")"
+          if git ls-remote --exit-code --tags origin "refs/tags/v$new" >/dev/null 2>&1; then
+            echo "::error::The tag v$new already exists. Please check VERSION on main and resolve the tag by hand."
+            exit 1
+          fi
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          echo "new=$new" >> "$GITHUB_OUTPUT"
+          echo "Version $base becomes $new (labels: ${LABELS:-none})"
+
+      - name: Write version and set tag
+        env:
+          NEW: ${{ steps.version.outputs.new }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          git config user.name "spng-release"
+          git config user.email "noreply@github.com"
+          git fetch origin main
+          git checkout -B main origin/main
+          printf '%s\n' "$NEW" > VERSION
+          sed -i "s/@@VERSION@@/$NEW/g" README.md
+          git add VERSION README.md
+          git commit -m "Version $NEW (pull request #$NUMBER)" -m "[skip ci]"
+          for attempt in 1 2 3; do
+            if git push origin main; then break; fi
+            if [ "$attempt" = 3 ]; then echo "::error::Pushing to main failed three times."; exit 1; fi
+            git pull --rebase origin main
+          done
+          git tag -a "v$NEW" -m "Version $NEW: $TITLE"
+          git push origin "v$NEW"
+
+      # A tag pushed with the workflow token does not start other workflows, so the build is started explicitly.
+      - name: Start build and publishing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEW: ${{ steps.version.outputs.new }}
+        run: gh workflow run build.yml --ref "v$NEW"

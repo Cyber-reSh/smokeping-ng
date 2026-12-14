@@ -1,0 +1,64 @@
+package api
+
+import (
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+
+	"github.com/brightcolor/smokeping-ng/internal/apperr"
+)
+
+// statusByCode maps the stable error codes to HTTP statuses. Codes that are not listed answer 422.
+var statusByCode = map[string]int{
+	"not_found":              http.StatusNotFound,
+	"setup_closed":           http.StatusNotFound,
+	"unknown_setting":        http.StatusNotFound,
+	"no_check":               http.StatusNotFound,
+	"duplicate_name":         http.StatusConflict,
+	"cycle":                  http.StatusConflict,
+	"parent_not_folder":      http.StatusConflict,
+	"target_not_host":        http.StatusConflict,
+	"unauthenticated":        http.StatusUnauthorized,
+	"invalid_credentials":    http.StatusUnauthorized,
+	"account_locked":         http.StatusTooManyRequests,
+	"bad_setup_code":         http.StatusForbidden,
+	"network_not_allowed":    http.StatusForbidden,
+	"invalid_json":           http.StatusBadRequest,
+	"unsupported_media_type": http.StatusUnsupportedMediaType,
+	"method_not_allowed":     http.StatusMethodNotAllowed,
+}
+
+type errorBody struct {
+	Error *apperr.Error `json:"error"`
+}
+
+// writeJSON sends a JSON body with the given status.
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+// writeError answers with the readable error. Errors that carry no message for people are logged and
+// replaced by a general message, so technical details never reach the browser.
+func writeError(w http.ResponseWriter, r *http.Request, err error) {
+	var ae *apperr.Error
+	if !errors.As(err, &ae) {
+		slog.Error("request failed", "method", r.Method, "path", r.URL.Path, "problem", err.Error())
+		ae = apperr.New("internal_error", "Something went wrong inside Smokeping-ng.",
+			"Try again in a moment. If it keeps happening, look at the server log and report the problem.")
+		writeJSON(w, http.StatusInternalServerError, errorBody{ae})
+		return
+	}
+	status, ok := statusByCode[ae.Code]
+	if !ok {
+		status = http.StatusUnprocessableEntity
+	}
+	writeJSON(w, status, errorBody{ae})
+}
+
+func notFound(what string) *apperr.Error {
+	return apperr.New("not_found", what, "Check the address, or reload the page.")
+}

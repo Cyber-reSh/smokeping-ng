@@ -1,0 +1,18 @@
+# Example for running Smokeping-ng with Docker Compose: docker compose up -d
+services:
+  spng:
+    image: ghcr.io/brightcolor/smokeping-ng:latest
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    volumes:
+      - spng-data:/data
+    # Lets the unprivileged user in the container send ICMP echo requests (pings).
+    sysctls:
+      net.ipv4.ping_group_range: "0 2147483647"
+    # Settings can be given as environment variables: SPNG_ plus the setting name in capitals, dots as underscores.
+    environment:
+      SPNG_CHECK_STEP_SECONDS: "30"
+
+volumes:
+  spng-data:

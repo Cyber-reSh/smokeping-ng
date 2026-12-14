@@ -1,0 +1,11 @@
+.git
+.github
+web/node_modules
+web/dist
+data
+*.db
+*.db-wal
+*.db-shm
+dist
+spng
+spng.exe

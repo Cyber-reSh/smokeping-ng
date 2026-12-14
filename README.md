@@ -1,0 +1,51 @@
+# Smokeping-ng
+
+Latency and availability monitoring with the smoke graph you know from SmokePing, rebuilt in Go.
+One binary (or one Docker image) brings the measuring engine, storage, web interface and REST API.
+
+Current version: **@@VERSION@@**. Status: stage 1 (core) is complete; the later stages are the roadmap below.
+
+## What works today
+
+- **The smoke graph.** A median line with shaded bands from the sorted pings of every round, line color by packet loss, gaps and outages visible. Zoom by dragging, hover for exact values, a table view for screen readers.
+- **Adding an endpoint takes seconds.** Paste a host name, an IP address or a URL. Smokeping-ng extracts the host, resolves it, tests it and proposes a check. One click confirms.
+- **ICMP ping checks** with 20 pings per round by default, rolled up for long ranges (3 hours up to 360 days).
+- **A web interface** with folders, dark mode, setup and sign-in, and a settings page for every behavior of the server.
+- **A REST API** under `/api/v1` for everything the interface does.
+- **Small and fast.** A static binary, SQLite storage, no Perl, no RRDtool, no extra services.
+- **Easy to run.** A Docker image, or one file that installs itself as a service with `spng install`.
+
+## Roadmap
+
+1. Core (done): ICMP, smoke graph, interface, API, service install.
+2. More checks: DNS, HTTP(S) with certificate expiry, TCP, API with response assertions, MCP servers.
+3. Discovery and alerts: watch DNS zones and name lists, new hosts land in an inbox; alert rules and notifications.
+4. API tokens, OpenAPI description and the built-in MCP server (read-only by default).
+5. Remote agents, Prometheus export, import from SmokePing RRD files.
+
+## Install
+
+The full guide is in [docs/install.md](docs/install.md). The short version:
+
+```sh
+# Docker
+docker run -d --name spng -p 8080:8080 -v spng-data:/data \
+  --sysctl net.ipv4.ping_group_range="0 2147483647" ghcr.io/brightcolor/smokeping-ng
+
+# Single file, installs itself as a service
+sudo ./spng install
+```
+
+On first start Smokeping-ng asks you to create the first administrator. The setup code is printed in the log
+and by `spng setup-code`.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Smokeping-ng is licensed under the [GNU AGPL-3.0](LICENSE).
+
+## Version and tag
+
+Pull requests carry exactly one label: `major` for breaking changes, `minor` for new features, `patch` for fixes
+(`patch` is the default). On merge, CI computes the next version, writes it into `VERSION` and into this README
+(the placeholder `@@VERSION@@` above), commits with `[skip ci]` and sets the annotated tag `vX.Y.Z`. Pull requests never
+change `VERSION` or create tags by hand.

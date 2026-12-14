@@ -1,0 +1,211 @@
+// Package svc installs, removes and runs Smokeping-ng as an operating system service.
+//
+// The steps are built as a plan first (InstallPlan, UninstallPlan), so that they can be shown before they run
+// (--dry-run) and tested without touching the machine. System is the thin layer that really changes it.
+package svc
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"regexp"
+	"strings"
+
+	"github.com/brightcolor/smokeping-ng/internal/apperr"
+	"github.com/brightcolor/smokeping-ng/internal/config"
+)
+
+// DefaultName is the service name when none is given.
+const DefaultName = "spng"
+
+// Options describes one installation. Every value can be changed with a flag of `spng install`.
+type Options struct {
+	GOOS       string
+	Name       string // service name
+	BinDir     string // folder the program file is copied to
+	ConfigPath string // configuration file the service reads
+	DataDir    string // database folder
+	Listen     string // value of the setting server.listen
+	User       string // account the service runs as; empty means the system account (root, LocalSystem)
+	Exe        string // the running program file, which is copied
+}
+
+// DefaultOptions returns the usual layout of the given operating system.
+func DefaultOptions(goos, exe string) Options {
+	listen := ":8080"
+	if s, ok := config.Lookup("server.listen"); ok {
+		listen = s.Default
+	}
+	o := Options{GOOS: goos, Name: DefaultName, Listen: listen, Exe: exe}
+	switch goos {
+	case "windows":
+		programs := firstNonEmpty(os.Getenv("ProgramFiles"), `C:\Program Files`)
+		data := firstNonEmpty(os.Getenv("ProgramData"), `C:\ProgramData`)
+		o.BinDir = programs + `\Smokeping-ng`
+		o.ConfigPath = data + `\Smokeping-ng\spng.conf`
+		o.DataDir = data + `\Smokeping-ng\data`
+	case "darwin":
+		o.BinDir, o.ConfigPath, o.DataDir = "/usr/local/bin", "/usr/local/etc/spng/spng.conf", "/usr/local/var/spng"
+	default:
+		o.BinDir, o.ConfigPath, o.DataDir = "/usr/local/bin", "/etc/spng/spng.conf", "/var/lib/spng"
+		o.User = "spng"
+	}
+	return o
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, v := range values {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+var (
+	namePattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_.-]{0,40}$`)
+	userPattern = regexp.MustCompile(`^[a-z_][a-z0-9_-]{0,31}$`)
+)
+
+func isAbs(goos, p string) bool {
+	if goos == "windows" {
+		return (len(p) > 2 && p[1] == ':' && (p[2] == '\\' || p[2] == '/')) || strings.HasPrefix(p, `\\`)
+	}
+	return strings.HasPrefix(p, "/")
+}
+
+// Validate checks the options and explains what to change.
+func (o Options) Validate() error {
+	bad := func(msg, hint string) error { return apperr.New("invalid_install_option", msg, hint) }
+	if !namePattern.MatchString(o.Name) {
+		return bad(fmt.Sprintf("The service name %q is not usable.", o.Name), "Use letters, digits, dots, dashes and underscores, starting with a letter, for example spng.")
+	}
+	if o.User != "" && !userPattern.MatchString(o.User) {
+		return bad(fmt.Sprintf("The user name %q is not usable.", o.User), "Use lower-case letters, digits, dashes and underscores, for example spng.")
+	}
+	for label, p := range map[string]string{"program folder (--bin-dir)": o.BinDir, "configuration file (--config)": o.ConfigPath, "data folder (--data-dir)": o.DataDir} {
+		if !isAbs(o.GOOS, p) {
+			return bad(fmt.Sprintf("The %s %q is not an absolute path.", label, p), "Write the complete path, starting at the root of the drive or the file system.")
+		}
+	}
+	if err := config.Validate("server.listen", o.Listen); err != nil {
+		return bad(fmt.Sprintf("The listen address %q is not valid (setting server.listen).", o.Listen), "Use host:port such as 0.0.0.0:8080 or :8080.")
+	}
+	return nil
+}
+
+// InstalledExe is the full path of the installed program file.
+func (o Options) InstalledExe() string {
+	name := "spng"
+	if o.GOOS == "windows" {
+		return o.BinDir + `\` + name + ".exe"
+	}
+	return o.BinDir + "/" + name
+}
+
+func parentDir(goos, p string) string {
+	sep := "/"
+	if goos == "windows" {
+		sep = `\`
+	}
+	if i := strings.LastIndex(p, sep); i > 0 {
+		return p[:i]
+	}
+	return p
+}
+
+// ConfigContent is the configuration file written on a first installation.
+func (o Options) ConfigContent() string {
+	return fmt.Sprintf("# Smokeping-ng configuration. One setting per line as key = value.\n"+
+		"# More settings can be changed in the web interface under Settings; values saved there win over this file.\n"+
+		"data.dir = %s\nserver.listen = %s\n", o.DataDir, o.Listen)
+}
+
+// System is everything the steps change on the machine.
+type System interface {
+	IsPrivileged() bool
+	FileExists(path string) bool
+	UserExists(name string) bool
+	AddUser(name, home string) error
+	MkdirAll(path, owner string) error
+	CopyExecutable(src, dst string) error
+	WriteFile(path string, data []byte, mode os.FileMode) error
+	// Service runs one of install, start, stop, uninstall.
+	Service(action string, o Options) error
+	ServiceStatus(o Options) (string, error)
+}
+
+// Step is one visible action of an installation or removal.
+type Step struct {
+	Description string
+	run         func(System) error
+}
+
+// InstallPlan lists what `spng install` does. Running it again updates the program file and the service
+// definition and keeps the configuration and the data.
+func InstallPlan(o Options) ([]Step, error) {
+	if err := o.Validate(); err != nil {
+		return nil, err
+	}
+	var steps []Step
+	if o.User != "" {
+		steps = append(steps, Step{fmt.Sprintf("Create the system user %q for the service (kept if it exists)", o.User), func(s System) error {
+			if s.UserExists(o.User) {
+				return nil
+			}
+			return s.AddUser(o.User, o.DataDir)
+		}})
+	}
+	steps = append(steps,
+		Step{fmt.Sprintf("Create the data folder %s", o.DataDir), func(s System) error { return s.MkdirAll(o.DataDir, o.User) }},
+		Step{fmt.Sprintf("Create the configuration folder %s", parentDir(o.GOOS, o.ConfigPath)), func(s System) error {
+			return s.MkdirAll(parentDir(o.GOOS, o.ConfigPath), "")
+		}},
+		Step{fmt.Sprintf("Copy the program file to %s", o.InstalledExe()), func(s System) error { return s.CopyExecutable(o.Exe, o.InstalledExe()) }},
+		Step{fmt.Sprintf("Write the configuration file %s (kept if it exists)", o.ConfigPath), func(s System) error {
+			if s.FileExists(o.ConfigPath) {
+				return nil
+			}
+			return s.WriteFile(o.ConfigPath, []byte(o.ConfigContent()), 0o644)
+		}},
+		Step{fmt.Sprintf("Register the service %q", o.Name), func(s System) error { return s.Service("install", o) }},
+		Step{fmt.Sprintf("Start the service %q", o.Name), func(s System) error { return s.Service("start", o) }},
+	)
+	return steps, nil
+}
+
+// UninstallPlan lists what `spng uninstall` does. The program file, the configuration and the data stay.
+func UninstallPlan(o Options) []Step {
+	return []Step{
+		{fmt.Sprintf("Stop the service %q", o.Name), func(s System) error { return s.Service("stop", o) }},
+		{fmt.Sprintf("Remove the service %q (program file, configuration and data stay)", o.Name), func(s System) error { return s.Service("uninstall", o) }},
+	}
+}
+
+// Describe returns the description of every step, one line each.
+func Describe(steps []Step) []string {
+	out := make([]string, len(steps))
+	for i, s := range steps {
+		out[i] = s.Description
+	}
+	return out
+}
+
+// Execute runs the steps in order. It first checks the privileges, because a half-finished installation is
+// worse than none. Progress goes to out when it is not nil.
+func Execute(sys System, steps []Step, out io.Writer) error {
+	if !sys.IsPrivileged() {
+		return apperr.New("not_privileged", "This command changes the system and needs administrator rights.",
+			"Run it as root (for example with sudo) or, on Windows, from a terminal started with Run as Administrator.")
+	}
+	for i, st := range steps {
+		if out != nil {
+			fmt.Fprintf(out, "[%d/%d] %s\n", i+1, len(steps), st.Description)
+		}
+		if err := st.run(sys); err != nil {
+			return apperr.New("step_failed", fmt.Sprintf("Step %d failed: %s: %v.", i+1, st.Description, err),
+				"Fix the cause named above and run the command again. Steps that are already done are kept or repeated safely.")
+		}
+	}
+	return nil
+}
