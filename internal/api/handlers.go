@@ -67,6 +67,11 @@ func (s *server) whoami(w http.ResponseWriter, _ *http.Request, u auth.User) {
 
 // ---- targets ----
 
+// measuring answers whether the scheduler keeps up with the checks: late or missed rounds and the load of the slots.
+func (s *server) measuring(w http.ResponseWriter, _ *http.Request, _ auth.User) {
+	writeJSON(w, http.StatusOK, map[string]any{"health": s.Scheduler.Health()})
+}
+
 type checkView struct {
 	store.Check
 	LastError string `json:"lastError,omitempty"`

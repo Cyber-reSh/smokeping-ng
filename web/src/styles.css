@@ -177,6 +177,7 @@ table.data thead th { position: sticky; top: 0; background: var(--surface); }
 .alert { border-radius: var(--radius); padding: 0.6rem 0.8rem; margin: 0.8rem 0; border: 1px solid transparent; }
 .alert-error { background: var(--bad-soft); color: var(--bad); border-color: var(--bad); }
 .alert-warning { background: var(--warn-soft); color: var(--warn); border-color: var(--warn); }
+.notices { display: grid; gap: 8px; margin-bottom: 16px; }
 .alert-info { background: var(--accent-soft); color: var(--accent); }
 
 /* dialog */

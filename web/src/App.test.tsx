@@ -51,6 +51,35 @@ describe('sign in', () => {
   })
 })
 
+describe('measuring notice', () => {
+  const signedIn = (health: unknown) => ({
+    'GET /api/v1/status': json(200, { setupRequired: false, version: '1', language: 'en' }),
+    'GET /api/v1/session': json(200, { user: { id: 1, name: 'admin', role: 'admin' } }),
+    'GET /api/v1/targets': json(200, { targets: [], checks: [] }),
+    'GET /api/v1/settings': json(200, { settings: [], problems: [] }),
+    'GET /api/v1/health': json(200, { health: health }),
+  })
+  it('warns with the reason and a link to the settings when measuring falls behind', async () => {
+    routes(signedIn({ checks: 3, maxParallel: 100, late: 2, skipping: 0, utilization: 0.4, problems: ['2 of 3 checks started late. Raise check.max_parallel.'] }))
+    render(<App />)
+    expect(await screen.findByText(/2 of 3 checks started late/)).toBeTruthy()
+    expect(screen.getByText('Measuring falls behind.')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Open settings' }).getAttribute('href')).toBe('/settings')
+  })
+  it('shows nothing while measuring keeps up', async () => {
+    routes(signedIn({ checks: 3, maxParallel: 100, late: 0, skipping: 0, utilization: 0.1, problems: [] }))
+    render(<App />)
+    await screen.findByText('Nothing is monitored yet.')
+    expect(screen.queryByText('Measuring falls behind.')).toBeNull()
+  })
+  it('keeps working when the health request fails', async () => {
+    const r = signedIn({})
+    routes({ ...r, 'GET /api/v1/health': json(500, { error: { code: 'x', message: 'broken', hint: '' } }) })
+    render(<App />)
+    expect(await screen.findByText('Nothing is monitored yet.')).toBeTruthy()
+  })
+})
+
 describe('Tree', () => {
   const targets = [
     { id: 1, parentId: 0, kind: 'folder' as const, name: 'Core', address: '' },

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'preact/hooks'
 import { api, ApiError, onUnauthenticated, type Check, type Target, type User } from './api'
 import { AddEndpoint } from './components/AddEndpoint'
 import { Alert } from './components/Alert'
+import { MeasuringNotice } from './components/MeasuringNotice'
 import { Tree } from './components/Tree'
 import { FALLBACK_LOSS_STEPS, TARGETS_REFRESH_SECONDS } from './defaults'
 import { parseLossSteps } from './graph/math'
@@ -80,6 +81,7 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
   const [checks, setChecks] = useState<Check[]>([])
   const [lossSteps, setLossSteps] = useState(parseLossSteps(FALLBACK_LOSS_STEPS))
   const [error, setError] = useState<unknown>(null)
+  const [problems, setProblems] = useState<string[]>([])
   const [add, setAdd] = useState<{ parentId: number } | null>(null)
   const [menu, setMenu] = useState(false)
 
@@ -92,6 +94,8 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
     } catch (e) {
       setError(e)
     }
+    // A failed health request must not hide the endpoints; the notice simply stays as it was.
+    api.health().then((h) => setProblems(h.problems)).catch(() => undefined)
   }, [])
 
   useEffect(() => {
@@ -139,7 +143,10 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
           <Tree targets={targets} checks={checks} selected={selected} />
           <p class="muted small version">Smokeping-ng {version}</p>
         </aside>
-        <main id="main" tabIndex={-1}>{page}</main>
+        <main id="main" tabIndex={-1}>
+          <MeasuringNotice problems={problems} />
+          {page}
+        </main>
       </div>
       {add && <AddEndpoint parentId={add.parentId} onClose={() => setAdd(null)} />}
     </AppContext.Provider>
