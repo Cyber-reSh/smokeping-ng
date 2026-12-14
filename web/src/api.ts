@@ -71,6 +71,14 @@ export interface SeriesResponse {
   points: Point[]
   lastError: string
 }
+export interface Health {
+  checks: number
+  maxParallel: number
+  late: number
+  skipping: number
+  utilization: number
+  problems: string[]
+}
 export interface Status {
   setupRequired: boolean
   version: string
@@ -165,6 +173,11 @@ export const api = {
   logout: () => request<void>('DELETE', `${base}/session`),
   me: () => request<{ user: User }>('GET', `${base}/session`),
   targets: () => request<{ targets: Target[]; checks: Check[] }>('GET', `${base}/targets`),
+  health: async () => {
+    const r = await request<{ health: Health }>('GET', `${base}/health`)
+    // The server leaves out nothing here, but an older server may send no list.
+    return { ...r.health, problems: r.health.problems ?? [] }
+  },
   createTarget: (body: { parentId?: number; kind: string; name?: string; address?: string; checks?: CheckProposal[] }) =>
     request<{ target: Target; checks: Check[] }>('POST', `${base}/targets`, body),
   patchTarget: (id: number, body: { name?: string; parentId?: number }) => request<{ target: Target }>('PATCH', `${base}/targets/${id}`, body),

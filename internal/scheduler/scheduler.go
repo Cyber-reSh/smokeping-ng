@@ -34,6 +34,7 @@ type Scheduler struct {
 	sem     chan struct{}
 	running map[int64]*runner
 	lastErr map[int64]string
+	stats   map[int64]*checkStat
 	wg      sync.WaitGroup
 }
 
@@ -53,7 +54,7 @@ type spec struct {
 func New(st *store.Store, probes map[string]probe.Probe, vals config.Values, clock Clock) *Scheduler {
 	return &Scheduler{
 		st: st, probes: probes, vals: vals, clock: clock, log: slog.Default(),
-		running: map[int64]*runner{}, lastErr: map[int64]string{},
+		running: map[int64]*runner{}, lastErr: map[int64]string{}, stats: map[int64]*checkStat{},
 	}
 }
 
@@ -155,6 +156,7 @@ func (s *Scheduler) Reload(ctx context.Context) error {
 			if !ok {
 				delete(s.lastErr, id)
 			}
+			delete(s.stats, id)
 		}
 	}
 	for id, sp := range desired {
@@ -208,6 +210,7 @@ func nextSlot(now time.Time, step, offset time.Duration) time.Time {
 func (s *Scheduler) loop(ctx context.Context, id int64, sp spec) {
 	defer s.wg.Done()
 	off := offsetFor(id, sp.step)
+	var previous time.Time
 	for {
 		now := s.clock.Now()
 		t := s.clock.NewTimer(nextSlot(now, sp.step, off).Sub(now))
@@ -217,7 +220,12 @@ func (s *Scheduler) loop(ctx context.Context, id int64, sp spec) {
 			return
 		case <-t.C():
 		}
-		s.measure(ctx, id, sp, latestSlot(s.clock.Now(), sp.step, off))
+		slot := latestSlot(s.clock.Now(), sp.step, off)
+		if !previous.IsZero() && slot.Sub(previous) > sp.step {
+			s.noteSkip(id, sp.step)
+		}
+		previous = slot
+		s.measure(ctx, id, sp, slot)
 	}
 }
 
@@ -245,11 +253,13 @@ func (s *Scheduler) measure(ctx context.Context, id int64, sp spec, slot time.Ti
 		return
 	}
 
+	started := s.clock.Now()
 	opts := s.options(sp.kind)
 	res, err := s.probes[sp.kind].Run(ctx, sp.address, opts)
 	if ctx.Err() != nil {
 		return
 	}
+	s.noteRound(id, sp.step, started.Sub(slot), s.clock.Now().Sub(started))
 	switch {
 	case err == nil:
 		s.setErr(id, "")

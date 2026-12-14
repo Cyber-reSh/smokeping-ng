@@ -52,6 +52,26 @@ Settings come from four places; later ones win: built-in default, configuration 
 variable, and values saved in the web interface under **Settings**. Each setting has bounds, a check with a readable
 message and a short help text in the interface.
 
+## How many checks fit
+
+Every round of a check occupies one measuring slot for about `probe.icmp.count` times `probe.icmp.packet_interval_ms`
+(4 s with the defaults 20 and 200 ms). The number of slots is `check.max_parallel` (default 100). A rule of thumb:
+
+    checks that fit = check.max_parallel x check.step_seconds / seconds per round
+
+With the defaults that is 100 x 30 / 4 = 750 checks. Measured on a development machine with 1000 checks and answers
+after 4 s: with `check.max_parallel = 400` the slots were used to 34 % and every round started on time (about 33 rounds
+per second written to the database); with 100 slots all 1000 checks started up to 24 s late.
+
+The web interface and `GET /api/v1/health` warn before it gets that far. The warning appears when
+
+- a round starts later than `health.late_start_seconds` (default 5) after its planned time,
+- a round was missed within the last `health.window_minutes` (default 15) and shows as a gap in the graph, or
+- the slots are used to `health.utilization_warning_percent` (default 80) or more.
+
+The warning names the next step: raise `check.max_parallel` (it takes effect after a restart), lengthen
+`check.step_seconds` or remove checks.
+
 ## Reverse proxy
 
 Run Smokeping-ng behind a proxy such as nginx or Caddy for HTTPS. The proxy should send `X-Forwarded-Proto: https`;

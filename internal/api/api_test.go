@@ -18,14 +18,19 @@ import (
 
 	"github.com/brightcolor/smokeping-ng/internal/auth"
 	"github.com/brightcolor/smokeping-ng/internal/probe"
+	"github.com/brightcolor/smokeping-ng/internal/scheduler"
 	"github.com/brightcolor/smokeping-ng/internal/settings"
 	"github.com/brightcolor/smokeping-ng/internal/store"
 )
 
-type fakeScheduler struct{ reloads atomic.Int32 }
+type fakeScheduler struct {
+	reloads atomic.Int32
+	health  scheduler.Health
+}
 
 func (f *fakeScheduler) Reload(context.Context) error   { f.reloads.Add(1); return nil }
 func (f *fakeScheduler) LastError(int64) (string, bool) { return "", false }
+func (f *fakeScheduler) Health() scheduler.Health       { return f.health }
 
 type fakeResolver map[string][]netip.Addr
 
@@ -206,6 +211,30 @@ func TestTargetsRequireLogin(t *testing.T) {
 		if resp.StatusCode != 401 || !strings.Contains(errMessage(out), "sign in") {
 			t.Errorf("%s = %d %q, want 401 with a sign-in hint", p, resp.StatusCode, errMessage(out))
 		}
+	}
+}
+
+func TestHealthShowsWhetherMeasuringKeepsUp(t *testing.T) {
+	h := newHarness(t)
+	h.setup()
+	h.sched.health = scheduler.Health{Checks: 3, MaxParallel: 100, Late: 2, Utilization: 0.9,
+		Problems: []string{"2 of 3 checks started late. Raise check.max_parallel."}}
+	resp, out := h.call("GET", "/api/v1/health", nil)
+	if resp.StatusCode != 200 {
+		t.Fatalf("GET /api/v1/health = %d %v", resp.StatusCode, out)
+	}
+	got, _ := out["health"].(map[string]any)
+	if num(got["checks"]) != 3 || num(got["late"]) != 2 || got["utilization"] != 0.9 {
+		t.Errorf("health numbers wrong: %v", got)
+	}
+	problems, _ := got["problems"].([]any)
+	if len(problems) != 1 || !strings.Contains(problems[0].(string), "check.max_parallel") {
+		t.Errorf("problems = %v, want the readable text", problems)
+	}
+
+	h.call("DELETE", "/api/v1/session", nil)
+	if resp, out := h.call("GET", "/api/v1/health", nil); resp.StatusCode != 401 {
+		t.Errorf("health without a session = %d %v, want 401", resp.StatusCode, out)
 	}
 }
 
