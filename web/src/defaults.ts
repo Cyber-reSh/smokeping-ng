@@ -57,3 +57,9 @@ export const ALERT_PRESETS: Array<{ id: string; label: string; metric: 'loss' | 
   { id: 'loss', label: 'Packet loss', metric: 'loss', raiseAbove: 20, clearBelow: 5 },
   { id: 'slow', label: 'Slow answers', metric: 'median', raiseAbove: 100, clearBelow: 80 },
 ]
+
+/** How many hosts one comparison shows at most; more lines cannot be told apart. */
+export const COMPARE_MAX_HOSTS = 8
+
+/** Line colors of a comparison, in the order the hosts are chosen. Readable on light and on dark. */
+export const COMPARE_COLORS = ['#3b82f6', '#f59e0b', '#10b981', '#ef4444', '#a855f7', '#06b6d4', '#ec4899', '#84cc16']

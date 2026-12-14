@@ -11,6 +11,7 @@ import { parseLossSteps } from './graph/math'
 import { setLanguage, t } from './i18n'
 import { Alerts } from './pages/Alerts'
 import { Login, Setup } from './pages/Auth'
+import { Compare } from './pages/Compare'
 import { Settings } from './pages/Settings'
 import { TargetDetail } from './pages/TargetDetail'
 import { linkClick, navigate, usePath } from './router'
@@ -126,6 +127,7 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
   let page
   if (path === '/settings') page = <Settings />
   else if (path === '/alerts') page = <Alerts />
+  else if (path === '/compare') page = <Compare />
   else if (match) page = <TargetDetail id={selected} />
   else page = <Home />
 
@@ -136,6 +138,7 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
         <button type="button" class="menu-btn" aria-expanded={menu} aria-controls="sidebar" onClick={() => setMenu(!menu)}>{t('Menu')}</button>
         <a href="/" class="brand" onClick={linkClick}><span class="brand-mark" aria-hidden="true" />Smokeping-ng</a>
         <span class="spacer" />
+        <a href="/compare" onClick={linkClick} aria-current={path === '/compare' ? 'page' : undefined}>{t('Compare')}</a>
         <a href="/alerts" onClick={linkClick} aria-current={path === '/alerts' ? 'page' : undefined}>{t('Alarms')}{alarms.length > 0 && <span class="badge badge-bad count" aria-label={t('{count} active', { count: alarms.length })}>{alarms.length}</span>}</a>
         <a href="/settings" onClick={linkClick} aria-current={path === '/settings' ? 'page' : undefined}>{t('Settings')}</a>
         <button type="button" onClick={toggleTheme}>{t('Light / dark')}</button>
