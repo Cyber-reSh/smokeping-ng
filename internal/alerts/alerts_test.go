@@ -378,3 +378,26 @@ func TestSentenceDescribesTheRule(t *testing.T) {
 		}
 	}
 }
+
+func TestSinkHearsEveryStartAndEndAfterItIsSaved(t *testing.T) {
+	f := newFixture(t)
+	var heard []store.AlertEvent
+	f.e.SetSink(func(ev store.AlertEvent) { heard = append(heard, ev) })
+	_, c := f.host(0, "router")
+	r := f.rule(store.AlertRule{Name: "Loss rule", Metric: store.MetricLoss, RaiseAbove: 20, RaiseRounds: 1, ClearBelow: 5, ClearRounds: 1})
+	f.observe(lossy(c.ID, 9))
+	f.observe(lossy(c.ID, 0))
+	if len(heard) != 2 || heard[0].Kind != store.EventRaised || heard[1].Kind != store.EventCleared || heard[0].TargetName != "router" {
+		t.Fatalf("heard = %+v, want raised then cleared", heard)
+	}
+	f.observe(lossy(c.ID, 9)) // a third alarm that ends because its rule is deleted
+	if err := f.st.DeleteAlertRule(context.Background(), r.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.e.Reload(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(heard) != 4 || heard[3].Kind != store.EventCleared || !strings.Contains(heard[3].Message, "removed") {
+		t.Fatalf("heard = %+v, want the ending by removal announced as well", heard)
+	}
+}

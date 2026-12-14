@@ -127,6 +127,28 @@ export interface AlertRuleDefaults {
   clearRounds: number
   maxRounds: number
 }
+export interface Channel {
+  id: number
+  name: string
+  scheme: string
+  address: string
+  enabled: boolean
+  sendEnded: boolean
+  lastAt: string | null
+  lastOk: boolean | null
+  lastError: string
+}
+export interface ChannelInput {
+  name?: string
+  url?: string
+  enabled?: boolean
+  sendEnded?: boolean
+}
+export interface TestResult {
+  ok: boolean
+  message: string
+  hint: string
+}
 export interface Status {
   setupRequired: boolean
   version: string
@@ -253,6 +275,14 @@ export const api = {
   createAlertRule: (body: AlertRuleInput) => request<{ rule: AlertRule }>('POST', `${base}/alert-rules`, body),
   patchAlertRule: (id: number, body: AlertRuleInput) => request<{ rule: AlertRule }>('PATCH', `${base}/alert-rules/${id}`, body),
   deleteAlertRule: (id: number) => request<void>('DELETE', `${base}/alert-rules/${id}`),
+  channels: async () => {
+    const r = await request<{ channels: Channel[] | null; services: string[] | null }>('GET', `${base}/notification-channels`)
+    return { channels: r.channels ?? [], services: r.services ?? [] }
+  },
+  createChannel: (body: ChannelInput) => request<{ channel: Channel }>('POST', `${base}/notification-channels`, body),
+  patchChannel: (id: number, body: ChannelInput) => request<{ channel: Channel }>('PATCH', `${base}/notification-channels/${id}`, body),
+  deleteChannel: (id: number) => request<void>('DELETE', `${base}/notification-channels/${id}`),
+  testChannel: (body: { id?: number; url?: string }) => request<TestResult>('POST', `${base}/notification-tests`, body),
   settings: () => request<{ settings: SettingItem[]; problems: string[] }>('GET', `${base}/settings`),
   putSetting: (key: string, value: string) => request<SettingItem>('PUT', `${base}/settings/${encodeURIComponent(key)}`, { value }),
   resetSetting: (key: string) => request<SettingItem>('DELETE', `${base}/settings/${encodeURIComponent(key)}`),

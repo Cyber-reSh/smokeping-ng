@@ -17,6 +17,7 @@ import (
 	"github.com/brightcolor/smokeping-ng/internal/apperr"
 	"github.com/brightcolor/smokeping-ng/internal/auth"
 	"github.com/brightcolor/smokeping-ng/internal/detect"
+	"github.com/brightcolor/smokeping-ng/internal/notify"
 	"github.com/brightcolor/smokeping-ng/internal/probe"
 	"github.com/brightcolor/smokeping-ng/internal/scheduler"
 	"github.com/brightcolor/smokeping-ng/internal/settings"
@@ -35,6 +36,15 @@ type Alerts interface {
 	Reload(ctx context.Context) error
 }
 
+// Notifier is the part of the notification service the API uses: it manages channels and sends test messages.
+type Notifier interface {
+	List(ctx context.Context) ([]notify.ChannelView, error)
+	Save(ctx context.Context, id int64, in notify.ChannelInput) (notify.ChannelView, error)
+	Remove(ctx context.Context, id int64) error
+	Test(ctx context.Context, id int64, raw string) (notify.TestResult, error)
+	Schemes() []string
+}
+
 // Deps are the parts the server is built from.
 type Deps struct {
 	Store     *store.Store
@@ -42,6 +52,7 @@ type Deps struct {
 	Settings  *settings.Manager
 	Scheduler Scheduler
 	Alerts    Alerts          // nil when alarms are not wired, for example in tests
+	Notify    Notifier        // nil when notifications are not wired; the channel paths then answer with a readable error
 	Probe     probe.Probe     // used for the test pings when an endpoint is added
 	Resolver  detect.Resolver // nil means the system resolver
 	Web       fs.FS           // the built web interface (index.html and assets/); nil serves a plain notice
@@ -56,8 +67,9 @@ type server struct {
 
 // knownPaths lists the shapes of the API paths, so that a wrong method can be told from an unknown path.
 var knownPaths = []*regexp.Regexp{
-	regexp.MustCompile(`^/api/v1/(status|setup|session|health|detect|targets|settings|alerts|alert-rules)$`),
+	regexp.MustCompile(`^/api/v1/(status|setup|session|health|detect|targets|settings|alerts|alert-rules|notification-channels|notification-tests)$`),
 	regexp.MustCompile(`^/api/v1/alert-rules/[^/]+$`),
+	regexp.MustCompile(`^/api/v1/notification-channels/[^/]+$`),
 	regexp.MustCompile(`^/api/v1/targets/[^/]+$`),
 	regexp.MustCompile(`^/api/v1/targets/[^/]+/series$`),
 	regexp.MustCompile(`^/api/v1/settings/[^/]+$`),
@@ -95,6 +107,11 @@ func NewServer(d Deps) http.Handler {
 	mux.HandleFunc("POST /api/v1/alert-rules", s.authed(s.createAlertRule))
 	mux.HandleFunc("PATCH /api/v1/alert-rules/{id}", s.authed(s.patchAlertRule))
 	mux.HandleFunc("DELETE /api/v1/alert-rules/{id}", s.authed(s.deleteAlertRule))
+	mux.HandleFunc("GET /api/v1/notification-channels", s.authed(s.listChannels))
+	mux.HandleFunc("POST /api/v1/notification-channels", s.authed(s.createChannel))
+	mux.HandleFunc("PATCH /api/v1/notification-channels/{id}", s.authed(s.patchChannel))
+	mux.HandleFunc("DELETE /api/v1/notification-channels/{id}", s.authed(s.deleteChannel))
+	mux.HandleFunc("POST /api/v1/notification-tests", s.authed(s.testChannel))
 	mux.HandleFunc("/api/", s.apiFallback)
 	// Pages and assets take every method and refuse the wrong ones themselves; this keeps them from
 	// clashing with the method-less /api/ fallback in the mux.

@@ -31,6 +31,7 @@ function serve(extra: Record<string, () => Response> = {}, active: unknown[] = [
     'GET /api/v1/alerts?limit=1': json(200, { active, events: [] }),
     'GET /api/v1/alerts': json(200, { active, events: [{ id: 1, at: '2026-12-14T12:00:00Z', kind: 'raised', ruleId: 5, ruleName: 'Loss', targetId: 2, targetName: 'Core / Router', value: 50, message: alarm.message }] }),
     'GET /api/v1/alert-rules': json(200, { rules: [rule], defaults: { raiseRounds: 3, clearRounds: 3, maxRounds: 100 } }),
+    'GET /api/v1/notification-channels': json(200, { channels: [], services: [] }),
     ...extra,
   }
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
@@ -156,5 +157,71 @@ describe('describe', () => {
     expect(describeRule(base)).toBe('Loss above 20 % for 3 rounds in a row starts an alarm; it ends when the value stays at or below 5 % for 1 round in a row.')
     expect(describeRule({ ...base, raiseAbove: '' })).toBe('')
     expect(describeRule({ ...base, clearBelow: 'x' })).toBe('')
+  })
+})
+
+describe('notification channels', () => {
+  beforeEach(() => history.pushState(null, '', '/alerts'))
+  const channel = { id: 3, name: 'Phone', scheme: 'ntfy', address: 'ntfy://…', enabled: true, sendEnded: true, lastAt: '2026-12-14T12:00:00Z', lastOk: false, lastError: 'The message could not be delivered to ntfy: connection refused.' }
+  const withChannels = (list: unknown[], extra: Record<string, () => Response> = {}) =>
+    serve({ 'GET /api/v1/notification-channels': json(200, { channels: list, services: ['ntfy', 'smtp'] }), ...extra })
+
+  it('explains the empty state and lists channels with the result of the last message', async () => {
+    withChannels([])
+    const { unmount } = render(<App />)
+    expect(await screen.findByText('No channel yet')).toBeTruthy()
+    unmount()
+    withChannels([channel])
+    render(<App />)
+    expect(await screen.findByText(/connection refused/)).toBeTruthy()
+    expect(screen.getByText('ntfy')).toBeTruthy()
+    expect(document.body.textContent).not.toContain('ntfy.sh')
+  })
+
+  it('adds a channel from an example and sends the address once', async () => {
+    const calls = withChannels([], { 'POST /api/v1/notification-channels': json(201, { channel }) })
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Add channel' }))
+    const form = await screen.findByRole('form', { name: 'Add channel' })
+    fireEvent.click(within(form).getByText('ntfy://ntfy.sh/MY-TOPIC'))
+    expect((within(form).getByLabelText('Address of the service') as HTMLInputElement).value).toBe('ntfy://ntfy.sh/MY-TOPIC')
+    fireEvent.input(within(form).getByLabelText('Address of the service'), { target: { value: 'ntfy://ntfy.sh/real' } })
+    fireEvent.submit(form)
+    await waitFor(() => expect(calls.some((c) => c.startsWith('POST /api/v1/notification-channels'))).toBe(true))
+    const body = JSON.parse(calls.find((c) => c.startsWith('POST /api/v1/notification-channels'))!.split(' ').slice(2).join(' '))
+    expect(body).toMatchObject({ url: 'ntfy://ntfy.sh/real', sendEnded: true })
+  })
+
+  it('shows the reason and the spam-folder hint of a mail test', async () => {
+    withChannels([], { 'POST /api/v1/notification-tests': json(200, { ok: true, message: 'The test message was handed to smtp.', hint: 'If the mail does not arrive in the inbox, check the spam or junk folder.' }) })
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Add channel' }))
+    const form = await screen.findByRole('form', { name: 'Add channel' })
+    expect((within(form).getByRole('button', { name: 'Send test message' }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.input(within(form).getByLabelText('Address of the service'), { target: { value: 'smtp://u:p@h/?to=a@b' } })
+    fireEvent.click(within(form).getByRole('button', { name: 'Send test message' }))
+    expect(await screen.findByText(/check the spam or junk folder/)).toBeTruthy()
+  })
+
+  it('keeps the saved address when a channel is edited without a new one', async () => {
+    const calls = withChannels([channel], { 'PATCH /api/v1/notification-channels/3': json(200, { channel }) })
+    render(<App />)
+    await screen.findByText(/connection refused/) // the channel list has loaded
+    fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[1] as HTMLElement) // the first Edit belongs to the rule
+    const form = await screen.findByRole('form', { name: 'Edit channel' })
+    fireEvent.submit(form)
+    await waitFor(() => expect(calls.some((c) => c.startsWith('PATCH /api/v1/notification-channels/3'))).toBe(true))
+    const body = JSON.parse(calls.find((c) => c.startsWith('PATCH /api/v1/notification-channels/3'))!.split(' ').slice(2).join(' '))
+    expect(body.url).toBeUndefined()
+  })
+
+  it('shows the readable reason when an address is refused', async () => {
+    withChannels([], { 'POST /api/v1/notification-channels': json(422, { error: { code: 'channel_service_unknown', message: 'The service "gopher" is not supported.', hint: 'Use one of these: ntfy, smtp.' } }) })
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Add channel' }))
+    const form = await screen.findByRole('form', { name: 'Add channel' })
+    fireEvent.input(within(form).getByLabelText('Address of the service'), { target: { value: 'gopher://x' } })
+    fireEvent.submit(form)
+    expect((await screen.findByRole('alert')).textContent).toContain('Use one of these');
   })
 })

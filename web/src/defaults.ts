@@ -27,6 +27,16 @@ export const ALERTS_REFRESH_SECONDS = 30
 /** How many active alarms the notice above every page names before it says "and more". */
 export const ALARM_NOTICE_NAMES = 3
 
+/** Examples of channel addresses, shown next to the form. The placeholders in capitals are replaced by the person. */
+export const CHANNEL_EXAMPLES: Array<{ id: string; label: string; url: string }> = [
+  { id: 'ntfy', label: 'ntfy', url: 'ntfy://ntfy.sh/MY-TOPIC' },
+  { id: 'telegram', label: 'Telegram', url: 'telegram://BOT-TOKEN@telegram?chats=CHAT-ID' },
+  { id: 'mattermost', label: 'Mattermost', url: 'mattermost://mattermost.example.org/WEBHOOK-TOKEN' },
+  { id: 'mail', label: 'Email', url: 'smtp://USER:PASSWORD@mail.example.org:587/?from=spng@example.org&to=me@example.org' },
+  { id: 'webhook', label: 'Webhook', url: 'generic+https://example.org/hook' },
+  { id: 'gotify', label: 'Gotify', url: 'gotify://gotify.example.org/APP-TOKEN' },
+]
+
 /** Starting points offered when a rule is added. Loss is in percent, the median in milliseconds. */
 export const ALERT_PRESETS: Array<{ id: string; label: string; metric: 'loss' | 'median'; raiseAbove: number; clearBelow: number }> = [
   { id: 'down', label: 'Host is down', metric: 'loss', raiseAbove: 99, clearBelow: 20 },
