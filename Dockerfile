@@ -1,19 +1,23 @@
 # Build the web interface, then the program with the interface embedded, then a small image that runs as a normal user.
-FROM node:22-alpine AS web
+# The web interface and the program are built on the machine that runs the build (no emulation) and the program
+# is cross-compiled for the target platform, so the arm64 image builds as fast as the amd64 one.
+FROM --platform=$BUILDPLATFORM node:22-alpine AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
 COPY web/ ./
 RUN npm run build
 
-FROM golang:1.26-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 COPY --from=web /src/web/dist ./web/dist
 ARG VERSION=dev
-ENV CGO_ENABLED=0
+ARG TARGETOS
+ARG TARGETARCH
+ENV CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH}
 RUN go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/spng ./cmd/spng
 # The data folder belongs to the unprivileged user of the image, so a fresh volume is writable.
 RUN mkdir -p /out/data && chown 65532:65532 /out/data
