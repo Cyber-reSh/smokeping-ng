@@ -183,7 +183,7 @@ func (s *Store) consolidateLevel(ctx context.Context, checkID int64, lv Level, n
 	bucketMs := int64(lv.BucketSeconds) * 1000
 
 	var last sql.NullInt64
-	if err := s.db.QueryRowContext(ctx, "SELECT MAX(at) FROM rollups WHERE check_id = ? AND bucket_seconds = ?", checkID, lv.BucketSeconds).Scan(&last); err != nil {
+	if err := s.db.QueryRowContext(ctx, "SELECT MAX(at) FROM rollups WHERE check_id = ? AND bucket_seconds = ? AND imported = 0", checkID, lv.BucketSeconds).Scan(&last); err != nil {
 		return err
 	}
 	var from int64

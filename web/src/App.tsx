@@ -13,6 +13,7 @@ import { Alerts } from './pages/Alerts'
 import { Login, Setup } from './pages/Auth'
 import { Compare } from './pages/Compare'
 import { Import } from './pages/Import'
+import { ImportMeasurements } from './pages/ImportMeasurements'
 import { Settings } from './pages/Settings'
 import { TargetDetail } from './pages/TargetDetail'
 import { linkClick, navigate, usePath } from './router'
@@ -130,6 +131,7 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
   else if (path === '/alerts') page = <Alerts />
   else if (path === '/compare') page = <Compare />
   else if (path === '/import') page = <Import />
+  else if (path === '/import/measurements') page = <ImportMeasurements />
   else if (match) page = <TargetDetail id={selected} />
   else page = <Home />
 
@@ -150,7 +152,7 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
       <div class="layout">
         <aside id="sidebar" class={menu ? 'open' : ''}>
           <button type="button" class="primary wide" onClick={() => setAdd({ parentId: selected && targets.find((x) => x.id === selected)?.kind === 'folder' ? selected : 0 })}>{t('Add endpoint')}</button>
-          <a class="button wide" href="/import" onClick={linkClick} aria-current={path === '/import' ? 'page' : undefined}>{t('Import many hosts')}</a>
+          <a class="button wide" href="/import" onClick={linkClick} aria-current={path === '/import' || path === '/import/measurements' ? 'page' : undefined}>{t('Import many hosts')}</a>
           <Alert error={error} />
           <Tree targets={targets} checks={checks} alarms={alarms} selected={selected} />
           <p class="muted small version">Smokeping-ng {version}</p>

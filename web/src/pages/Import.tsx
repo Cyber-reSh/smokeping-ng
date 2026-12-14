@@ -97,6 +97,7 @@ export function Import() {
           <p class="crumb">{t('Endpoints')}</p>
           <h1>{t('Import hosts')}</h1>
           <p class="muted">{t('Add many hosts at once: paste a list, load a file, or paste the Targets section of a SmokePing configuration.')}</p>
+          <p class="small"><a href="/import/measurements" onClick={linkClick}>{t('Import the old measurements of SmokePing (RRD files)')}</a></p>
         </div>
       </header>
 
