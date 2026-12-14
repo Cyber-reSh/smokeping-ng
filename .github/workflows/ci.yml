@@ -23,7 +23,8 @@ jobs:
       - name: Check dependency licenses (AGPL-3.0 compatible)
         run: |
           go install github.com/google/go-licenses@latest
-          go-licenses check ./... --allowed_licenses=Apache-2.0,MIT,BSD-2-Clause,BSD-3-Clause,Zlib,ISC,MPL-2.0,AGPL-3.0
+          # modernc.org/mathutil ships a BSD-3-Clause text that go-licenses cannot classify (checked by hand).
+          go-licenses check ./... --ignore modernc.org/mathutil --allowed_licenses=Apache-2.0,MIT,BSD-2-Clause,BSD-3-Clause,Zlib,ISC,MPL-2.0,AGPL-3.0
 
   scripts:
     runs-on: ubuntu-latest
