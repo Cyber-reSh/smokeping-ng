@@ -40,9 +40,13 @@ function parseTime(text: string | null): number | null {
   return Number.isFinite(n) ? n : null
 }
 
-/** The query of the address for a range, scale and smoke switch; the defaults leave no trace. */
-export function viewQuery(v: View, fallbackPreset: string, opts: { log: boolean; smoke: boolean }): string {
+/**
+ * The query of the address for a range, scale and smoke switch; the defaults leave no trace. `extra` carries the
+ * parameters of the page itself (for example the hosts of a comparison) and comes first.
+ */
+export function viewQuery(v: View, fallbackPreset: string, opts: { log: boolean; smoke: boolean; extra?: Record<string, string> }): string {
   const q = new URLSearchParams()
+  for (const [k, val] of Object.entries(opts.extra ?? {})) q.set(k, val)
   if ('preset' in v) {
     if (v.preset !== fallbackPreset) q.set('range', v.preset)
   } else {
@@ -51,7 +55,7 @@ export function viewQuery(v: View, fallbackPreset: string, opts: { log: boolean;
   }
   if (opts.log) q.set('scale', 'log')
   if (!opts.smoke) q.set('smoke', 'off')
-  const s = q.toString()
+  const s = q.toString().replace(/%2C/g, ',') // a comma is legal in a query and keeps lists readable
   return s ? `?${s}` : ''
 }
 
