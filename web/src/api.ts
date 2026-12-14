@@ -35,6 +35,27 @@ export interface CheckProposal {
   stepSeconds?: number
   count?: number
 }
+export interface ImportEntry {
+  line: number
+  path: string[]
+  name: string
+  address: string
+  status: 'new' | 'name_taken' | 'address_known'
+  /** The existing host with the same address, with its folders. */
+  knownAs?: string
+}
+export interface ImportPreview {
+  format: 'list' | 'smokeping'
+  entries: ImportEntry[]
+  issues: Array<{ line: number; level: 'error' | 'warning'; text: string }>
+  notes: string[]
+  counts: { new: number; name_taken: number; address_known: number }
+}
+export interface ImportResult {
+  createdHosts: number
+  createdFolders: number
+  failed: Array<{ name: string; message: string }>
+}
 export interface Suggestion {
   name: string
   host: string
@@ -254,6 +275,15 @@ export const api = {
     request<{ target: Target; checks: Check[] }>('POST', `${base}/targets`, body),
   patchTarget: (id: number, body: { name?: string; parentId?: number }) => request<{ target: Target }>('PATCH', `${base}/targets/${id}`, body),
   deleteTarget: (id: number) => request<void>('DELETE', `${base}/targets/${id}`),
+  importPreview: async (text: string, format: string, parentId: number) => {
+    const r = await request<ImportPreview>('POST', `${base}/imports/preview`, { text, format, parentId })
+    // The server sends empty lists as lists; an older proxy may turn them into null.
+    return { ...r, entries: r.entries ?? [], issues: r.issues ?? [], notes: r.notes ?? [] }
+  },
+  runImport: async (parentId: number, entries: Array<Pick<ImportEntry, 'path' | 'name' | 'address'>>) => {
+    const r = await request<ImportResult>('POST', `${base}/imports`, { parentId, entries })
+    return { ...r, failed: r.failed ?? [] }
+  },
   detect: async (input: string) => {
     const r = await request<Suggestion>('POST', `${base}/detect`, { input })
     // The server leaves out empty lists; the interface works with real lists.

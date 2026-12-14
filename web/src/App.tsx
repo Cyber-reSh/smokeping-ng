@@ -12,6 +12,7 @@ import { setLanguage, t } from './i18n'
 import { Alerts } from './pages/Alerts'
 import { Login, Setup } from './pages/Auth'
 import { Compare } from './pages/Compare'
+import { Import } from './pages/Import'
 import { Settings } from './pages/Settings'
 import { TargetDetail } from './pages/TargetDetail'
 import { linkClick, navigate, usePath } from './router'
@@ -128,6 +129,7 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
   if (path === '/settings') page = <Settings />
   else if (path === '/alerts') page = <Alerts />
   else if (path === '/compare') page = <Compare />
+  else if (path === '/import') page = <Import />
   else if (match) page = <TargetDetail id={selected} />
   else page = <Home />
 
@@ -148,6 +150,7 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
       <div class="layout">
         <aside id="sidebar" class={menu ? 'open' : ''}>
           <button type="button" class="primary wide" onClick={() => setAdd({ parentId: selected && targets.find((x) => x.id === selected)?.kind === 'folder' ? selected : 0 })}>{t('Add endpoint')}</button>
+          <a class="button wide" href="/import" onClick={linkClick} aria-current={path === '/import' ? 'page' : undefined}>{t('Import many hosts')}</a>
           <Alert error={error} />
           <Tree targets={targets} checks={checks} alarms={alarms} selected={selected} />
           <p class="muted small version">Smokeping-ng {version}</p>
@@ -173,7 +176,10 @@ function Home() {
             <div class="empty">
               <h2>{t('Add your first endpoint')}</h2>
               <p>{t('Paste a host name, an IP address or a URL. Smokeping-ng resolves it, tests it and starts measuring.')}</p>
-              <button type="button" class="primary" onClick={() => app.openAdd(0)}>{t('Add endpoint')}</button>
+              <div class="actions center">
+                <button type="button" class="primary" onClick={() => app.openAdd(0)}>{t('Add endpoint')}</button>
+                <a class="button" href="/import" onClick={linkClick}>{t('Import many hosts')}</a>
+              </div>
             </div>
           ) : (
             <ul class="cards">
