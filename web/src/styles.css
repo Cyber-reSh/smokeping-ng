@@ -235,3 +235,21 @@ td.sentence { max-width: 28rem; }
 .examples code { word-break: break-all; text-align: left; }
 .check { display: flex; align-items: center; gap: 0.5rem; font-weight: 400; margin-top: 1rem; }
 .check input { width: auto; min-height: 0; margin: 0; }
+
+/* graph legend and tools */
+.legend { margin-top: 0.7rem; display: grid; gap: 0.3rem; font-variant-numeric: tabular-nums; }
+.legend-row { display: flex; flex-wrap: wrap; gap: 0.2rem 1.2rem; margin: 0; align-items: baseline; }
+.legend-row dt { font-weight: 700; min-width: 12rem; }
+.legend-row dd { margin: 0; }
+.loss-key { list-style: none; margin: 0.2rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.3rem 1rem; font-size: 0.85rem; }
+.loss-key li { display: inline-flex; align-items: center; gap: 0.35rem; }
+.swatch { display: inline-block; width: 0.8rem; height: 0.8rem; border-radius: 2px; }
+.legend-probe { margin: 0.2rem 0 0; }
+.graph-tools { display: flex; flex-wrap: wrap; gap: 0.5rem 1.2rem; align-items: center; margin-bottom: 0.8rem; }
+.graph-tools .ranges { margin-bottom: 0; }
+.tool-group { display: inline-flex; gap: 0.3rem; align-items: center; flex-wrap: wrap; }
+.custom-range { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: end; margin: 0 0 0.8rem; }
+.custom-range label { margin: 0; }
+.custom-range input { width: auto; }
+.graph-wrap canvas:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.graph-title { font-size: 1rem; margin: 0 0 0.5rem; text-align: center; }

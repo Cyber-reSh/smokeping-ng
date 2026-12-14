@@ -55,7 +55,8 @@ type Point struct {
 }
 
 // Series is the data of one check over a time range, ready for the graph.
-// BucketSeconds is 0 for individual rounds.
+// BucketSeconds is 0 for individual rounds. When points of a rollup level are merged to fit the maximum, it is the
+// size of the merged points. Merged individual rounds keep 0; their distance is the distance between the points.
 type Series struct {
 	CheckID       int64   `json:"checkId"`
 	BucketSeconds int     `json:"bucketSeconds"`
@@ -326,6 +327,9 @@ func (s *Store) Series(ctx context.Context, checkID int64, from, to time.Time, m
 
 	if len(points) > maxPoints {
 		factor := (len(points) + maxPoints - 1) / maxPoints
+		if chosen.bucket > 0 {
+			out.BucketSeconds = chosen.bucket * factor // each merged point now covers this many seconds
+		}
 		merged := make([]Point, 0, maxPoints)
 		for i := 0; i < len(points); i += factor {
 			var agg aggregator

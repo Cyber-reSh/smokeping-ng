@@ -24,6 +24,8 @@ export interface View {
   to: number
   /** Value (ms) at the top edge of the plot. */
   yMax: number
+  /** Value (ms) at the bottom edge on a logarithmic axis. Without it the axis is linear and starts at 0. */
+  yMin?: number
 }
 
 /** A stretch of consecutive points without gaps. All y values are pixels measured from the top. */
@@ -43,18 +45,36 @@ export interface Outage {
   x1: number
 }
 
+/** A round with some, but not all, packets lost: a thin column in the color of its loss. */
+export interface LossMark {
+  x: number
+  loss: number
+}
+
 export interface Geometry {
   runs: Run[]
   outages: Outage[]
+  lossMarks: LossMark[]
   bandCount: number
 }
 
 export interface Stats {
   current: number | null
+  /** Average of the medians. */
   avg: number | null
+  /** Fastest and slowest single answer. */
   min: number | null
   max: number | null
+  /** Lowest and highest median. */
+  medianMin: number | null
+  medianMax: number | null
+  /** Standard deviation of the medians. */
+  sd: number | null
+  /** Share of lost packets over the whole range (0 to 1), and the lowest, highest and latest loss of a round. */
   loss: number | null
+  lossMin: number | null
+  lossMax: number | null
+  lossNow: number | null
 }
 
 /** Smallest value range (ms) the vertical axis shows, so that a flat line does not fill the whole plot. */
@@ -120,6 +140,51 @@ export function niceTicks(max: number): { ticks: number[]; max: number } {
   return { ticks, max: ticks[ticks.length - 1] as number }
 }
 
+/**
+ * The distance between neighbouring points in seconds: the larger of the announced step and the typical (median)
+ * distance in the data. Merged points lie further apart than the check's step, and the graph must not take that
+ * for gaps.
+ */
+export function estimateStepSeconds(points: Point[], announced: number): number {
+  const gaps: number[] = []
+  for (let i = 1; i < points.length; i++) {
+    const g = (Date.parse((points[i] as Point).at) - Date.parse((points[i - 1] as Point).at)) / 1000
+    if (g > 0) gaps.push(g)
+  }
+  if (gaps.length === 0) return announced
+  gaps.sort((a, b) => a - b)
+  return Math.max(announced, gaps[Math.floor(gaps.length / 2)] as number)
+}
+
+/** The smallest positive value in the series, or null without answers. */
+export function minPositive(points: Point[]): number | null {
+  let low = Infinity
+  for (const p of points) for (const r of p.ranks) if (r > 0 && r < low) low = r
+  return Number.isFinite(low) ? low : null
+}
+
+/** Axis of a logarithmic scale: from a power of ten below the smallest answer to one above the largest. */
+export function logAxis(points: Point[]): { ticks: number[]; min: number; max: number } {
+  const low = minPositive(points) ?? 1
+  let top = 0
+  for (const p of points) {
+    const last = p.ranks[p.ranks.length - 1]
+    if (last !== undefined) top = Math.max(top, last)
+  }
+  const min = Math.pow(10, Math.floor(Math.log10(low)))
+  let max = Math.pow(10, Math.ceil(Math.log10(Math.max(top, low * 1.01))))
+  if (max <= min) max = min * 10
+  const ticks: number[] = []
+  for (let decade = min; decade < max * 0.999; decade *= 10) {
+    for (const m of [1, 2, 5]) {
+      const v = Number((decade * m).toPrecision(12))
+      if (v >= min && v <= max) ticks.push(v)
+    }
+  }
+  ticks.push(max)
+  return { ticks, min, max }
+}
+
 /** The value at the top of the plot: the largest answer plus 10% headroom. */
 export function yMaxFor(points: Point[]): number {
   let top = 0
@@ -138,9 +203,10 @@ export function buildGeometry(points: Point[], view: View, stepMs: number): Geom
   const bandCount = bandCountFor(points)
   const span = view.to - view.from
   const xOf = (ms: number) => ((ms - view.from) / span) * view.width
-  const yOf = (v: number) => view.height - (v / view.yMax) * view.height
+  const yOf = yScale(view)
   const runs: Run[] = []
   const outages: Outage[] = []
+  const lossMarks: LossMark[] = []
 
   let run: Run | null = null
   let lastTime = 0
@@ -170,6 +236,7 @@ export function buildGeometry(points: Point[], view: View, stepMs: number): Geom
       return
     }
     if (run && t - lastTime > stepMs * 1.5) flush()
+    if (p.loss > 0) lossMarks.push({ x: xOf(t), loss: p.loss })
     if (!run) run = fresh()
     const current: Run = run
     const medianY = yOf(p.median)
@@ -186,7 +253,18 @@ export function buildGeometry(points: Point[], view: View, stepMs: number): Geom
     lastTime = t
   })
   flush()
-  return { runs, outages, bandCount }
+  return { runs, outages, lossMarks, bandCount }
+}
+
+/** Maps a value in ms to a pixel y measured from the top, on a linear or (with view.yMin) a logarithmic axis. */
+export function yScale(view: View): (v: number) => number {
+  const { height, yMax, yMin } = view
+  if (yMin !== undefined && yMin > 0 && yMax > yMin) {
+    const lo = Math.log10(yMin)
+    const hi = Math.log10(yMax)
+    return (v) => height - ((Math.log10(Math.max(v, yMin)) - lo) / (hi - lo)) * height
+  }
+  return (v) => height - (v / yMax) * height
 }
 
 /** Index of the point nearest to the pixel x, or -1 without points. */
@@ -205,12 +283,18 @@ export function hitTest(points: Point[], xOf: (ms: number) => number, px: number
 
 /** Summary numbers for the header above the graph. Loss is weighted by the packets sent. */
 export function computeStats(points: Point[]): Stats {
-  if (points.length === 0) return { current: null, avg: null, min: null, max: null, loss: null }
+  if (points.length === 0) {
+    return { current: null, avg: null, min: null, max: null, medianMin: null, medianMax: null, sd: null, loss: null, lossMin: null, lossMax: null, lossNow: null }
+  }
   let current: number | null = null
   let sum = 0
   let count = 0
   let min = Infinity
   let max = -Infinity
+  let mMin = Infinity
+  let mMax = -Infinity
+  let lossMin = Infinity
+  let lossMax = -Infinity
   let lost = 0
   let sent = 0
   for (const p of points) {
@@ -218,7 +302,11 @@ export function computeStats(points: Point[]): Stats {
       current = p.median
       sum += p.median
       count++
+      mMin = Math.min(mMin, p.median)
+      mMax = Math.max(mMax, p.median)
     }
+    lossMin = Math.min(lossMin, p.loss)
+    lossMax = Math.max(lossMax, p.loss)
     const first = p.ranks[0]
     const last = p.ranks[p.ranks.length - 1]
     if (first !== undefined) min = Math.min(min, first)
@@ -226,12 +314,21 @@ export function computeStats(points: Point[]): Stats {
     lost += p.loss * p.sent
     sent += p.sent
   }
+  const avg = count ? sum / count : null
+  let variance = 0
+  if (avg !== null) for (const p of points) if (p.median !== null) variance += (p.median - avg) ** 2
   return {
     current,
-    avg: count ? sum / count : null,
+    avg,
     min: Number.isFinite(min) ? min : null,
     max: Number.isFinite(max) ? max : null,
+    medianMin: Number.isFinite(mMin) ? mMin : null,
+    medianMax: Number.isFinite(mMax) ? mMax : null,
+    sd: avg !== null ? Math.sqrt(variance / count) : null,
     loss: sent ? lost / sent : null,
+    lossMin: Number.isFinite(lossMin) ? lossMin : null,
+    lossMax: Number.isFinite(lossMax) ? lossMax : null,
+    lossNow: (points[points.length - 1] as Point).loss,
   }
 }
 

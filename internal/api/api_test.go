@@ -594,3 +594,19 @@ func TestSPAFallbackServesIndexForUnknownPages(t *testing.T) {
 		t.Errorf("= %d %q", resp.StatusCode, body)
 	}
 }
+
+func TestSeriesDescribesTheProbeFromTheSettings(t *testing.T) {
+	h := newHarness(t)
+	h.setup()
+	h.call("PUT", "/api/v1/settings/probe.icmp.count", map[string]any{"value": "7"})
+	h.call("PUT", "/api/v1/settings/check.step_seconds", map[string]any{"value": "45"})
+	id := seedRounds(t, h, "a.example.de", store.Round{At: time.Now().UTC().Add(-time.Minute), Sent: 7, RTTs: []float64{10}})
+	resp, out := h.call("GET", "/api/v1/targets/"+itoa(id)+"/series", nil)
+	if resp.StatusCode != 200 {
+		t.Fatalf("series = %d %v", resp.StatusCode, out)
+	}
+	probe, _ := out["probe"].(map[string]any)
+	if probe["kind"] != "icmp" || probe["count"] != float64(7) || probe["stepSeconds"] != float64(45) {
+		t.Errorf("probe = %v, want icmp with the count and step from the settings", probe)
+	}
+}
