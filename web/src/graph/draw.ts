@@ -69,28 +69,22 @@ export function formatTick(ms: number, span: number): string {
   return `${two(d.getDate())}.${two(d.getMonth() + 1)}.`
 }
 
-export function draw(ctx: CanvasRenderingContext2D, points: Point[], o: DrawOptions): void {
-  const { palette: pal } = o
-  ctx.setTransform(o.dpr, 0, 0, o.dpr, 0, 0)
-  ctx.clearRect(0, 0, o.width, o.height)
-  ctx.fillStyle = pal.background
-  ctx.fillRect(0, 0, o.width, o.height)
-
-  const plotW = o.width - MARGIN.left - MARGIN.right
-  const plotH = o.height - MARGIN.top - MARGIN.bottom
-  if (plotW <= 10 || plotH <= 10) return
-  const log = o.logScale ? logAxis(points) : null
-  const axis = log ? { ticks: log.ticks, max: log.max } : niceTicks(yMaxFor(points))
-  const view = { width: plotW, height: plotH, from: o.from, to: o.to, yMax: axis.max, yMin: log?.min }
-  const yOf = yScale(view)
-
+/** Paints the grid, the value labels on the left and the time labels below the plot. */
+export function paintAxes(
+  ctx: CanvasRenderingContext2D,
+  pal: Palette,
+  area: { from: number; to: number; plotW: number; plotH: number },
+  ticks: number[],
+  yOf: (v: number) => number,
+): void {
+  const { plotW, plotH } = area
   ctx.font = '11px system-ui, sans-serif'
   ctx.textBaseline = 'middle'
   ctx.textAlign = 'right'
   ctx.lineWidth = 1
 
   // horizontal grid and value labels
-  for (const v of axis.ticks) {
+  for (const v of ticks) {
     const y = Math.round(MARGIN.top + yOf(v)) + 0.5
     ctx.strokeStyle = pal.grid
     ctx.beginPath()
@@ -106,9 +100,9 @@ export function draw(ctx: CanvasRenderingContext2D, points: Point[], o: DrawOpti
   // vertical grid and time labels
   ctx.textAlign = 'center'
   ctx.textBaseline = 'top'
-  const span = o.to - o.from
-  for (const t of timeTicks(o.from, o.to)) {
-    const x = Math.round(MARGIN.left + ((t - o.from) / span) * plotW) + 0.5
+  const span = area.to - area.from
+  for (const t of timeTicks(area.from, area.to)) {
+    const x = Math.round(MARGIN.left + ((t - area.from) / span) * plotW) + 0.5
     ctx.strokeStyle = pal.grid
     ctx.beginPath()
     ctx.moveTo(x, MARGIN.top)
@@ -117,7 +111,26 @@ export function draw(ctx: CanvasRenderingContext2D, points: Point[], o: DrawOpti
     ctx.fillStyle = pal.text
     ctx.fillText(formatTick(t, span), x, MARGIN.top + plotH + 6)
   }
+}
 
+export function draw(ctx: CanvasRenderingContext2D, points: Point[], o: DrawOptions): void {
+  const { palette: pal } = o
+  ctx.setTransform(o.dpr, 0, 0, o.dpr, 0, 0)
+  ctx.clearRect(0, 0, o.width, o.height)
+  ctx.fillStyle = pal.background
+  ctx.fillRect(0, 0, o.width, o.height)
+
+  const plotW = o.width - MARGIN.left - MARGIN.right
+  const plotH = o.height - MARGIN.top - MARGIN.bottom
+  if (plotW <= 10 || plotH <= 10) return
+  const log = o.logScale ? logAxis(points) : null
+  const axis = log ? { ticks: log.ticks, max: log.max } : niceTicks(yMaxFor(points))
+  const view = { width: plotW, height: plotH, from: o.from, to: o.to, yMax: axis.max, yMin: log?.min }
+  const yOf = yScale(view)
+
+  paintAxes(ctx, pal, { from: o.from, to: o.to, plotW, plotH }, axis.ticks, yOf)
+
+  const span = o.to - o.from
   const geo = buildGeometry(points, view, o.stepMs)
   ctx.save()
   ctx.beginPath()

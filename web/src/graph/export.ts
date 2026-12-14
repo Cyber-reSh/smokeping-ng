@@ -1,5 +1,7 @@
 // Renders a graph with its title and legend into one image, for saving or embedding elsewhere.
+import type { CompareSeries } from './compare'
 import { draw, type DrawOptions } from './draw'
+import { drawCompare, type CompareDrawOptions } from './drawCompare'
 import type { LegendRow } from './legend'
 import type { Point } from './math'
 
@@ -63,6 +65,52 @@ export function renderImage(points: Point[], o: Omit<DrawOptions, 'width' | 'hei
     ctx.fillStyle = o.palette.text
     ctx.fillText(l.label, x + 17, y)
     x += 17 + ctx.measureText(l.label).width + 18
+  }
+  return out
+}
+
+export interface CompareImageMeta {
+  title: string
+  rangeText: string
+  /** One line per host, for example "router: average 12 ms · highest 40 ms". */
+  lines: Array<{ color: string; text: string }>
+}
+
+/** Draws the title, the comparison graph and one legend line per host onto a new canvas. */
+export function renderCompareImage(series: CompareSeries[], o: Omit<CompareDrawOptions, 'width' | 'height' | 'dpr' | 'hoverMs' | 'selection'>, meta: CompareImageMeta): HTMLCanvasElement {
+  const graph = document.createElement('canvas')
+  graph.width = WIDTH * SCALE
+  graph.height = GRAPH_HEIGHT * SCALE
+  const gctx = graph.getContext('2d')
+  const height = TITLE_HEIGHT + GRAPH_HEIGHT + 10 + meta.lines.length * LINE_HEIGHT + 10
+  const out = document.createElement('canvas')
+  out.width = WIDTH * SCALE
+  out.height = height * SCALE
+  const ctx = out.getContext('2d')
+  if (!gctx || !ctx) return out
+
+  drawCompare(gctx, series, { ...o, width: WIDTH, height: GRAPH_HEIGHT, dpr: SCALE, hoverMs: null })
+
+  ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0)
+  ctx.fillStyle = o.palette.background
+  ctx.fillRect(0, 0, WIDTH, height)
+  ctx.fillStyle = o.palette.text
+  ctx.textBaseline = 'alphabetic'
+  ctx.font = '600 16px system-ui, sans-serif'
+  ctx.textAlign = 'center'
+  ctx.fillText(meta.title, WIDTH / 2, 22)
+  ctx.font = '12px system-ui, sans-serif'
+  ctx.fillText(meta.rangeText, WIDTH / 2, 38)
+  ctx.drawImage(graph, 0, TITLE_HEIGHT, WIDTH, GRAPH_HEIGHT)
+
+  ctx.textAlign = 'left'
+  let y = TITLE_HEIGHT + GRAPH_HEIGHT + 10 + 13
+  for (const l of meta.lines) {
+    ctx.fillStyle = l.color
+    ctx.fillRect(12, y - 10, 14, 4)
+    ctx.fillStyle = o.palette.text
+    ctx.fillText(l.text, 34, y)
+    y += LINE_HEIGHT
   }
   return out
 }

@@ -64,3 +64,10 @@ describe('describeRange', () => {
     expect(describeRange({ from: 1, to: 2 }, () => '', (ms) => `T${ms}`)).toBe('T1 – T2')
   })
 })
+
+describe('viewQuery with parameters of the page', () => {
+  it('puts them first and keeps the defaults out', () => {
+    expect(viewQuery({ preset: '3h' }, '3h', { log: false, smoke: true, extra: { hosts: '4,7' } })).toBe('?hosts=4,7')
+    expect(viewQuery({ preset: '30h' }, '3h', { log: true, smoke: true, extra: { hosts: '4' } })).toBe('?hosts=4&range=30h&scale=log')
+  })
+})

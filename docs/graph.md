@@ -38,6 +38,28 @@ double click does the same. Ctrl or Cmd with the mouse wheel zooms around the po
 
 The longest range is 360 days; the shortest zoom is 2 minutes (`MIN_SPAN_SECONDS` in `web/src/defaults.ts`).
 
+## Comparing hosts
+
+The page **Compare** (top bar) shows several hosts in one graph. The median round trip time of every host is a line in
+its own color on shared axes, so that a slow link and a fast one can be read against each other.
+
+- **Choosing hosts.** The list under "Choose hosts" holds all hosts; tick up to 8. A host page has the button
+  "Compare with other hosts", a folder page has "Compare the hosts in this folder".
+- **Table.** Under the graph every host has a row with average, highest, lowest and latest median and the packet
+  loss of the range. The checkbox in the row switches the line on or off (the axis adapts), "Remove" takes the host
+  out of the comparison.
+- **Loss.** A round with lost packets gets a short mark in the lowest lane of the graph (one lane per host) and, when
+  the rounds lie far apart, a hollow ring on the line. A round without any answer is a faint column in the host's
+  color and breaks the line.
+- **Tools.** The range tools, the logarithmic scale, zoom by dragging, keyboard, Ctrl+wheel, links and PNG export work
+  as on a host page. The smoke is left out, because the bands of several hosts would hide each other.
+- **Hover.** The tooltip lists the value of every visible host at the time under the pointer.
+
+Screenshot with four hosts and the tooltip: [compare-dark.jpg](acceptance/compare-dark.jpg).
+
+The link carries the hosts: `/compare?hosts=4,7,9&range=30h&scale=log`. Hosts that do not exist any more are left out
+and the page says so.
+
 ## Links
 
 The view is part of the address, so it can be bookmarked and shared:
@@ -48,6 +70,7 @@ The view is part of the address, so it can be bookmarked and shared:
 | `from=` and `to=` | A fixed range as ISO times or epoch seconds. Replaces `range`. |
 | `scale=log` | Logarithmic scale. |
 | `smoke=off` | Smoke hidden. |
+| `hosts=4,7,9` | Hosts of the comparison page. |
 
 ## API
 
