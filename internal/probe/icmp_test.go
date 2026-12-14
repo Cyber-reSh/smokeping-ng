@@ -21,6 +21,7 @@ type echoConn struct {
 	delay    time.Duration
 	replies  chan []byte
 	closed   chan struct{}
+	fail     chan struct{} // closing it makes ReadFrom return an error that is not a timeout
 	once     sync.Once
 	deadline atomicTime
 }
@@ -34,7 +35,7 @@ func (a *atomicTime) set(t time.Time) { a.mu.Lock(); a.t = t; a.mu.Unlock() }
 func (a *atomicTime) get() time.Time  { a.mu.Lock(); defer a.mu.Unlock(); return a.t }
 
 func newEchoConn(drop func(int) bool) *echoConn {
-	return &echoConn{drop: drop, replies: make(chan []byte, 256), closed: make(chan struct{})}
+	return &echoConn{drop: drop, replies: make(chan []byte, 256), closed: make(chan struct{}), fail: make(chan struct{})}
 }
 
 func (c *echoConn) WriteTo(b []byte, _ net.Addr) (int, error) {
@@ -77,13 +78,14 @@ func (c *echoConn) ReadFrom(b []byte) (int, net.Addr, error) {
 		return copy(b, msg), &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)}, nil
 	case <-c.closed:
 		return 0, nil, net.ErrClosed
+	case <-c.fail:
+		return 0, nil, errors.New("the network device went away")
 	case <-time.After(wait):
 		return 0, nil, timeoutError{}
 	}
 }
 
-func (c *echoConn) SetReadDeadline(t time.Time) error { c.deadline.set(t); return nil }
-func (c *echoConn) Close() error                      { c.once.Do(func() { close(c.closed) }); return nil }
+func (c *echoConn) Close() error { c.once.Do(func() { close(c.closed) }); return nil }
 
 type timeoutError struct{}
 

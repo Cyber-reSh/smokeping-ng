@@ -52,8 +52,8 @@ func Registry() []Setting {
 			Help: "Seconds between two measurement rounds of a check. Shorter steps give finer graphs and more traffic.",
 		},
 		{
-			Key: "check.max_parallel", Restart: true, Default: "100", Kind: KindInt, Min: bound(1), Max: bound(10000),
-			Help: "Maximum number of checks that measure at the same moment. Lower it on small devices, raise it for many checks.",
+			Key: "check.max_parallel", Restart: true, Default: "2000", Kind: KindInt, Min: bound(1), Max: bound(100000),
+			Help: "Maximum number of checks that measure at the same moment. A round in progress costs little memory, so the default fits thousands of checks. Lower it on small devices, raise it for tens of thousands of checks.",
 		},
 		{
 			Key: "health.late_start_seconds", Default: "5", Kind: KindInt, Unit: "s", Min: bound(1), Max: bound(600),
@@ -78,6 +78,22 @@ func Registry() []Setting {
 		{
 			Key: "probe.icmp.timeout_ms", Default: "1000", Kind: KindInt, Unit: "ms", Min: bound(100), Max: bound(30000),
 			Help: "How long to wait for an answer in milliseconds before a ping counts as lost.",
+		},
+		{
+			Key: "probe.icmp.dns_cache_seconds", Default: "300", Kind: KindInt, Unit: "s", Min: bound(0), Max: bound(86400),
+			Help: "How long a resolved host name is remembered before the name server is asked again. 0 asks every round. A changed address of a host is picked up after this time.",
+		},
+		{
+			Key: "probe.icmp.receive_buffer_kb", Restart: true, Default: "4096", Kind: KindInt, Min: bound(64), Max: bound(1048576),
+			Help: "Size in kilobytes asked for the receive buffer of the ping socket. A larger buffer keeps answers from getting lost when many checks answer at once. The system caps it at net.core.rmem_max.",
+		},
+		{
+			Key: "store.write_queue_rounds", Restart: true, Default: "10000", Kind: KindInt, Min: bound(100), Max: bound(1000000),
+			Help: "How many finished rounds wait for the database at most. When the database falls behind and the queue is full, checks pause until there is room.",
+		},
+		{
+			Key: "store.write_batch_rounds", Restart: true, Default: "1000", Kind: KindInt, Min: bound(1), Max: bound(100000),
+			Help: "Maximum number of rounds written to the database in one step. Larger steps are faster when thousands of checks finish around the same time.",
 		},
 		{
 			Key: "detect.ping_count", Default: "3", Kind: KindInt, Min: bound(1), Max: bound(10),

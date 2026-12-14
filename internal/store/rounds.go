@@ -47,17 +47,50 @@ func decodeRTTs(buf []byte) []float64 {
 // AppendRound stores a round. The values are sorted before saving. Saving the same check and time twice
 // replaces the earlier round.
 func (s *Store) AppendRound(ctx context.Context, r Round) error {
-	if r.Sent < 0 || len(r.RTTs) > r.Sent {
-		return apperr.New("invalid_round",
-			fmt.Sprintf("A round cannot have %d answers for %d packets sent.", len(r.RTTs), r.Sent),
-			"This points to a bug in the check; please report it.")
+	return s.AppendRounds(ctx, []Round{r})
+}
+
+// AppendRounds stores several rounds in one database transaction, which is much faster than one
+// transaction per round when many checks finish at about the same time. Rounds with impossible numbers are
+// skipped and the first of them is reported after the valid ones are saved.
+func (s *Store) AppendRounds(ctx context.Context, rounds []Round) error {
+	var invalid error
+	valid := rounds[:0:0]
+	for _, r := range rounds {
+		if r.Sent < 0 || len(r.RTTs) > r.Sent {
+			if invalid == nil {
+				invalid = apperr.New("invalid_round",
+					fmt.Sprintf("A round cannot have %d answers for %d packets sent.", len(r.RTTs), r.Sent),
+					"This points to a bug in the check; please report it.")
+			}
+			continue
+		}
+		valid = append(valid, r)
 	}
-	rtts := append([]float64(nil), r.RTTs...)
-	sort.Float64s(rtts)
-	_, err := s.db.ExecContext(ctx,
-		"INSERT OR REPLACE INTO rounds (check_id, at, sent, rtts) VALUES (?, ?, ?, ?)",
-		r.CheckID, r.At.UnixMilli(), r.Sent, encodeRTTs(rtts))
-	return err
+	if len(valid) == 0 {
+		return invalid
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	stmt, err := tx.PrepareContext(ctx, "INSERT OR REPLACE INTO rounds (check_id, at, sent, rtts) VALUES (?, ?, ?, ?)")
+	if err != nil {
+		return err
+	}
+	defer stmt.Close()
+	for _, r := range valid {
+		rtts := append([]float64(nil), r.RTTs...)
+		sort.Float64s(rtts)
+		if _, err := stmt.ExecContext(ctx, r.CheckID, r.At.UnixMilli(), r.Sent, encodeRTTs(rtts)); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	return invalid
 }
 
 // Rounds returns the rounds of a check with from <= At < to, oldest first.

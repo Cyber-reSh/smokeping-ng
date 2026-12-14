@@ -100,6 +100,9 @@ func serveUntil(ctx context.Context, configFile string, out io.Writer) int {
 	vals := mgr.Current()
 	authSvc := auth.New(st, vals, time.Now)
 	icmp := probe.NewICMP()
+	if c, ok := icmp.(io.Closer); ok {
+		defer c.Close()
+	}
 	sched := scheduler.New(st, map[string]probe.Probe{"icmp": icmp}, vals, scheduler.RealClock{})
 	mgr.OnChange(func(v config.Values) {
 		authSvc.SetValues(v)
