@@ -24,7 +24,9 @@ jobs:
         run: |
           go install github.com/google/go-licenses@latest
           # modernc.org/mathutil ships a BSD-3-Clause text that go-licenses cannot classify (checked by hand).
-          go-licenses check ./... --ignore modernc.org/mathutil --allowed_licenses=Apache-2.0,MIT,BSD-2-Clause,BSD-3-Clause,Zlib,ISC,MPL-2.0,AGPL-3.0
+          # github.com/eclipse/paho.golang (MQTT, used by Shoutrrr) is dual licensed under EPL-2.0 and the BSD-3-Clause
+          # style Eclipse Distribution License 1.0; we use it under the second (checked by hand).
+          go-licenses check ./... --ignore modernc.org/mathutil --ignore github.com/eclipse/paho.golang --allowed_licenses=Apache-2.0,MIT,BSD-2-Clause,BSD-3-Clause,Zlib,ISC,MPL-2.0,AGPL-3.0
 
   scripts:
     runs-on: ubuntu-latest

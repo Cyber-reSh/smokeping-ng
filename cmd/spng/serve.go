@@ -18,6 +18,7 @@ import (
 	"github.com/brightcolor/smokeping-ng/internal/apperr"
 	"github.com/brightcolor/smokeping-ng/internal/auth"
 	"github.com/brightcolor/smokeping-ng/internal/config"
+	"github.com/brightcolor/smokeping-ng/internal/notify"
 	"github.com/brightcolor/smokeping-ng/internal/probe"
 	"github.com/brightcolor/smokeping-ng/internal/scheduler"
 	"github.com/brightcolor/smokeping-ng/internal/settings"
@@ -110,14 +111,21 @@ func serveUntil(ctx context.Context, configFile string, out io.Writer) int {
 		return fail(out, err)
 	}
 	sched.SetObserver(alarms)
+	sealer, err := notify.LoadOrCreateKey(vals.String("security.key_file"), vals.String("data.dir"))
+	if err != nil {
+		return fail(out, err)
+	}
+	notifier := notify.New(st, notify.Shoutrrr{}, sealer, vals, time.Now)
+	alarms.SetSink(notifier.Event)
 	mgr.OnChange(func(v config.Values) {
 		authSvc.SetValues(v)
 		sched.SetValues(v)
 		alarms.SetValues(v)
+		notifier.SetValues(v)
 	})
 
 	handler := api.NewServer(api.Deps{
-		Store: st, Auth: authSvc, Settings: mgr, Scheduler: sched, Alerts: alarms, Probe: icmp, Web: web.FS(), Version: version,
+		Store: st, Auth: authSvc, Settings: mgr, Scheduler: sched, Alerts: alarms, Notify: notifier, Probe: icmp, Web: web.FS(), Version: version,
 	})
 
 	listen := vals.String("server.listen")
@@ -139,6 +147,7 @@ func serveUntil(ctx context.Context, configFile string, out io.Writer) int {
 
 	errc := make(chan error, 2)
 	go func() { errc <- sched.Run(ctx) }()
+	go notifier.Run(ctx)
 	go func() {
 		if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
 			errc <- err

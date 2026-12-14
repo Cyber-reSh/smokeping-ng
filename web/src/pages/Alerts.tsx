@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'preact/hooks'
 import { api, type ActiveAlert, type AlertEvent, type AlertRule, type AlertRuleDefaults } from '../api'
 import { Alert } from '../components/Alert'
+import { Channels } from '../components/Channels'
 import { ALERTS_REFRESH_SECONDS, ALERT_PRESETS } from '../defaults'
 import { t } from '../i18n'
 import { linkClick } from '../router'
@@ -202,6 +203,8 @@ export function Alerts() {
       ) : (
         <p><button type="button" class="primary" onClick={() => setForm(blank())}>{t('Add rule')}</button></p>
       )}
+
+      <Channels />
 
       <h2>{t('History')}</h2>
       {loaded && events.length === 0 && <p class="muted">{t('Nothing has happened yet.')}</p>}

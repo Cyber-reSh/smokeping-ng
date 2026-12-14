@@ -20,6 +20,8 @@ type Engine struct {
 	log *slog.Logger
 	now func() time.Time
 
+	sink func(store.AlertEvent) // told about every alarm that started or ended, after it is saved
+
 	mu    sync.Mutex
 	vals  config.Values
 	byChk map[int64][]*ruleRef // the rules that apply to a check
@@ -52,6 +54,17 @@ func New(st *store.Store, vals config.Values, now func() time.Time) *Engine {
 	}
 	return &Engine{st: st, vals: vals, now: now, log: slog.Default(),
 		byChk: map[int64][]*ruleRef{}, pairs: map[pairKey]*pair{}}
+}
+
+// SetSink sets the function that is told about every alarm that starts or ends, for example to send notifications.
+// It runs after the alarm is saved and must not block. Call it before the engine observes rounds.
+func (e *Engine) SetSink(f func(store.AlertEvent)) { e.sink = f }
+
+// announce passes a saved event on to the sink.
+func (e *Engine) announce(ev store.AlertEvent) {
+	if e.sink != nil {
+		e.sink(ev)
+	}
 }
 
 // SetValues replaces the settings.
@@ -183,7 +196,9 @@ func (e *Engine) Reload(ctx context.Context) error {
 			Message: fmt.Sprintf("The alarm on %q ended because %s.", en.target, en.reason)}
 		if err := e.st.ClearAlert(ctx, en.key.rule, en.key.check, ev); err != nil {
 			e.log.Error("an alarm could not be ended", "rule", en.key.rule, "check", en.key.check, "problem", err.Error())
+			continue
 		}
+		e.announce(ev)
 	}
 	return nil
 }
@@ -260,7 +275,9 @@ func (e *Engine) Observe(r store.Round) {
 		}
 		if err != nil {
 			e.log.Error("an alarm could not be saved", "rule", w.rule.ID, "check", r.CheckID, "problem", err.Error())
+			continue
 		}
+		e.announce(ev)
 	}
 }
 

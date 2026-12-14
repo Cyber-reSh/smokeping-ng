@@ -230,3 +230,8 @@ td.sentence { max-width: 28rem; }
 .rule-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; }
 .presets { display: flex; gap: 0.4rem; flex-wrap: wrap; margin-bottom: 0.4rem; }
 .rule-preview { background: var(--accent-soft); color: var(--accent); border-radius: var(--radius); padding: 0.5rem 0.7rem; }
+.bad-text { color: var(--bad); }
+.examples { list-style: none; margin: 0.5rem 0; padding: 0; display: grid; gap: 0.3rem; }
+.examples code { word-break: break-all; text-align: left; }
+.check { display: flex; align-items: center; gap: 0.5rem; font-weight: 400; margin-top: 1rem; }
+.check input { width: auto; min-height: 0; margin: 0; }
