@@ -3,7 +3,7 @@
 Latency and availability monitoring with the smoke graph you know from SmokePing, rebuilt in Go.
 One binary (or one Docker image) brings the measuring engine, storage, web interface and REST API.
 
-Current version: **@@VERSION@@**. Status: stage 1 (core) is complete; the later stages are the roadmap below.
+Current version: **0.1.0**. Status: stage 1 (core) is complete; the later stages are the roadmap below.
 
 ## What works today
 
@@ -47,5 +47,5 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Smokeping-ng is licensed under the [GNU 
 
 Pull requests carry exactly one label: `major` for breaking changes, `minor` for new features, `patch` for fixes
 (`patch` is the default). On merge, CI computes the next version, writes it into `VERSION` and into this README
-(the placeholder `@@VERSION@@` above), commits with `[skip ci]` and sets the annotated tag `vX.Y.Z`. Pull requests never
+(the placeholder `0.1.0` above), commits with `[skip ci]` and sets the annotated tag `vX.Y.Z`. Pull requests never
 change `VERSION` or create tags by hand.
