@@ -74,3 +74,65 @@ failing check.
   creates the entries and returns `createdHosts`, `createdFolders` and `failed`.
 
 A request may be 1 MB at most; split longer lists.
+
+## Importing the old measurements of SmokePing
+
+The page **Import SmokePing measurements** (link on the page Import hosts) takes over the history of the graphs from
+the RRD files of SmokePing, so the graphs of a host reach back to the time before Smokeping-ng. Import the hosts first;
+the measurements are stored in the ping check of an existing host.
+
+### Steps
+
+1. Copy the data folder of SmokePing (usually `/var/lib/smokeping`) to the computer you browse with.
+2. Open the page and choose the folder (or single `.rrd` files). Files of other kinds are skipped.
+3. The page matches every file to a host by its path. Check the matches, choose a host for every file without one or
+   leave it out.
+4. Start the import. The files are uploaded one after another; every row shows what was added or why a file was
+   refused. A refused file does not stop the others. Importing a file again changes nothing.
+
+The match compares the folders and the file name with the folders and the host name, ignoring case, the ending `.rrd`
+and the difference between a space, an underscore and a hyphen. SmokePing names its files after the section names of
+the configuration, so `Offices/Berlin_Office/Router_1.rrd` finds the host `Router 1` in the folder `Berlin Office`.
+Leading parts that name nothing in the tree (such as `smokeping/`) are ignored. When two hosts fit, or a host has
+another display name than its section name, the row waits for your choice.
+
+### What is taken over
+
+SmokePing stores per round the answered round-trip times in the data sources `ping1` to `pingN`, the number of lost
+packets in `loss` and the median in `median`; RRDtool condenses them into archives of coarser steps. Every archive of
+the chosen kind becomes one level of condensed values in Smokeping-ng, with the width of its steps (for the
+default SmokePing archives: 5 minutes, 1 hour, 12 hours and 3.5 days). The graph picks the finest level that fits the
+chosen time range, the same way as for its own measurements.
+
+- The values are the means over the rounds of a step, which is what the graph of SmokePing shows. The individual
+  rounds of the past are not stored by SmokePing and cannot come back.
+- Steps without any value (SmokePing did not run) are skipped.
+- Only the time before Smokeping-ng measured the host itself is filled. A bucket that reaches into the first own
+  measurement is left out.
+- Levels that Smokeping-ng condenses itself (setting `retention.rollups`) take over only what is younger than the
+  retention of that level, because the housekeeping would delete older values at once. To keep more of the old data,
+  raise the days of that level first.
+- Existing values are never overwritten.
+- Files of other probes than a ping (for example DNS or HTTP) have no `ping1` data sources and are refused with a
+  message that names the data sources the file holds.
+- Files written on another machine type are read as well, including 32-bit and big-endian machines. A damaged or cut-off
+  file is refused with a message.
+
+### Settings
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `import.rrd_max_file_mb` | 32 | Largest RRD file one upload may hold (1 to 512 MB). |
+| `import.rrd_function` | `AVERAGE` | Which archives are taken over: `AVERAGE`, `MAX`, `MIN` or `LAST`. |
+| `import.rrd_ping_prefix` | `ping` | Start of the data sources with the round-trip times (`ping1`, `ping2`, ...). |
+| `import.rrd_loss_source` | `loss` | Data source with the lost packets per round; empty derives the loss from the missing answers. |
+| `import.rrd_median_source` | `median` | Data source with the median; empty takes the median from the answers. |
+| `import.max_entries` | 1000 | Also the most files the page matches at once. |
+
+### API
+
+- `POST /api/v1/imports/rrd/match` with `{"paths": ["Offices/Router_1.rrd"]}` returns `matches`, one per path with
+  `targetId` (0 when no single host fits) and `hostPath`.
+- `POST /api/v1/imports/rrd?target=<host id>&file=<path for messages>` with the RRD file as the body and the header
+  `Content-Type: application/octet-stream` returns `pings`, `ownSince` and `levels` (per level `bucketSeconds`, `found`,
+  `added`, `from`, `to`).

@@ -124,3 +124,15 @@ func ruleCookieName(value string) *ruleError {
 	}
 	return nil
 }
+
+// dataSourceNamePattern is what RRDtool allows in the name of a data source: up to 19 letters, digits, hyphens and
+// underscores.
+var dataSourceNamePattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,19}$`)
+
+func ruleDataSourceName(value string) *ruleError {
+	if !dataSourceNamePattern.MatchString(value) {
+		return &ruleError{fmt.Sprintf("%q is not the name of a data source.", value),
+			"Use 1 to 19 letters, digits, hyphens or underscores, as in the RRD files, for example ping."}
+	}
+	return nil
+}

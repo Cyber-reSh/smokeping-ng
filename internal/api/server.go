@@ -69,7 +69,7 @@ type server struct {
 // knownPaths lists the shapes of the API paths, so that a wrong method can be told from an unknown path.
 var knownPaths = []*regexp.Regexp{
 	regexp.MustCompile(`^/api/v1/(status|setup|session|health|detect|targets|settings|alerts|alert-rules|notification-channels|notification-tests|imports)$`),
-	regexp.MustCompile(`^/api/v1/imports/preview$`),
+	regexp.MustCompile(`^/api/v1/imports/(preview|rrd|rrd/match)$`),
 	regexp.MustCompile(`^/api/v1/checks/\d+$`),
 	regexp.MustCompile(`^/api/v1/alert-rules/[^/]+$`),
 	regexp.MustCompile(`^/api/v1/notification-channels/[^/]+$`),
@@ -105,6 +105,8 @@ func NewServer(d Deps) http.Handler {
 	mux.HandleFunc("POST /api/v1/detect", s.authed(s.detect))
 	mux.HandleFunc("POST /api/v1/imports/preview", s.authed(s.previewImport))
 	mux.HandleFunc("POST /api/v1/imports", s.authed(s.runImport))
+	mux.HandleFunc("POST /api/v1/imports/rrd/match", s.authed(s.matchRRD))
+	mux.HandleFunc("POST /api/v1/imports/rrd", s.authed(s.importRRD))
 	mux.HandleFunc("GET /api/v1/settings", s.authed(s.listSettings))
 	mux.HandleFunc("PUT /api/v1/settings/{key}", s.authed(s.putSetting))
 	mux.HandleFunc("DELETE /api/v1/settings/{key}", s.authed(s.resetSetting))
@@ -175,11 +177,13 @@ func (s *server) setupGate(next http.Handler) http.Handler {
 }
 
 // requireJSON refuses API requests with a body that is not JSON. Together with SameSite cookies this keeps
-// forms on other sites from changing anything.
+// forms on other sites from changing anything. The upload of an RRD file is the one exception: it carries the file
+// itself as application/octet-stream, which a form on another site cannot send either.
 func (s *server) requireJSON(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/api/") && (r.Method == http.MethodPost || r.Method == http.MethodPut || r.Method == http.MethodPatch) &&
-			r.ContentLength != 0 && !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+			r.ContentLength != 0 && !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") &&
+			!(r.URL.Path == "/api/v1/imports/rrd" && strings.HasPrefix(r.Header.Get("Content-Type"), "application/octet-stream")) {
 			writeError(w, r, apperr.New("unsupported_media_type", "The request must be sent as JSON.",
 				"Send the header Content-Type: application/json and a JSON body."))
 			return

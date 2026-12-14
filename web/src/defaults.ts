@@ -63,3 +63,6 @@ export const COMPARE_MAX_HOSTS = 8
 
 /** Line colors of a comparison, in the order the hosts are chosen. Readable on light and on dark. */
 export const COMPARE_COLORS = ['#3b82f6', '#f59e0b', '#10b981', '#ef4444', '#a855f7', '#06b6d4', '#ec4899', '#84cc16']
+
+/** How long the upload of one file may take before the browser gives up. */
+export const UPLOAD_TIMEOUT_MS = 120_000
