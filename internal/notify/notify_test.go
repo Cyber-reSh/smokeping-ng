@@ -304,7 +304,7 @@ func TestFullQueueDropsTheNewestWithoutBlocking(t *testing.T) {
 }
 
 func TestRunDeliversQueuedEventsUntilStopped(t *testing.T) {
-	f := newFixture(t, nil)
+	f := newFixture(t, map[string]string{"notify.group_window_seconds": "0"})
 	f.channel("A", "ntfy://ntfy.sh/a")
 	ctx, cancel := context.WithCancel(context.Background())
 	stopped := make(chan struct{})
@@ -358,5 +358,121 @@ func TestShoutrrrAcceptsKnownAddressesAndRefusesIncompleteOnes(t *testing.T) {
 		if !strings.Contains(have, want) {
 			t.Errorf("the supported services %q miss %s", have, want)
 		}
+	}
+}
+
+// run starts the delivery loop and returns a function that stops it.
+func (f *fixture) run() func() {
+	ctx, cancel := context.WithCancel(context.Background())
+	stopped := make(chan struct{})
+	go func() { f.svc.Run(ctx); close(stopped) }()
+	return func() { cancel(); <-stopped }
+}
+
+func (f *fixture) waitSent(n int) {
+	f.t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for f.fs.count() < n && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if f.fs.count() != n {
+		f.t.Fatalf("sent %d messages, want %d: %+v", f.fs.count(), n, f.fs.sent)
+	}
+}
+
+func alarm(kind string, i int) store.AlertEvent {
+	return store.AlertEvent{At: time.Date(2026, 12, 14, 12, 0, i, 0, time.UTC), Kind: kind, RuleName: "Host is down", TargetName: "Branch / host-" + strings.Repeat("x", i%3) + string(rune('a'+i%26)), Message: "m"}
+}
+
+func TestManyAlarmsBecomeOneSummary(t *testing.T) {
+	f := newFixture(t, map[string]string{"notify.group_window_seconds": "1"})
+	f.channel("A", "ntfy://ntfy.sh/a")
+	defer f.run()()
+	for i := 0; i < 12; i++ {
+		f.svc.Event(alarm(store.EventRaised, i))
+	}
+	f.waitSent(1)
+	time.Sleep(300 * time.Millisecond)
+	if f.fs.count() != 1 {
+		t.Fatalf("the twelve alarms must produce one message, got %d", f.fs.count())
+	}
+	m := f.fs.sent[0]
+	if m.title != "12 alarms started" || !strings.Contains(m.body, "12 alarms started at about the same time.") ||
+		!strings.Contains(m.body, "... and 2 more.") || strings.Count(m.body, "\n- ") != 10 {
+		t.Errorf("summary = %q / %q", m.title, m.body)
+	}
+	if !strings.Contains(m.body, "Time: 2026-12-14T12:00:00Z to 2026-12-14T12:00:11Z") {
+		t.Errorf("the body must name the time span: %q", m.body)
+	}
+}
+
+func TestFewAlarmsStayIndividualAfterTheWindow(t *testing.T) {
+	f := newFixture(t, map[string]string{"notify.group_window_seconds": "1"})
+	f.channel("A", "ntfy://ntfy.sh/a")
+	defer f.run()()
+	for i := 0; i < 3; i++ {
+		f.svc.Event(alarm(store.EventRaised, i))
+	}
+	time.Sleep(300 * time.Millisecond)
+	if f.fs.count() != 0 {
+		t.Fatal("the alarms must wait for the end of the window")
+	}
+	f.waitSent(3)
+	for _, m := range f.fs.sent {
+		if !strings.HasPrefix(m.title, "Alarm started: ") {
+			t.Errorf("title = %q", m.title)
+		}
+	}
+}
+
+func TestGroupingFollowsTheSettings(t *testing.T) {
+	f := newFixture(t, map[string]string{"notify.group_window_seconds": "1", "notify.group_threshold": "1", "notify.group_list_max": "2"})
+	f.channel("A", "ntfy://ntfy.sh/a")
+	defer f.run()()
+	f.svc.Event(alarm(store.EventRaised, 0))
+	f.svc.Event(alarm(store.EventRaised, 1))
+	f.svc.Event(alarm(store.EventRaised, 2))
+	f.waitSent(1)
+	if m := f.fs.sent[0]; m.title != "3 alarms started" || strings.Count(m.body, "\n- ") != 2 || !strings.Contains(m.body, "... and 1 more.") {
+		t.Errorf("summary = %q / %q", m.title, m.body)
+	}
+}
+
+func TestStartedAndEndedAlarmsGetTheirOwnSummary(t *testing.T) {
+	f := newFixture(t, map[string]string{"notify.group_window_seconds": "1"})
+	f.channel("All", "ntfy://ntfy.sh/all")
+	quiet, err := f.svc.Save(context.Background(), 0, ChannelInput{Name: str("Quiet"), URL: str("ntfy://ntfy.sh/quiet"), SendEnded: yes(false)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = quiet
+	defer f.run()()
+	for i := 0; i < 5; i++ {
+		f.svc.Event(alarm(store.EventRaised, i))
+	}
+	for i := 0; i < 4; i++ {
+		f.svc.Event(alarm(store.EventCleared, i))
+	}
+	f.waitSent(3) // All: started and ended summary, Quiet: started summary only
+	time.Sleep(300 * time.Millisecond)
+	if f.fs.count() != 3 {
+		t.Fatalf("sent %d, want 3", f.fs.count())
+	}
+	titles := map[string]int{}
+	for _, m := range f.fs.sent {
+		titles[m.url+" "+m.title]++
+	}
+	for _, want := range []string{"ntfy://ntfy.sh/all 5 alarms started", "ntfy://ntfy.sh/all 4 alarms ended", "ntfy://ntfy.sh/quiet 5 alarms started"} {
+		if titles[want] != 1 {
+			t.Errorf("missing %q in %v", want, titles)
+		}
+	}
+}
+
+func TestSummaryBodyCountsWhatItDoesNotName(t *testing.T) {
+	group := []store.AlertEvent{alarm(store.EventCleared, 0), alarm(store.EventCleared, 0), alarm(store.EventCleared, 0)}
+	body := SummaryBody(group, 1)
+	if !strings.Contains(body, "3 alarms ended at about the same time.") || !strings.Contains(body, "... and 2 more.") || strings.Contains(body, " to ") {
+		t.Errorf("body = %q", body)
 	}
 }

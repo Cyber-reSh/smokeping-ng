@@ -37,6 +37,20 @@ The key lives in the file named by the setting `security.key_file` (default `sec
 created on the first start with rights for the owner only. **Keep the file in the backup together with the database.**
 Without the key the saved addresses cannot be read; the channel then says so and you enter the address again.
 
+## Many alarms at once
+
+When a router or a link fails, dozens of hosts raise their alarm in the same moment. Smokeping-ng collects the
+alarms that start (or end) within `notify.group_window_seconds` of the first one and announces them together:
+
+- Up to `notify.group_threshold` alarms of one kind (started or ended) are sent one by one, as usual.
+- More become one summary message per kind, for example "12 alarms started" with the first
+  `notify.group_list_max` hosts and their rules, a count of the rest and the time span. The alarm history in the web
+  interface lists every alarm.
+- Channels that do not want messages about ended alarms get only the "started" summary.
+
+A single alarm waits for the window to pass before it is sent. Set `notify.group_window_seconds` to 0 to announce
+every alarm at once.
+
 ## Failed messages
 
 Each channel shows the result of its latest message: when it was delivered, or when it failed and why. The text of a
@@ -50,6 +64,9 @@ last try the failure stays on the channel and the log.
 | `notify.send_timeout_seconds` | 15 | How long one attempt may take. |
 | `notify.retries` | 2 | How many more times a failed message is tried. 0 tries once. |
 | `notify.retry_wait_seconds` | 5 | Wait before the next try. |
+| `notify.group_window_seconds` | 10 | How long alarms are collected before they are announced. 0 announces each at once. |
+| `notify.group_threshold` | 3 | Up to this many alarms of one kind are sent one by one; more become a summary. |
+| `notify.group_list_max` | 10 | How many hosts a summary names. |
 | `notify.queue_size` | 1000 | How many messages may wait. More are dropped and the log says so. |
 | `security.key_file` | `secret.key` | The key file for the addresses. |
 
