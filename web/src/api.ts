@@ -79,6 +79,54 @@ export interface Health {
   utilization: number
   problems: string[]
 }
+export interface AlertRule {
+  id: number
+  name: string
+  targetId: number
+  metric: 'loss' | 'median'
+  raiseAbove: number
+  raiseRounds: number
+  clearBelow: number
+  clearRounds: number
+  enabled: boolean
+  sentence: string
+}
+export interface AlertRuleInput {
+  name?: string
+  targetId?: number
+  metric?: 'loss' | 'median'
+  raiseAbove?: number
+  raiseRounds?: number
+  clearBelow?: number
+  clearRounds?: number
+  enabled?: boolean
+}
+export interface ActiveAlert {
+  ruleId: number
+  checkId: number
+  ruleName: string
+  targetId: number
+  targetName: string
+  since: string
+  value: number
+  message: string
+}
+export interface AlertEvent {
+  id: number
+  at: string
+  kind: 'raised' | 'cleared'
+  ruleId: number
+  ruleName: string
+  targetId: number
+  targetName: string
+  value: number
+  message: string
+}
+export interface AlertRuleDefaults {
+  raiseRounds: number
+  clearRounds: number
+  maxRounds: number
+}
 export interface Status {
   setupRequired: boolean
   version: string
@@ -193,6 +241,18 @@ export const api = {
     r.points = (r.points ?? []).map((p) => ({ ...p, ranks: p.ranks ?? [] }))
     return r
   },
+  alerts: async (limit?: number) => {
+    const r = await request<{ active: ActiveAlert[] | null; events: AlertEvent[] | null }>('GET', `${base}/alerts${limit ? `?limit=${limit}` : ''}`)
+    // An empty list may arrive as null from an older server.
+    return { active: r.active ?? [], events: r.events ?? [] }
+  },
+  alertRules: async () => {
+    const r = await request<{ rules: AlertRule[] | null; defaults: AlertRuleDefaults }>('GET', `${base}/alert-rules`)
+    return { rules: r.rules ?? [], defaults: r.defaults }
+  },
+  createAlertRule: (body: AlertRuleInput) => request<{ rule: AlertRule }>('POST', `${base}/alert-rules`, body),
+  patchAlertRule: (id: number, body: AlertRuleInput) => request<{ rule: AlertRule }>('PATCH', `${base}/alert-rules/${id}`, body),
+  deleteAlertRule: (id: number) => request<void>('DELETE', `${base}/alert-rules/${id}`),
   settings: () => request<{ settings: SettingItem[]; problems: string[] }>('GET', `${base}/settings`),
   putSetting: (key: string, value: string) => request<SettingItem>('PUT', `${base}/settings/${encodeURIComponent(key)}`, { value }),
   resetSetting: (key: string) => request<SettingItem>('DELETE', `${base}/settings/${encodeURIComponent(key)}`),

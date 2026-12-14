@@ -1,11 +1,12 @@
 import { createContext } from 'preact'
 import { useContext } from 'preact/hooks'
-import type { Check, Target, User } from './api'
+import type { ActiveAlert, Check, Target, User } from './api'
 
 export interface AppState {
   user: User
   targets: Target[]
   checks: Check[]
+  alarms: ActiveAlert[]
   lossSteps: Array<[number, string]>
   reload: () => Promise<void>
   openAdd: (parentId?: number) => void

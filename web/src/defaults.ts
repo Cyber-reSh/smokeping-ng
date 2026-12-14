@@ -20,3 +20,16 @@ export const FALLBACK_LOSS_STEPS = '0:#2fbf4a,0.05:#2f8fe0,0.15:#6a4fe0,0.4:#c04
 
 /** Seconds between reloads of the list of endpoints. */
 export const TARGETS_REFRESH_SECONDS = 30
+
+/** Seconds between reloads of the alarms page. */
+export const ALERTS_REFRESH_SECONDS = 30
+
+/** How many active alarms the notice above every page names before it says "and more". */
+export const ALARM_NOTICE_NAMES = 3
+
+/** Starting points offered when a rule is added. Loss is in percent, the median in milliseconds. */
+export const ALERT_PRESETS: Array<{ id: string; label: string; metric: 'loss' | 'median'; raiseAbove: number; clearBelow: number }> = [
+  { id: 'down', label: 'Host is down', metric: 'loss', raiseAbove: 99, clearBelow: 20 },
+  { id: 'loss', label: 'Packet loss', metric: 'loss', raiseAbove: 20, clearBelow: 5 },
+  { id: 'slow', label: 'Slow answers', metric: 'median', raiseAbove: 100, clearBelow: 80 },
+]
