@@ -1,13 +1,15 @@
 import { Component } from 'preact'
 import { useCallback, useEffect, useState } from 'preact/hooks'
-import { api, ApiError, onUnauthenticated, type Check, type Target, type User } from './api'
+import { api, ApiError, onUnauthenticated, type ActiveAlert, type Check, type Target, type User } from './api'
 import { AddEndpoint } from './components/AddEndpoint'
 import { Alert } from './components/Alert'
+import { AlarmNotice } from './components/AlarmNotice'
 import { MeasuringNotice } from './components/MeasuringNotice'
 import { Tree } from './components/Tree'
 import { FALLBACK_LOSS_STEPS, TARGETS_REFRESH_SECONDS } from './defaults'
 import { parseLossSteps } from './graph/math'
 import { setLanguage, t } from './i18n'
+import { Alerts } from './pages/Alerts'
 import { Login, Setup } from './pages/Auth'
 import { Settings } from './pages/Settings'
 import { TargetDetail } from './pages/TargetDetail'
@@ -82,6 +84,7 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
   const [lossSteps, setLossSteps] = useState(parseLossSteps(FALLBACK_LOSS_STEPS))
   const [error, setError] = useState<unknown>(null)
   const [problems, setProblems] = useState<string[]>([])
+  const [alarms, setAlarms] = useState<ActiveAlert[]>([])
   const [add, setAdd] = useState<{ parentId: number } | null>(null)
   const [menu, setMenu] = useState(false)
 
@@ -96,6 +99,7 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
     }
     // A failed health request must not hide the endpoints; the notice simply stays as it was.
     api.health().then((h) => setProblems(h.problems)).catch(() => undefined)
+    api.alerts(1).then((a) => setAlarms(a.active)).catch(() => undefined)
   }, [])
 
   useEffect(() => {
@@ -121,16 +125,18 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
 
   let page
   if (path === '/settings') page = <Settings />
+  else if (path === '/alerts') page = <Alerts />
   else if (match) page = <TargetDetail id={selected} />
   else page = <Home />
 
   return (
-    <AppContext.Provider value={{ user, targets, checks, lossSteps, reload, openAdd: (parentId = 0) => setAdd({ parentId }), signOut: onSignOut }}>
+    <AppContext.Provider value={{ user, targets, checks, alarms, lossSteps, reload, openAdd: (parentId = 0) => setAdd({ parentId }), signOut: onSignOut }}>
       <a class="skip" href="#main">{t('Skip to content')}</a>
       <header class="topbar">
         <button type="button" class="menu-btn" aria-expanded={menu} aria-controls="sidebar" onClick={() => setMenu(!menu)}>{t('Menu')}</button>
         <a href="/" class="brand" onClick={linkClick}><span class="brand-mark" aria-hidden="true" />Smokeping-ng</a>
         <span class="spacer" />
+        <a href="/alerts" onClick={linkClick} aria-current={path === '/alerts' ? 'page' : undefined}>{t('Alarms')}{alarms.length > 0 && <span class="badge badge-bad count" aria-label={t('{count} active', { count: alarms.length })}>{alarms.length}</span>}</a>
         <a href="/settings" onClick={linkClick} aria-current={path === '/settings' ? 'page' : undefined}>{t('Settings')}</a>
         <button type="button" onClick={toggleTheme}>{t('Light / dark')}</button>
         <span class="muted small user">{user.name}</span>
@@ -140,10 +146,11 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
         <aside id="sidebar" class={menu ? 'open' : ''}>
           <button type="button" class="primary wide" onClick={() => setAdd({ parentId: selected && targets.find((x) => x.id === selected)?.kind === 'folder' ? selected : 0 })}>{t('Add endpoint')}</button>
           <Alert error={error} />
-          <Tree targets={targets} checks={checks} selected={selected} />
+          <Tree targets={targets} checks={checks} alarms={alarms} selected={selected} />
           <p class="muted small version">Smokeping-ng {version}</p>
         </aside>
         <main id="main" tabIndex={-1}>
+          <AlarmNotice alarms={alarms} />
           <MeasuringNotice problems={problems} />
           {page}
         </main>

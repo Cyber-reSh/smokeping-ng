@@ -17,6 +17,14 @@ import (
 	"github.com/brightcolor/smokeping-ng/internal/store"
 )
 
+// Observer is told about every finished round and about the maintenance times, for example to raise alarms.
+type Observer interface {
+	// Observe is called from the goroutine of the check, once per stored round. It must return quickly.
+	Observe(r store.Round)
+	// Maintain is called on the interval of retention.consolidate_interval_minutes.
+	Maintain(ctx context.Context, now time.Time)
+}
+
 // Scheduler measures every enabled check once per step. Each check has its own fixed offset inside the
 // step so that hundreds of checks do not fire at the same instant.
 //
@@ -27,6 +35,7 @@ type Scheduler struct {
 	probes map[string]probe.Probe
 	clock  Clock
 	log    *slog.Logger
+	obs    Observer // set before Run with SetObserver
 
 	mu      sync.Mutex
 	vals    config.Values
@@ -62,6 +71,9 @@ func New(st *store.Store, probes map[string]probe.Probe, vals config.Values, clo
 		running: map[int64]*runner{}, lastErr: map[int64]string{}, stats: map[int64]*checkStat{},
 	}
 }
+
+// SetObserver sets who is told about finished rounds. Call it before Run.
+func (s *Scheduler) SetObserver(o Observer) { s.obs = o }
 
 // SetValues replaces the settings. Steps, packet counts and retention take effect at the next round or run;
 // check.max_parallel is read when Run starts.
@@ -337,11 +349,15 @@ func (s *Scheduler) measure(ctx context.Context, id int64, sp spec, slot time.Ti
 	for i, d := range res.RTTs {
 		rtts[i] = float64(d) / float64(time.Millisecond)
 	}
+	round := store.Round{CheckID: id, At: slot, Sent: res.Sent, RTTs: rtts}
+	if s.obs != nil {
+		s.obs.Observe(round)
+	}
 	s.mu.Lock()
 	queue := s.writeQueue
 	s.mu.Unlock()
 	select {
-	case queue <- store.Round{CheckID: id, At: slot, Sent: res.Sent, RTTs: rtts}:
+	case queue <- round:
 	case <-ctx.Done():
 	}
 }
@@ -366,6 +382,9 @@ func (s *Scheduler) maintenance(ctx context.Context) {
 		}
 		if err := s.st.Consolidate(ctx, s.clock.Now(), levels, v.Int("retention.raw_days")); err != nil && ctx.Err() == nil {
 			s.log.Error("condensing failed", "problem", err.Error())
+		}
+		if s.obs != nil {
+			s.obs.Maintain(ctx, s.clock.Now())
 		}
 	}
 }

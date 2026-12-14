@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/brightcolor/smokeping-ng/internal/alerts"
 	"github.com/brightcolor/smokeping-ng/internal/api"
 	"github.com/brightcolor/smokeping-ng/internal/apperr"
 	"github.com/brightcolor/smokeping-ng/internal/auth"
@@ -104,13 +105,19 @@ func serveUntil(ctx context.Context, configFile string, out io.Writer) int {
 		defer c.Close()
 	}
 	sched := scheduler.New(st, map[string]probe.Probe{"icmp": icmp}, vals, scheduler.RealClock{})
+	alarms := alerts.New(st, vals, time.Now)
+	if err := alarms.Reload(ctx); err != nil {
+		return fail(out, err)
+	}
+	sched.SetObserver(alarms)
 	mgr.OnChange(func(v config.Values) {
 		authSvc.SetValues(v)
 		sched.SetValues(v)
+		alarms.SetValues(v)
 	})
 
 	handler := api.NewServer(api.Deps{
-		Store: st, Auth: authSvc, Settings: mgr, Scheduler: sched, Probe: icmp, Web: web.FS(), Version: version,
+		Store: st, Auth: authSvc, Settings: mgr, Scheduler: sched, Alerts: alarms, Probe: icmp, Web: web.FS(), Version: version,
 	})
 
 	listen := vals.String("server.listen")

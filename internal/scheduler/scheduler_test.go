@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -412,4 +413,38 @@ func TestProbeOptionsCarryTheCacheAndBufferSettings(t *testing.T) {
 	if o.ResolveCacheTTL != 77*time.Second || o.ReceiveBufferBytes != 512*1024 {
 		t.Errorf("options = %+v, want 77 s name cache and a 512 KiB buffer", o)
 	}
+}
+
+type recordingObserver struct {
+	mu       sync.Mutex
+	rounds   []store.Round
+	maintain atomic.Int32
+}
+
+func (o *recordingObserver) Observe(r store.Round) {
+	o.mu.Lock()
+	o.rounds = append(o.rounds, r)
+	o.mu.Unlock()
+}
+func (o *recordingObserver) Maintain(context.Context, time.Time) { o.maintain.Add(1) }
+func (o *recordingObserver) count() int                          { o.mu.Lock(); defer o.mu.Unlock(); return len(o.rounds) }
+
+func TestObserverSeesEveryRoundAndTheMaintenanceRuns(t *testing.T) {
+	f := &probe.Fake{Results: []probe.Result{ok3}}
+	e := newEnv(t, map[string]probe.Probe{"icmp": f}, map[string]string{"retention.consolidate_interval_minutes": "7"})
+	c := e.addHost(t, "A", "192.0.2.1", 30)
+	obs := &recordingObserver{}
+	e.sched.SetObserver(obs)
+	e.run(t)
+	e.idle(t, 2)
+	e.clock.Advance(30 * time.Second)
+	waitFor(t, "the observer saw the round", func() bool { return obs.count() == 1 })
+	obs.mu.Lock()
+	got := obs.rounds[0]
+	obs.mu.Unlock()
+	if got.CheckID != c.ID || got.Sent != 3 || len(got.RTTs) != 3 {
+		t.Errorf("observed round = %+v, want the 3 answers of check %d", got, c.ID)
+	}
+	e.clock.Advance(7 * time.Minute)
+	waitFor(t, "the maintenance told the observer", func() bool { return obs.maintain.Load() >= 1 })
 }

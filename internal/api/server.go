@@ -30,12 +30,18 @@ type Scheduler interface {
 	Health() scheduler.Health
 }
 
+// Alerts is the part of the alert engine the API uses: it reads rules and targets again after a change.
+type Alerts interface {
+	Reload(ctx context.Context) error
+}
+
 // Deps are the parts the server is built from.
 type Deps struct {
 	Store     *store.Store
 	Auth      *auth.Service
 	Settings  *settings.Manager
 	Scheduler Scheduler
+	Alerts    Alerts          // nil when alarms are not wired, for example in tests
 	Probe     probe.Probe     // used for the test pings when an endpoint is added
 	Resolver  detect.Resolver // nil means the system resolver
 	Web       fs.FS           // the built web interface (index.html and assets/); nil serves a plain notice
@@ -50,7 +56,8 @@ type server struct {
 
 // knownPaths lists the shapes of the API paths, so that a wrong method can be told from an unknown path.
 var knownPaths = []*regexp.Regexp{
-	regexp.MustCompile(`^/api/v1/(status|setup|session|health|detect|targets|settings)$`),
+	regexp.MustCompile(`^/api/v1/(status|setup|session|health|detect|targets|settings|alerts|alert-rules)$`),
+	regexp.MustCompile(`^/api/v1/alert-rules/[^/]+$`),
 	regexp.MustCompile(`^/api/v1/targets/[^/]+$`),
 	regexp.MustCompile(`^/api/v1/targets/[^/]+/series$`),
 	regexp.MustCompile(`^/api/v1/settings/[^/]+$`),
@@ -83,6 +90,11 @@ func NewServer(d Deps) http.Handler {
 	mux.HandleFunc("GET /api/v1/settings", s.authed(s.listSettings))
 	mux.HandleFunc("PUT /api/v1/settings/{key}", s.authed(s.putSetting))
 	mux.HandleFunc("DELETE /api/v1/settings/{key}", s.authed(s.resetSetting))
+	mux.HandleFunc("GET /api/v1/alerts", s.authed(s.listAlerts))
+	mux.HandleFunc("GET /api/v1/alert-rules", s.authed(s.listAlertRules))
+	mux.HandleFunc("POST /api/v1/alert-rules", s.authed(s.createAlertRule))
+	mux.HandleFunc("PATCH /api/v1/alert-rules/{id}", s.authed(s.patchAlertRule))
+	mux.HandleFunc("DELETE /api/v1/alert-rules/{id}", s.authed(s.deleteAlertRule))
 	mux.HandleFunc("/api/", s.apiFallback)
 	// Pages and assets take every method and refuse the wrong ones themselves; this keeps them from
 	// clashing with the method-less /api/ fallback in the mux.
@@ -273,5 +285,16 @@ func parseID(r *http.Request) (int64, error) {
 func (s *server) reloadScheduler(ctx context.Context) {
 	if err := s.Scheduler.Reload(ctx); err != nil {
 		slog.Error("the scheduler could not reload the checks", "problem", err.Error())
+	}
+	s.reloadAlerts(ctx)
+}
+
+// reloadAlerts lets the alert engine read rules, targets and checks again.
+func (s *server) reloadAlerts(ctx context.Context) {
+	if s.Alerts == nil {
+		return
+	}
+	if err := s.Alerts.Reload(ctx); err != nil {
+		slog.Error("the alert engine could not reload the rules", "problem", err.Error())
 	}
 }
