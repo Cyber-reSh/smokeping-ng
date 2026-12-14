@@ -30,7 +30,7 @@ func (d *delayProbe) Run(ctx context.Context, _ string, _ probe.Options) (probe.
 // TestLoadManyChecks runs many checks on the real clock and reports whether the scheduler and the database keep up.
 // It is opt-in because it takes a while: SPNG_LOAD_CHECKS=2000 go test ./internal/scheduler -run TestLoadManyChecks -v
 // SPNG_LOAD_PAUSE_MS is the duration of one simulated round (default 4000, like 20 pings at 200 ms) and
-// SPNG_LOAD_PARALLEL the value of check.max_parallel (default 100).
+// SPNG_LOAD_PARALLEL the value of check.max_parallel (default: the setting's own default).
 func TestLoadManyChecks(t *testing.T) {
 	n, _ := strconv.Atoi(os.Getenv("SPNG_LOAD_CHECKS"))
 	if n == 0 {
@@ -40,14 +40,14 @@ func TestLoadManyChecks(t *testing.T) {
 	if pauseMs == 0 {
 		pauseMs = 4000
 	}
-	parallel := os.Getenv("SPNG_LOAD_PARALLEL")
-	if parallel == "" {
-		parallel = "100"
-	}
 	const step = 30
 
 	dp := &delayProbe{pause: time.Duration(pauseMs) * time.Millisecond}
-	kv := map[string]string{"check.max_parallel": parallel, "check.step_seconds": strconv.Itoa(step)}
+	kv := map[string]string{"check.step_seconds": strconv.Itoa(step)}
+	parallel := os.Getenv("SPNG_LOAD_PARALLEL")
+	if parallel != "" {
+		kv["check.max_parallel"] = parallel
+	}
 	st, err := store.Open(t.TempDir() + "/load.db")
 	if err != nil {
 		t.Fatal(err)
@@ -81,8 +81,8 @@ func TestLoadManyChecks(t *testing.T) {
 			rounds += len(rs)
 		}
 	}
-	t.Logf("checks=%d parallel=%s round=%dms: probe runs=%d stored rounds=%d, late=%d skipping=%d utilization=%.0f%%",
-		n, parallel, pauseMs, dp.runs.Load(), rounds, h.Late, h.Skipping, h.Utilization*100)
+	t.Logf("checks=%d parallel=%d round=%dms: probe runs=%d stored rounds=%d, late=%d skipping=%d utilization=%.0f%%",
+		n, h.MaxParallel, pauseMs, dp.runs.Load(), rounds, h.Late, h.Skipping, h.Utilization*100)
 	for _, p := range h.Problems {
 		t.Logf("problem: %s", p)
 	}
