@@ -116,7 +116,7 @@ func TestFailedSocketIsReplacedByTheNextRound(t *testing.T) {
 	deadline := time.Now().Add(2 * time.Second)
 	for {
 		p.mu.Lock()
-		gone := p.sockets[0] == nil
+		gone := len(p.sockets) == 0
 		p.mu.Unlock()
 		if gone {
 			break
@@ -203,7 +203,7 @@ func TestNamesCacheDropsExpiredNames(t *testing.T) {
 
 func TestLiteralAddressesBypassTheCache(t *testing.T) {
 	p := &icmpProbe{}
-	ip, err := p.resolve(context.Background(), "192.0.2.9", time.Hour)
+	ip, err := p.resolve(context.Background(), "192.0.2.9", 0, time.Hour)
 	if err != nil || !ip.Equal(net.ParseIP("192.0.2.9")) || len(p.names.entries) != 0 {
 		t.Errorf("ip=%v err=%v cached=%d, want the literal address and no cache entry", ip, err, len(p.names.entries))
 	}
@@ -211,10 +211,81 @@ func TestLiteralAddressesBypassTheCache(t *testing.T) {
 
 func TestUnresolvableNameIsNotCached(t *testing.T) {
 	p := &icmpProbe{}
-	if _, err := p.resolve(context.Background(), "no-such-host.invalid", time.Hour); !errors.Is(err, ErrHostUnresolvable) && err == nil {
+	if _, err := p.resolve(context.Background(), "no-such-host.invalid", 0, time.Hour); !errors.Is(err, ErrHostUnresolvable) && err == nil {
 		t.Fatal("expected an error")
 	}
 	if len(p.names.entries) != 0 {
 		t.Error("a failed lookup must not be cached")
+	}
+}
+
+// sizeConn records the size of the packets it is asked to send, then answers like echoConn.
+type sizeConn struct {
+	*echoConn
+	mu    sync.Mutex
+	sizes []int
+}
+
+func (c *sizeConn) WriteTo(b []byte, dst net.Addr) (int, error) {
+	if msg, err := icmp.ParseMessage(1, b); err == nil {
+		c.mu.Lock()
+		c.sizes = append(c.sizes, len(msg.Body.(*icmp.Echo).Data))
+		c.mu.Unlock()
+	}
+	return c.echoConn.WriteTo(b, dst)
+}
+
+func TestPacketSizeIsTheNumberOfDataBytes(t *testing.T) {
+	for _, tc := range []struct{ asked, want int }{{0, 16}, {10, 16}, {56, 56}, {1400, 1400}} {
+		conn := &sizeConn{echoConn: newEchoConn(nil)}
+		p := &icmpProbe{listen: func(string, string) (packetConn, error) { return conn, nil }}
+		opts := fastOpts(2)
+		opts.PacketSize = tc.asked
+		res, err := p.Run(context.Background(), "127.0.0.1", opts)
+		p.Close()
+		if err != nil || len(res.RTTs) != 2 {
+			t.Fatalf("size %d: %v, %d answers", tc.asked, err, len(res.RTTs))
+		}
+		for _, got := range conn.sizes {
+			if got != tc.want {
+				t.Errorf("asked %d bytes: packet carries %d data bytes, want %d", tc.asked, got, tc.want)
+			}
+		}
+	}
+}
+
+func TestEachSourceAddressGetsItsOwnSocketBoundToIt(t *testing.T) {
+	var mu sync.Mutex
+	var bound []string
+	p := &icmpProbe{listen: func(network, address string) (packetConn, error) {
+		mu.Lock()
+		bound = append(bound, address)
+		mu.Unlock()
+		return newEchoConn(nil), nil
+	}}
+	t.Cleanup(func() { p.Close() })
+	for _, src := range []string{"", "127.0.0.2", "127.0.0.2", "127.0.0.3"} {
+		opts := fastOpts(1)
+		opts.SourceAddress = src
+		if _, err := p.Run(context.Background(), "127.0.0.1", opts); err != nil {
+			t.Fatalf("source %q: %v", src, err)
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(bound) != 3 || bound[0] != "0.0.0.0" || bound[1] != "127.0.0.2" || bound[2] != "127.0.0.3" {
+		t.Errorf("sockets bound to %v, want 0.0.0.0, 127.0.0.2 and 127.0.0.3 once each", bound)
+	}
+}
+
+func TestAnUnusableSourceAddressSaysSo(t *testing.T) {
+	p := &icmpProbe{listen: func(string, string) (packetConn, error) {
+		return nil, errors.New("bind: cannot assign requested address")
+	}}
+	opts := fastOpts(1)
+	opts.SourceAddress = "192.0.2.99"
+	_, err := p.Run(context.Background(), "127.0.0.1", opts)
+	if err == nil || !strings.Contains(err.Error(), "192.0.2.99") || !strings.Contains(err.Error(), "assigned to a network interface") {
+		t.Fatalf("error = %v", err)
 	}
 }

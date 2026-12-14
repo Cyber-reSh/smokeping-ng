@@ -52,6 +52,13 @@ func ruleRollups(value string) *ruleError {
 	return nil
 }
 
+func ruleIPAddress(value string) *ruleError {
+	if _, err := netip.ParseAddr(value); err != nil {
+		return &ruleError{fmt.Sprintf("%q is not an IP address.", value), "Enter an IPv4 or IPv6 address of this machine, for example 192.0.2.10, or leave the field empty."}
+	}
+	return nil
+}
+
 var probeNamePattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*$`)
 
 func ruleProbeNames(value string) *ruleError {

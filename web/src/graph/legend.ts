@@ -5,6 +5,9 @@ export interface Probe {
   kind: string
   count: number
   stepSeconds: number
+  packetSize?: number
+  ipVersion?: string
+  sourceAddress?: string
 }
 
 export interface LegendRow {
@@ -43,7 +46,13 @@ export function legendRows(s: Stats, t: (text: string) => string): LegendRow[] {
 /** "20 ICMP echo pings every 30 s". */
 export function probeText(p: Probe | undefined, t: (text: string, vars?: Record<string, string | number>) => string): string {
   if (!p) return ''
-  if (p.kind === 'icmp') return t('{count} ICMP echo pings every {seconds} s', { count: p.count, seconds: p.stepSeconds })
+  if (p.kind === 'icmp') {
+    const parts = [t('{count} ICMP echo pings every {seconds} s', { count: p.count, seconds: p.stepSeconds })]
+    if (p.packetSize) parts.push(t('{bytes} bytes each', { bytes: p.packetSize }))
+    if (p.ipVersion === '4' || p.ipVersion === '6') parts.push(t('IPv{version} only', { version: p.ipVersion }))
+    if (p.sourceAddress) parts.push(t('from {address}', { address: p.sourceAddress }))
+    return parts.join(', ')
+  }
   return t('{kind} check every {seconds} s', { kind: p.kind, seconds: p.stepSeconds })
 }
 

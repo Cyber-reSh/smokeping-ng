@@ -287,3 +287,9 @@ table.data.import-table td, table.data.import-table th { text-align: left; }
 table.data.import-table td:first-child input { width: auto; }
 .import-table .is-off { opacity: 0.55; }
 .import-select { margin: 0.6rem 0; }
+
+.ping-settings { margin: 0 0 1rem; border: 1px solid var(--line); border-radius: var(--radius); padding: 0.5rem 0.8rem; background: var(--surface); max-width: 60rem; }
+.ping-settings summary { cursor: pointer; font-weight: 600; }
+.ping-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 0 1rem; margin-bottom: 0.8rem; }
+.ping-grid label { margin-top: 0.4rem; }
+.ping-grid label span { display: block; font-weight: 400; margin-top: 0.15rem; }
