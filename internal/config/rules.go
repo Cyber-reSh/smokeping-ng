@@ -52,6 +52,21 @@ func ruleRollups(value string) *ruleError {
 	return nil
 }
 
+var probeNamePattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*$`)
+
+func ruleProbeNames(value string) *ruleError {
+	parts, re := splitStrict(value)
+	if re != nil {
+		return re
+	}
+	for _, p := range parts {
+		if !probeNamePattern.MatchString(p) {
+			return &ruleError{fmt.Sprintf("%q is not the name of a probe.", p), "Use names as they stand in the SmokePing configuration, for example FPing."}
+		}
+	}
+	return nil
+}
+
 func ruleCIDRs(value string) *ruleError {
 	parts, re := splitStrict(value)
 	if re != nil {

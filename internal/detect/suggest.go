@@ -134,3 +134,18 @@ func filterAllowed(addrs []netip.Addr, networks []string) ([]netip.Addr, error) 
 	}
 	return out, nil
 }
+
+// AddressAllowed reports whether a host may be monitored under the networks of the setting target.allowed_networks.
+// A name passes: where it points is only known when it is measured. An IP address must lie inside one of the networks;
+// without networks everything is allowed.
+func AddressAllowed(host string, networks []string) (bool, error) {
+	a, err := netip.ParseAddr(host)
+	if err != nil {
+		return true, nil
+	}
+	allowed, err := filterAllowed([]netip.Addr{a}, networks)
+	if err != nil {
+		return false, err
+	}
+	return len(allowed) > 0, nil
+}
