@@ -36,7 +36,9 @@ jobs:
         env:
           LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
         run: |
-          base="$(git show HEAD^1:VERSION | tr -d '[:space:]')"
+          # Before the very first release main has no VERSION file yet, so the count starts at 0.0.0.
+          base="$(git show HEAD^1:VERSION 2>/dev/null | tr -d '[:space:]' || true)"
+          base="${base:-0.0.0}"
           new="$(bin/next-version "$base" "$LABELS")"
           if git ls-remote --exit-code --tags origin "refs/tags/v$new" >/dev/null 2>&1; then
             echo "::error::The tag v$new already exists. Please check VERSION on main and resolve the tag by hand."
