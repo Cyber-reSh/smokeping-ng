@@ -1,0 +1,186 @@
+// Typed access to the Smokeping-ng API. Every failure becomes an ApiError with a message people can act on,
+// including answers that are not JSON at all (proxy error pages, timeouts, a stopped server).
+import type { Point } from './graph/math'
+import { REQUEST_TIMEOUT_MS } from './defaults'
+
+export class ApiError extends Error {
+  code: string
+  hint: string
+  status: number
+  constructor(code: string, message: string, hint: string, status: number) {
+    super(message)
+    this.code = code
+    this.hint = hint
+    this.status = status
+  }
+}
+
+export interface Target {
+  id: number
+  parentId: number
+  kind: 'folder' | 'host'
+  name: string
+  address: string
+}
+export interface Check {
+  id: number
+  targetId: number
+  kind: string
+  stepSeconds: number
+  enabled: boolean
+  lastError?: string
+}
+export interface CheckProposal {
+  kind: string
+  stepSeconds?: number
+  count?: number
+}
+export interface Suggestion {
+  name: string
+  host: string
+  addresses: string[]
+  reachable: boolean
+  checks: CheckProposal[]
+  notes: string[]
+}
+export interface SettingItem {
+  key: string
+  value: string
+  default: string
+  saved: boolean
+  type: 'text' | 'number' | 'list'
+  unit?: string
+  min?: number
+  max?: number
+  help: string
+  options?: string[]
+  allowEmpty?: boolean
+  restart?: boolean
+}
+export interface User {
+  id: number
+  name: string
+  role: string
+}
+export interface SeriesResponse {
+  targetId: number
+  checkId: number
+  bucketSeconds: number
+  from: string
+  to: string
+  points: Point[]
+  lastError: string
+}
+export interface Status {
+  setupRequired: boolean
+  version: string
+  language: string
+}
+
+/** Turns anything that went wrong into an ApiError with a readable explanation. */
+export function failureFor(status: number, body: unknown, rawText = ''): ApiError {
+  const e = (body as { error?: { code?: string; message?: string; hint?: string } } | null)?.error
+  if (e?.message) return new ApiError(e.code ?? 'error', e.message, e.hint ?? '', status)
+  const html = /<html|<!doctype/i.test(rawText)
+  const tail = ` (status ${status})`
+  switch (status) {
+    case 401:
+      return new ApiError('unauthenticated', 'Your session has ended.', 'Sign in again.', status)
+    case 413:
+      return new ApiError('too_large', 'The request is too large for the server.' + tail, 'Send less data at once.', status)
+    case 429:
+      return new ApiError('rate_limited', 'Too many requests in a short time.' + tail, 'Wait a moment and try again.', status)
+    case 502:
+    case 503:
+    case 504:
+      return new ApiError(
+        'unavailable',
+        'Smokeping-ng does not answer at the moment.' + tail,
+        'Wait a little and reload the page. If it stays this way, check that the spng service is running.',
+        status,
+      )
+  }
+  if (status >= 500) {
+    return new ApiError('server_error', 'The server reported a problem.' + tail, 'Try again in a moment. If it keeps happening, look at the server log.', status)
+  }
+  if (html) {
+    return new ApiError('unexpected_page', 'A web page arrived where data was expected.' + tail, 'A proxy or firewall in front of Smokeping-ng may be answering. Check its settings.', status)
+  }
+  return new ApiError('request_failed', 'The request was not accepted.' + tail, 'Reload the page and try again.', status)
+}
+
+export function networkFailure(err: unknown): ApiError {
+  if (err instanceof DOMException && err.name === 'AbortError') {
+    return new ApiError('timeout', 'The server took too long to answer.', 'Try again. If it keeps happening, the server may be overloaded or unreachable.', 0)
+  }
+  return new ApiError('network', 'Smokeping-ng cannot be reached.', 'Check your network connection and whether the server is running, then reload the page.', 0)
+}
+
+type Listener = () => void
+const unauthenticatedListeners = new Set<Listener>()
+/** Called when the server says the session has ended, so the app can show the sign-in page. */
+export function onUnauthenticated(fn: Listener): () => void {
+  unauthenticatedListeners.add(fn)
+  return () => unauthenticatedListeners.delete(fn)
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
+  let resp: Response
+  try {
+    resp = await fetch(path, {
+      method,
+      credentials: 'same-origin',
+      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: controller.signal,
+    })
+  } catch (err) {
+    throw networkFailure(err)
+  } finally {
+    clearTimeout(timer)
+  }
+  const text = await resp.text()
+  let parsed: unknown = null
+  try {
+    parsed = text ? JSON.parse(text) : null
+  } catch {
+    parsed = null
+  }
+  if (!resp.ok) {
+    const err = failureFor(resp.status, parsed, text)
+    if (err.code === 'unauthenticated' && path !== '/api/v1/session') unauthenticatedListeners.forEach((fn) => fn())
+    throw err
+  }
+  if (resp.status !== 204 && parsed === null && text) throw failureFor(resp.status, null, text)
+  return parsed as T
+}
+
+const base = '/api/v1'
+export const api = {
+  status: () => request<Status>('GET', `${base}/status`),
+  setup: (code: string, username: string, password: string) => request<{ user: User }>('POST', `${base}/setup`, { code, username, password }),
+  login: (username: string, password: string) => request<{ user: User }>('POST', `${base}/session`, { username, password }),
+  logout: () => request<void>('DELETE', `${base}/session`),
+  me: () => request<{ user: User }>('GET', `${base}/session`),
+  targets: () => request<{ targets: Target[]; checks: Check[] }>('GET', `${base}/targets`),
+  createTarget: (body: { parentId?: number; kind: string; name?: string; address?: string; checks?: CheckProposal[] }) =>
+    request<{ target: Target; checks: Check[] }>('POST', `${base}/targets`, body),
+  patchTarget: (id: number, body: { name?: string; parentId?: number }) => request<{ target: Target }>('PATCH', `${base}/targets/${id}`, body),
+  deleteTarget: (id: number) => request<void>('DELETE', `${base}/targets/${id}`),
+  detect: async (input: string) => {
+    const r = await request<Suggestion>('POST', `${base}/detect`, { input })
+    // The server leaves out empty lists; the interface works with real lists.
+    return { ...r, addresses: r.addresses ?? [], checks: r.checks ?? [], notes: r.notes ?? [] }
+  },
+  series: async (id: number, from: string, to: string, maxPoints: number) => {
+    const r = await request<SeriesResponse>('GET', `${base}/targets/${id}/series?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&max_points=${maxPoints}`)
+    // A round without answers has no rank list; the graph code works with an empty list.
+    r.points = (r.points ?? []).map((p) => ({ ...p, ranks: p.ranks ?? [] }))
+    return r
+  },
+  settings: () => request<{ settings: SettingItem[]; problems: string[] }>('GET', `${base}/settings`),
+  putSetting: (key: string, value: string) => request<SettingItem>('PUT', `${base}/settings/${encodeURIComponent(key)}`, { value }),
+  resetSetting: (key: string) => request<SettingItem>('DELETE', `${base}/settings/${encodeURIComponent(key)}`),
+}

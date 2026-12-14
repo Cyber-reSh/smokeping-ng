@@ -1,0 +1,175 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/brightcolor/smokeping-ng/internal/api"
+	"github.com/brightcolor/smokeping-ng/internal/apperr"
+	"github.com/brightcolor/smokeping-ng/internal/auth"
+	"github.com/brightcolor/smokeping-ng/internal/config"
+	"github.com/brightcolor/smokeping-ng/internal/probe"
+	"github.com/brightcolor/smokeping-ng/internal/scheduler"
+	"github.com/brightcolor/smokeping-ng/internal/settings"
+	"github.com/brightcolor/smokeping-ng/internal/store"
+	"github.com/brightcolor/smokeping-ng/internal/svc"
+	"github.com/brightcolor/smokeping-ng/web"
+)
+
+// configFlag registers --config, which defaults to the environment variable SPNG_CONFIG.
+func configFlag(fs *flag.FlagSet) *string {
+	return fs.String("config", os.Getenv("SPNG_CONFIG"), "path of the configuration file (key = value lines); optional")
+}
+
+// boot opens the database in data.dir and loads the settings. data.dir comes from the configuration file,
+// the environment or the default, because the saved settings live inside the database it names.
+func boot(ctx context.Context, configFile string) (*store.Store, *settings.Manager, error) {
+	first, err := config.Load(configFile, os.Getenv, nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	dir := first.String("data.dir")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, nil, apperr.New("data_dir_unusable",
+			fmt.Sprintf("The data folder %q could not be created: %v.", dir, err),
+			"Create the folder yourself, give the user running Smokeping-ng write access, or change the setting data.dir.")
+	}
+	st, err := store.Open(filepath.Join(dir, "spng.db"))
+	if err != nil {
+		return nil, nil, err
+	}
+	mgr, err := settings.New(ctx, st, configFile, os.Getenv)
+	if err != nil {
+		st.Close()
+		return nil, nil, err
+	}
+	return st, mgr, nil
+}
+
+func fail(out io.Writer, err error) int {
+	fmt.Fprintln(out, "Smokeping-ng could not start:", err)
+	return 1
+}
+
+// serve runs the server until ctx ends.
+func serve(ctx context.Context, args []string, out io.Writer) int {
+	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
+	fs.SetOutput(out)
+	configFile := configFlag(fs)
+	serviceName := fs.String("service-name", svc.DefaultName, "name the service manager knows this program by; set by spng install")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if svc.UnderServiceManager() {
+		// The service manager starts and stops the server; its stop request replaces the signals.
+		return svc.RunAsService(*serviceName, serviceStopWait(*configFile), func(c context.Context) int {
+			return serveUntil(c, *configFile, out)
+		})
+	}
+	return serveUntil(ctx, *configFile, out)
+}
+
+// serviceStopWait is how long the service manager waits for a clean stop: the shutdown timeout plus a margin.
+func serviceStopWait(configFile string) time.Duration {
+	v, err := config.Load(configFile, os.Getenv, nil)
+	if err != nil {
+		return 15 * time.Second
+	}
+	return v.Duration("server.shutdown_timeout_seconds") + 5*time.Second
+}
+
+func serveUntil(ctx context.Context, configFile string, out io.Writer) int {
+	st, mgr, err := boot(ctx, configFile)
+	if err != nil {
+		return fail(out, err)
+	}
+	defer st.Close()
+	for _, p := range mgr.Problems() {
+		slog.Warn(p)
+	}
+
+	vals := mgr.Current()
+	authSvc := auth.New(st, vals, time.Now)
+	icmp := probe.NewICMP()
+	sched := scheduler.New(st, map[string]probe.Probe{"icmp": icmp}, vals, scheduler.RealClock{})
+	mgr.OnChange(func(v config.Values) {
+		authSvc.SetValues(v)
+		sched.SetValues(v)
+	})
+
+	handler := api.NewServer(api.Deps{
+		Store: st, Auth: authSvc, Settings: mgr, Scheduler: sched, Probe: icmp, Web: web.FS(), Version: version,
+	})
+
+	listen := vals.String("server.listen")
+	ln, err := net.Listen("tcp", listen)
+	if err != nil {
+		return fail(out, apperr.New("listen_failed",
+			fmt.Sprintf("The address %s could not be opened: %v.", listen, err),
+			"Another program may already use the port. Change the setting server.listen (environment variable SPNG_SERVER_LISTEN)."))
+	}
+	srv := &http.Server{Handler: handler, ReadHeaderTimeout: vals.Duration("server.read_header_timeout_seconds")}
+
+	if need, _ := authSvc.NeedsSetup(ctx); need {
+		if code, err := authSvc.SetupCode(ctx); err == nil {
+			slog.Info("First-run setup is open. Open the page /setup in a browser and enter the setup code. "+
+				"You can print the code again with: spng setup-code", "address", ln.Addr().String(), "setup_code", code)
+		}
+	}
+	slog.Info("Smokeping-ng is running", "version", version, "address", ln.Addr().String())
+
+	errc := make(chan error, 2)
+	go func() { errc <- sched.Run(ctx) }()
+	go func() {
+		if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
+			errc <- err
+		}
+	}()
+
+	select {
+	case <-ctx.Done():
+	case err := <-errc:
+		if err != nil {
+			slog.Error("Smokeping-ng stopped because of a problem", "problem", err.Error())
+			return 1
+		}
+	}
+	shutdown, cancel := context.WithTimeout(context.Background(), vals.Duration("server.shutdown_timeout_seconds"))
+	defer cancel()
+	_ = srv.Shutdown(shutdown)
+	return 0
+}
+
+// setupCode prints the one-time code for the first-run setup.
+func setupCode(ctx context.Context, args []string, out io.Writer) int {
+	fs := flag.NewFlagSet("setup-code", flag.ContinueOnError)
+	fs.SetOutput(out)
+	configFile := configFlag(fs)
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	st, mgr, err := boot(ctx, *configFile)
+	if err != nil {
+		return fail(out, err)
+	}
+	defer st.Close()
+	code, err := auth.New(st, mgr.Current(), time.Now).SetupCode(ctx)
+	if errors.Is(err, auth.ErrSetupClosed) {
+		fmt.Fprintln(out, "The first-run setup is already complete, so there is no setup code. Sign in with the administrator account.")
+		return 0
+	}
+	if err != nil {
+		return fail(out, err)
+	}
+	fmt.Fprintln(out, code)
+	return 0
+}

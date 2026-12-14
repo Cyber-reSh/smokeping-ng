@@ -1,0 +1,274 @@
+// Package api is the HTTP layer: the REST API under /api/v1, the health check and the web interface.
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	"github.com/brightcolor/smokeping-ng/internal/apperr"
+	"github.com/brightcolor/smokeping-ng/internal/auth"
+	"github.com/brightcolor/smokeping-ng/internal/detect"
+	"github.com/brightcolor/smokeping-ng/internal/probe"
+	"github.com/brightcolor/smokeping-ng/internal/settings"
+	"github.com/brightcolor/smokeping-ng/internal/store"
+)
+
+// Scheduler is the part of the scheduler the API uses.
+type Scheduler interface {
+	Reload(ctx context.Context) error
+	LastError(checkID int64) (string, bool)
+}
+
+// Deps are the parts the server is built from.
+type Deps struct {
+	Store     *store.Store
+	Auth      *auth.Service
+	Settings  *settings.Manager
+	Scheduler Scheduler
+	Probe     probe.Probe     // used for the test pings when an endpoint is added
+	Resolver  detect.Resolver // nil means the system resolver
+	Web       fs.FS           // the built web interface (index.html and assets/); nil serves a plain notice
+	Version   string
+	Now       func() time.Time // nil means time.Now
+}
+
+type server struct {
+	Deps
+	setupDone atomic.Bool
+}
+
+// knownPaths lists the shapes of the API paths, so that a wrong method can be told from an unknown path.
+var knownPaths = []*regexp.Regexp{
+	regexp.MustCompile(`^/api/v1/(status|setup|session|detect|targets|settings)$`),
+	regexp.MustCompile(`^/api/v1/targets/[^/]+$`),
+	regexp.MustCompile(`^/api/v1/targets/[^/]+/series$`),
+	regexp.MustCompile(`^/api/v1/settings/[^/]+$`),
+}
+
+// NewServer builds the HTTP handler.
+func NewServer(d Deps) http.Handler {
+	if d.Now == nil {
+		d.Now = time.Now
+	}
+	if d.Resolver == nil {
+		d.Resolver = detect.DefaultResolver
+	}
+	s := &server{Deps: d}
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", s.health)
+	mux.HandleFunc("GET /api/v1/status", s.status)
+	mux.HandleFunc("POST /api/v1/setup", s.setup)
+	mux.HandleFunc("GET /api/v1/session", s.authed(s.whoami))
+	mux.HandleFunc("POST /api/v1/session", s.login)
+	mux.HandleFunc("DELETE /api/v1/session", s.logout)
+	mux.HandleFunc("GET /api/v1/targets", s.authed(s.listTargets))
+	mux.HandleFunc("POST /api/v1/targets", s.authed(s.createTarget))
+	mux.HandleFunc("PATCH /api/v1/targets/{id}", s.authed(s.patchTarget))
+	mux.HandleFunc("DELETE /api/v1/targets/{id}", s.authed(s.deleteTarget))
+	mux.HandleFunc("GET /api/v1/targets/{id}/series", s.authed(s.series))
+	mux.HandleFunc("POST /api/v1/detect", s.authed(s.detect))
+	mux.HandleFunc("GET /api/v1/settings", s.authed(s.listSettings))
+	mux.HandleFunc("PUT /api/v1/settings/{key}", s.authed(s.putSetting))
+	mux.HandleFunc("DELETE /api/v1/settings/{key}", s.authed(s.resetSetting))
+	mux.HandleFunc("/api/", s.apiFallback)
+	// Pages and assets take every method and refuse the wrong ones themselves; this keeps them from
+	// clashing with the method-less /api/ fallback in the mux.
+	mux.HandleFunc("/assets/", s.assets)
+	mux.HandleFunc("/setup", s.index)
+	mux.HandleFunc("/", s.index)
+
+	return s.recoverPanics(s.setupGate(s.requireJSON(mux)))
+}
+
+func (s *server) recoverPanics(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			if rec := recover(); rec != nil {
+				slog.Error("panic while handling a request", "method", r.Method, "path", r.URL.Path, "panic", fmt.Sprint(rec))
+				writeError(w, r, fmt.Errorf("panic: %v", rec))
+			}
+		}()
+		next.ServeHTTP(w, r)
+	})
+}
+
+// needsSetup reports whether the first-run setup is still open. Once it is closed it never reopens,
+// so the answer is remembered.
+func (s *server) needsSetup(ctx context.Context) bool {
+	if s.setupDone.Load() {
+		return false
+	}
+	need, err := s.Auth.NeedsSetup(ctx)
+	if err != nil {
+		return false
+	}
+	if !need {
+		s.setupDone.Store(true)
+	}
+	return need
+}
+
+// setupGate sends every page to /setup while no administrator exists and hides /setup afterwards.
+// Health, metrics, API and asset paths stay reachable at all times.
+func (s *server) setupGate(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p := r.URL.Path
+		exempt := p == "/healthz" || p == "/metrics" || strings.HasPrefix(p, "/api/") || strings.HasPrefix(p, "/assets/")
+		need := s.needsSetup(r.Context())
+		switch {
+		case p == "/setup" && !need:
+			http.Error(w, "This page does not exist.", http.StatusNotFound)
+		case need && !exempt && p != "/setup":
+			http.Redirect(w, r, "/setup", http.StatusFound)
+		default:
+			next.ServeHTTP(w, r)
+		}
+	})
+}
+
+// requireJSON refuses API requests with a body that is not JSON. Together with SameSite cookies this keeps
+// forms on other sites from changing anything.
+func (s *server) requireJSON(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/") && (r.Method == http.MethodPost || r.Method == http.MethodPut || r.Method == http.MethodPatch) &&
+			r.ContentLength != 0 && !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+			writeError(w, r, apperr.New("unsupported_media_type", "The request must be sent as JSON.",
+				"Send the header Content-Type: application/json and a JSON body."))
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *server) apiFallback(w http.ResponseWriter, r *http.Request) {
+	for _, re := range knownPaths {
+		if re.MatchString(r.URL.Path) {
+			writeError(w, r, apperr.New("method_not_allowed",
+				fmt.Sprintf("The method %s is not available for %s.", r.Method, r.URL.Path), "Check the API description for the methods of this address."))
+			return
+		}
+	}
+	writeError(w, r, notFound(fmt.Sprintf("There is no API endpoint at %s.", r.URL.Path)))
+}
+
+// decode reads a JSON request body of at most 1 MiB.
+func decode(w http.ResponseWriter, r *http.Request, v any) error {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(v); err != nil {
+		return apperr.New("invalid_json", "The request body is not valid JSON.",
+			"Send a JSON object, for example {\"name\": \"Router\"}, with the header Content-Type: application/json.")
+	}
+	return nil
+}
+
+func (s *server) health(w http.ResponseWriter, r *http.Request) {
+	if err := s.Store.DB().PingContext(r.Context()); err != nil {
+		writeJSON(w, http.StatusServiceUnavailable, errorBody{apperr.New("database_unavailable",
+			"The database does not answer.", "Check the data folder and the server log.")})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+func (s *server) status(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{
+		"setupRequired": s.needsSetup(r.Context()),
+		"version":       s.Version,
+		"language":      s.Settings.Current().String("ui.default_language"),
+	})
+}
+
+// authed wraps a handler that needs a signed-in user.
+func (s *server) authed(h func(http.ResponseWriter, *http.Request, auth.User)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		c, err := r.Cookie(s.Auth.CookieName())
+		if err != nil {
+			writeError(w, r, auth.ErrUnauthenticated)
+			return
+		}
+		u, err := s.Auth.Session(r.Context(), c.Value)
+		if err != nil {
+			writeError(w, r, err)
+			return
+		}
+		h(w, r, u)
+	}
+}
+
+func (s *server) setSessionCookie(w http.ResponseWriter, r *http.Request, sess auth.Session) {
+	http.SetCookie(w, &http.Cookie{
+		Name: s.Auth.CookieName(), Value: sess.ID, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode,
+		Secure:  r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https",
+		Expires: sess.ExpiresAt, MaxAge: int(time.Until(sess.ExpiresAt).Seconds()),
+	})
+}
+
+func (s *server) clearSessionCookie(w http.ResponseWriter, r *http.Request) {
+	http.SetCookie(w, &http.Cookie{
+		Name: s.Auth.CookieName(), Value: "", Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode,
+		Secure: r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https", MaxAge: -1,
+	})
+}
+
+// onlyRead answers false and writes the error when the request is neither GET nor HEAD.
+func onlyRead(w http.ResponseWriter, r *http.Request) bool {
+	if r.Method == http.MethodGet || r.Method == http.MethodHead {
+		return true
+	}
+	writeError(w, r, apperr.New("method_not_allowed", fmt.Sprintf("The method %s is not available for %s.", r.Method, r.URL.Path),
+		"Open this address in the browser with a normal page request."))
+	return false
+}
+
+func (s *server) index(w http.ResponseWriter, r *http.Request) {
+	if !onlyRead(w, r) {
+		return
+	}
+	if s.Web == nil {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		fmt.Fprintln(w, "Smokeping-ng is running. The web interface is not part of this build; the API is available under /api/v1.")
+		return
+	}
+	body, err := fs.ReadFile(s.Web, "index.html")
+	if err != nil {
+		writeError(w, r, fmt.Errorf("index.html missing: %w", err))
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache")
+	_, _ = w.Write(body)
+}
+
+func (s *server) assets(w http.ResponseWriter, r *http.Request) {
+	if !onlyRead(w, r) {
+		return
+	}
+	if s.Web == nil {
+		http.NotFound(w, r)
+		return
+	}
+	http.FileServerFS(s.Web).ServeHTTP(w, r)
+}
+
+func parseID(r *http.Request) (int64, error) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id < 1 {
+		return 0, notFound(fmt.Sprintf("There is no item %q.", r.PathValue("id")))
+	}
+	return id, nil
+}
+
+func (s *server) reloadScheduler(ctx context.Context) {
+	if err := s.Scheduler.Reload(ctx); err != nil {
+		slog.Error("the scheduler could not reload the checks", "problem", err.Error())
+	}
+}

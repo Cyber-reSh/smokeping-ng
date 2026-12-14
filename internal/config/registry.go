@@ -1,0 +1,131 @@
+package config
+
+// Kind is the value type of a setting.
+type Kind int
+
+const (
+	// KindString is free text, checked by the setting's own rule.
+	KindString Kind = iota
+	// KindInt is a whole number, checked against Min and Max.
+	KindInt
+	// KindList is a comma-separated list, checked by the setting's own rule.
+	KindList
+)
+
+// Setting describes one setting: its default, its bounds and what it does.
+type Setting struct {
+	Key        string
+	Default    string
+	Help       string // what the setting does, shown next to the field in the interface
+	Kind       Kind
+	Unit       string   // for KindInt: "s", "ms", "min", "h" or "d"; empty when the number has no time unit
+	Min, Max   *float64 // for KindInt
+	Options    []string // for KindString: the allowed values; empty means any
+	AllowEmpty bool     // an empty value is valid (and is the default)
+	Restart    bool     // the value is read once at start; a change takes effect after a restart
+	rule       func(value string) *ruleError
+}
+
+func bound(v float64) *float64 { return &v }
+
+// Registry returns every setting with its default. The order is stable and used by the interface.
+func Registry() []Setting {
+	return []Setting{
+		{
+			Key: "server.listen", Restart: true, Default: ":8080", Kind: KindString, rule: ruleListen,
+			Help: "Address and port the web interface and API listen on, for example :8080 or 127.0.0.1:8080.",
+		},
+		{
+			Key: "server.read_header_timeout_seconds", Restart: true, Default: "10", Kind: KindInt, Unit: "s", Min: bound(1), Max: bound(300),
+			Help: "Seconds a client may take to send its request headers before the connection is closed.",
+		},
+		{
+			Key: "server.shutdown_timeout_seconds", Restart: true, Default: "10", Kind: KindInt, Unit: "s", Min: bound(1), Max: bound(300),
+			Help: "Seconds the server waits for running requests when it stops.",
+		},
+		{
+			Key: "data.dir", Restart: true, Default: "./data", Kind: KindString,
+			Help: "Folder where the database and other files are stored. It must be writable by the service user.",
+		},
+		{
+			Key: "check.step_seconds", Default: "30", Kind: KindInt, Unit: "s", Min: bound(5), Max: bound(3600),
+			Help: "Seconds between two measurement rounds of a check. Shorter steps give finer graphs and more traffic.",
+		},
+		{
+			Key: "check.max_parallel", Default: "100", Kind: KindInt, Min: bound(1), Max: bound(10000),
+			Help: "Maximum number of checks that measure at the same moment. Lower it on small devices.",
+		},
+		{
+			Key: "probe.icmp.count", Default: "20", Kind: KindInt, Min: bound(3), Max: bound(100),
+			Help: "Number of pings sent per round. More pings make the smoke bands more detailed.",
+		},
+		{
+			Key: "probe.icmp.packet_interval_ms", Default: "200", Kind: KindInt, Unit: "ms", Min: bound(10), Max: bound(5000),
+			Help: "Pause between two pings of one round in milliseconds. Count times interval must stay below the check step.",
+		},
+		{
+			Key: "probe.icmp.timeout_ms", Default: "1000", Kind: KindInt, Unit: "ms", Min: bound(100), Max: bound(30000),
+			Help: "How long to wait for an answer in milliseconds before a ping counts as lost.",
+		},
+		{
+			Key: "detect.ping_count", Default: "3", Kind: KindInt, Min: bound(1), Max: bound(10),
+			Help: "Number of test pings sent when a new endpoint is added, to tell whether it answers.",
+		},
+		{
+			Key: "retention.raw_days", Default: "14", Kind: KindInt, Unit: "d", Min: bound(1), Max: bound(365),
+			Help: "Days to keep the individual measurement rounds. Older data lives on in the condensed levels.",
+		},
+		{
+			Key: "retention.rollups", Default: "300:90,3600:730,86400:3650", Kind: KindList, rule: ruleRollups,
+			Help: "Condensed levels as bucket-seconds:days pairs, for example 300:90 keeps 5-minute buckets for 90 days.",
+		},
+		{
+			Key: "retention.consolidate_interval_minutes", Default: "5", Kind: KindInt, Unit: "min", Min: bound(1), Max: bound(1440),
+			Help: "Minutes between two runs that condense old rounds and delete expired data.",
+		},
+		{
+			Key: "target.allowed_networks", Default: "", Kind: KindList, AllowEmpty: true, rule: ruleCIDRs,
+			Help: "Networks that may be monitored, as CIDR list. Empty allows every network.",
+		},
+		{
+			Key: "auth.password_min_length", Default: "12", Kind: KindInt, Min: bound(8), Max: bound(128),
+			Help: "Minimum number of characters for passwords.",
+		},
+		{
+			Key: "auth.session_ttl_hours", Default: "12", Kind: KindInt, Unit: "h", Min: bound(1), Max: bound(720),
+			Help: "Hours until a login session expires.",
+		},
+		{
+			Key: "auth.max_failed_logins", Default: "5", Kind: KindInt, Min: bound(1), Max: bound(100),
+			Help: "Failed logins in a row before the account is locked for a while.",
+		},
+		{
+			Key: "auth.lockout_minutes", Default: "10", Kind: KindInt, Unit: "min", Min: bound(1), Max: bound(1440),
+			Help: "Minutes an account stays locked after too many failed logins.",
+		},
+		{
+			Key: "graph.default_range_hours", Default: "3", Kind: KindInt, Unit: "h", Min: bound(1), Max: bound(8760),
+			Help: "Hours a graph shows when the browser does not ask for a range.",
+		},
+		{
+			Key: "graph.default_points", Default: "800", Kind: KindInt, Min: bound(50), Max: bound(5000),
+			Help: "Number of points a graph asks for when the browser does not say. More points give finer detail and more data to load.",
+		},
+		{
+			Key: "api.max_series_points", Default: "5000", Kind: KindInt, Min: bound(100), Max: bound(50000),
+			Help: "Upper limit for the number of points one graph request may return.",
+		},
+		{
+			Key: "session.cookie_name", Default: "spng_session", Kind: KindString, rule: ruleCookieName,
+			Help: "Name of the session cookie.",
+		},
+		{
+			Key: "ui.default_language", Default: "en", Kind: KindString, Options: []string{"en"},
+			Help: "Language of the interface for new visitors.",
+		},
+		{
+			Key: "graph.loss_color_steps", Default: "0:#2fbf4a,0.05:#2f8fe0,0.15:#6a4fe0,0.4:#c040d0,1:#e03030", Kind: KindList, rule: ruleLossColors,
+			Help: "Line color by packet loss as loss-share:color pairs. A round uses the first step whose share is at least its loss.",
+		},
+	}
+}
