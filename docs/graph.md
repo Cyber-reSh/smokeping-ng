@@ -1,0 +1,55 @@
+# The graph and its tools
+
+The detail page of every endpoint shows the smoke graph and a toolbar above it.
+
+## What the graph shows
+
+- **Smoke.** Gray bands from the sorted pings of every round, darker toward the median. The switch **Smoke** hides
+  them when only the median matters.
+- **Median line and dots.** Every round is a dot on the median line. The color of the dot follows the packet loss of
+  that round (loss color steps, setting `graph.loss_color_steps`). Dots appear when the points lie far enough apart.
+- **Loss columns.** A faint column in the loss color stands behind every round that lost pings, so a lossy stretch
+  stands out even when the median stays low.
+- **Outages.** A tinted column marks rounds without any answer, and the line breaks there.
+- **Logarithmic scale.** The switch **Logarithmic scale** spreads small latencies apart when a few values are far
+  larger than the rest.
+
+## The legend under the graph
+
+Like the legend of the original SmokePing: average, highest, lowest, latest value and standard deviation of the median
+round trip time, average, highest, lowest and latest packet loss, the color key for the loss, and one line saying what
+is measured (for example "20 ICMP echo pings every 30 s"). The numbers cover the range on screen.
+
+## Range tools
+
+| Tool | What it does |
+| --- | --- |
+| 3 hours, 30 hours, 10 days, 360 days | Preset ranges that end now. |
+| Custom range | Two date and time fields. Wrong input gets an explanation, for example when the start lies after the end. |
+| Drag across the graph | Zooms into the dragged section. |
+| Zoom in, Zoom out | Halves or doubles the range around its middle. |
+| Earlier, Later | Moves the range by half of its length. |
+| Back to live | Returns to the preset range ending now. |
+| Copy link | Copies a link that opens exactly this view. |
+| Save as image | Downloads a PNG with title, range, graph, legend and probe line. |
+
+Keyboard (graph focused): arrow left and right move the range, `+` and `-` zoom, `0` or `Home` return to the preset,
+double click does the same. Ctrl or Cmd with the mouse wheel zooms around the pointer.
+
+The longest range is 360 days; the shortest zoom is 2 minutes (`MIN_SPAN_SECONDS` in `web/src/defaults.ts`).
+
+## Links
+
+The view is part of the address, so it can be bookmarked and shared:
+
+| Parameter | Meaning |
+| --- | --- |
+| `range=30h` | A preset (`3h`, `30h`, `10d`, `360d`). |
+| `from=` and `to=` | A fixed range as ISO times or epoch seconds. Replaces `range`. |
+| `scale=log` | Logarithmic scale. |
+| `smoke=off` | Smoke hidden. |
+
+## API
+
+`GET /api/v1/targets/{id}/series` also returns `probe` with `kind`, `count` (pings per round) and `stepSeconds`, and
+`bucketSeconds` is the real distance between points, also when the server merged points to fit `max_points`.

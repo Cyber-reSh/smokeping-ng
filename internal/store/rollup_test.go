@@ -250,3 +250,24 @@ func TestSeriesForUnknownCheckIsEmptyNotError(t *testing.T) {
 		t.Errorf("an empty series must encode points as [], got %s", b)
 	}
 }
+
+func TestSeriesReportsTheSizeOfMergedRollupPoints(t *testing.T) {
+	s := openTemp(t)
+	ctx := context.Background()
+	id := newCheck(t, s)
+	seedSteadyRounds(t, s, id, base, 30)
+	end := base.Add(30 * 24 * time.Hour)
+	if err := s.Consolidate(ctx, end.Add(time.Hour), []Level{{300, 90}, {3600, 730}}, 365); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Series(ctx, id, base, end, 100) // 720 hourly points merged by 8
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.BucketSeconds != 3600*8 || len(got.Points) > 100 {
+		t.Errorf("bucket = %d with %d points, want 28800 with at most 100", got.BucketSeconds, len(got.Points))
+	}
+	if gap := got.Points[1].At.Sub(got.Points[0].At); gap != 8*time.Hour {
+		t.Errorf("distance between points = %v, want the reported size of 8 hours", gap)
+	}
+}

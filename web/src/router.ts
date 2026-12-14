@@ -17,12 +17,29 @@ export function usePath(): string {
     const update = () => setPath(location.pathname)
     window.addEventListener('popstate', update)
     window.addEventListener(EVENT, update)
+    update() // the address may have changed between the first render and this moment
     return () => {
       window.removeEventListener('popstate', update)
       window.removeEventListener(EVENT, update)
     }
   }, [])
   return path
+}
+
+/** The query of the current address ("?range=30h"); the component renders again whenever it changes. */
+export function useSearch(): string {
+  const [search, setSearch] = useState(location.search)
+  useEffect(() => {
+    const update = () => setSearch(location.search)
+    window.addEventListener('popstate', update)
+    window.addEventListener(EVENT, update)
+    update() // the address may have changed between the first render and this moment
+    return () => {
+      window.removeEventListener('popstate', update)
+      window.removeEventListener(EVENT, update)
+    }
+  }, [])
+  return search
 }
 
 /** Click handler for links: plain left clicks navigate in place, everything else keeps the browser default. */

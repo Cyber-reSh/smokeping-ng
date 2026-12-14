@@ -1,5 +1,5 @@
 // Canvas drawing of the smoke graph. The calculations live in math.ts; this file only paints.
-import { buildGeometry, lossColor, niceTicks, yMaxFor, type Point } from './math'
+import { buildGeometry, logAxis, lossColor, niceTicks, yMaxFor, yScale, type Point } from './math'
 
 export interface Palette {
   background: string
@@ -24,6 +24,15 @@ export interface DrawOptions {
   hoverIndex: number
   /** Pixel range of an ongoing drag selection. */
   selection?: [number, number]
+  /** Logarithmic value axis; the default is linear. */
+  logScale?: boolean
+  /** Draw the smoke bands; the default is true. */
+  showSmoke?: boolean
+}
+
+/** Text for a value on the vertical axis: "0.5", "20", "1000". */
+export function formatValue(v: number): string {
+  return v >= 10 ? String(Math.round(v)) : String(Number(v.toPrecision(3)))
 }
 
 export const MARGIN = { left: 52, right: 14, top: 10, bottom: 24 }
@@ -70,8 +79,10 @@ export function draw(ctx: CanvasRenderingContext2D, points: Point[], o: DrawOpti
   const plotW = o.width - MARGIN.left - MARGIN.right
   const plotH = o.height - MARGIN.top - MARGIN.bottom
   if (plotW <= 10 || plotH <= 10) return
-  const axis = niceTicks(yMaxFor(points))
-  const view = { width: plotW, height: plotH, from: o.from, to: o.to, yMax: axis.max }
+  const log = o.logScale ? logAxis(points) : null
+  const axis = log ? { ticks: log.ticks, max: log.max } : niceTicks(yMaxFor(points))
+  const view = { width: plotW, height: plotH, from: o.from, to: o.to, yMax: axis.max, yMin: log?.min }
+  const yOf = yScale(view)
 
   ctx.font = '11px system-ui, sans-serif'
   ctx.textBaseline = 'middle'
@@ -80,14 +91,14 @@ export function draw(ctx: CanvasRenderingContext2D, points: Point[], o: DrawOpti
 
   // horizontal grid and value labels
   for (const v of axis.ticks) {
-    const y = Math.round(MARGIN.top + plotH - (v / axis.max) * plotH) + 0.5
+    const y = Math.round(MARGIN.top + yOf(v)) + 0.5
     ctx.strokeStyle = pal.grid
     ctx.beginPath()
     ctx.moveTo(MARGIN.left, y)
     ctx.lineTo(MARGIN.left + plotW, y)
     ctx.stroke()
     ctx.fillStyle = pal.text
-    ctx.fillText(v >= 10 ? String(Math.round(v)) : String(v), MARGIN.left - 6, y)
+    ctx.fillText(formatValue(v), MARGIN.left - 6, y)
   }
   ctx.textAlign = 'left'
   ctx.fillText('ms', 6, MARGIN.top + 2)
@@ -118,9 +129,19 @@ export function draw(ctx: CanvasRenderingContext2D, points: Point[], o: DrawOpti
   ctx.fillStyle = pal.outage
   for (const out of geo.outages) ctx.fillRect(out.x0, 0, Math.max(1, out.x1 - out.x0), plotH)
 
+  // rounds with some lost packets: a thin column in the color of the loss, as in the original SmokePing
+  const stepPx = (plotW * o.stepMs) / span
+  const markW = Math.min(6, Math.max(1.5, stepPx * 0.5))
+  ctx.globalAlpha = stepPx >= 4 ? 0.3 : 0.12 // columns that lie close together would turn into a solid block
+  for (const m of geo.lossMarks) {
+    ctx.fillStyle = lossColor(m.loss, o.lossSteps)
+    ctx.fillRect(m.x - markW / 2, 0, markW, plotH)
+  }
+  ctx.globalAlpha = 1
+
   // smoke: every band is a translucent shape, the overlap in the middle gives the dark core
   ctx.fillStyle = pal.smoke
-  for (const run of geo.runs) {
+  for (const run of o.showSmoke === false ? [] : geo.runs) {
     if (run.xs.length < 2) continue
     for (let k = 0; k < geo.bandCount; k++) {
       const up = run.upper[k] as number[]
@@ -152,6 +173,18 @@ export function draw(ctx: CanvasRenderingContext2D, points: Point[], o: DrawOpti
       ctx.moveTo(run.xs[i - 1] as number, run.median[i - 1] as number)
       ctx.lineTo(run.xs[i] as number, run.median[i] as number)
       ctx.stroke()
+    }
+  }
+
+  // a dot per measurement when the rounds lie far enough apart to tell them apart
+  if (stepPx >= 7) {
+    for (const run of geo.runs) {
+      run.xs.forEach((x, i) => {
+        ctx.fillStyle = lossColor(run.loss[i] as number, o.lossSteps)
+        ctx.beginPath()
+        ctx.arc(x, run.median[i] as number, 2.3, 0, Math.PI * 2)
+        ctx.fill()
+      })
     }
   }
 
