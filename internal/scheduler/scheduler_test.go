@@ -3,6 +3,7 @@ package scheduler
 import (
 	"context"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -339,5 +340,76 @@ func TestUnknownProbeKindIsReportedNotRun(t *testing.T) {
 	waitFor(t, "problem reported", func() bool { msg, _ := e.sched.LastError(c.ID); return msg != "" })
 	if msg, _ := e.sched.LastError(c.ID); !strings.Contains(msg, "icmp") {
 		t.Errorf("message must name the unknown check kind: %q", msg)
+	}
+}
+
+func TestWriterSavesEveryQueuedRoundInBatchesAndOnStop(t *testing.T) {
+	e := newEnv(t, map[string]probe.Probe{"icmp": &probe.Fake{}}, nil)
+	c := e.addHost(t, "A", "192.0.2.1", 30)
+	queue := make(chan store.Round, 50)
+	stop := make(chan struct{})
+	for i := 0; i < 11; i++ {
+		queue <- store.Round{CheckID: c.ID, At: start.Add(time.Duration(i) * time.Minute), Sent: 3, RTTs: []float64{3, 1, 2}}
+	}
+	e.sched.writerWG.Add(1)
+	go e.sched.writer(queue, stop, 4)
+	close(stop)
+	e.sched.writerWG.Wait()
+	if got := len(e.rounds(t, c.ID)); got != 11 {
+		t.Fatalf("stored rounds = %d, want all 11 although the batch size is 4", got)
+	}
+}
+
+func TestRoundsAreSavedWhileTheQueueIsSmallerThanTheNumberOfChecks(t *testing.T) {
+	f := &probe.Fake{Results: []probe.Result{ok3}}
+	e := newEnv(t, map[string]probe.Probe{"icmp": f}, map[string]string{"store.write_queue_rounds": "100", "store.write_batch_rounds": "7"})
+	var ids []int64
+	for i := 0; i < 250; i++ {
+		ids = append(ids, e.addHost(t, "host"+strconv.Itoa(i), "192.0.2."+strconv.Itoa(i%250+1), 30).ID)
+	}
+	e.run(t)
+	e.idle(t, len(ids)+1)
+	e.clock.Advance(30 * time.Second)
+	waitFor(t, "every check saved its round", func() bool {
+		for _, id := range ids {
+			if len(e.rounds(t, id)) != 1 {
+				return false
+			}
+		}
+		return true
+	})
+}
+
+func TestStoppingSavesTheRoundsThatAreFinished(t *testing.T) {
+	f := &probe.Fake{Results: []probe.Result{ok3}}
+	e := newEnv(t, map[string]probe.Probe{"icmp": f}, nil)
+	var ids []int64
+	for i := 0; i < 20; i++ {
+		ids = append(ids, e.addHost(t, "host"+strconv.Itoa(i), "192.0.2."+strconv.Itoa(i+1), 30).ID)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { defer close(done); _ = e.sched.Run(ctx) }()
+	e.idle(t, len(ids)+1)
+	e.clock.Advance(30 * time.Second)
+	waitFor(t, "all probes ran", func() bool { return f.Calls() == len(ids) })
+	cancel()
+	<-done
+	saved := 0
+	for _, id := range ids {
+		saved += len(e.rounds(t, id))
+	}
+	if saved != len(ids) {
+		t.Errorf("saved rounds = %d, want %d: a round that finished before stopping must not be lost", saved, len(ids))
+	}
+}
+
+func TestProbeOptionsCarryTheCacheAndBufferSettings(t *testing.T) {
+	e := newEnv(t, map[string]probe.Probe{"icmp": &probe.Fake{}}, map[string]string{
+		"probe.icmp.dns_cache_seconds": "77", "probe.icmp.receive_buffer_kb": "512",
+	})
+	o := e.sched.options("icmp")
+	if o.ResolveCacheTTL != 77*time.Second || o.ReceiveBufferBytes != 512*1024 {
+		t.Errorf("options = %+v, want 77 s name cache and a 512 KiB buffer", o)
 	}
 }

@@ -54,14 +54,33 @@ message and a short help text in the interface.
 
 ## How many checks fit
 
-Every round of a check occupies one measuring slot for about `probe.icmp.count` times `probe.icmp.packet_interval_ms`
-(4 s with the defaults 20 and 200 ms). The number of slots is `check.max_parallel` (default 100). A rule of thumb:
+All checks send their pings through one shared ICMP socket per address family, and finished rounds are written to
+the database in batches. A round in progress costs a few kilobytes of memory and no socket of its own. Every round
+occupies one measuring slot for about `probe.icmp.count` times `probe.icmp.packet_interval_ms` (4 s with the defaults
+20 and 200 ms). The number of slots is `check.max_parallel` (default 2000). A rule of thumb:
 
     checks that fit = check.max_parallel x check.step_seconds / seconds per round
 
-With the defaults that is 100 x 30 / 4 = 750 checks. Measured on a development machine with 1000 checks and answers
-after 4 s: with `check.max_parallel = 400` the slots were used to 34 % and every round started on time (about 33 rounds
-per second written to the database); with 100 slots all 1000 checks started up to 24 s late.
+With the defaults that is 2000 x 30 / 4 = 15,000 checks. For more checks raise `check.max_parallel` (it takes effect
+after a restart) or lengthen `check.step_seconds`.
+
+Measured on a 2-core ARM server (Oracle Ampere) with real pings to the machine itself, five pings per round:
+
+| Concurrent checks | Rounds per second | Answers | CPU (of one core) |
+|---|---|---|---|
+| 500 | 1,184 | 100 % | 13 % (before the shared socket: 21 %) |
+| 2,000 | 4,706 | 99.99 % | 38 % (before: 64 %) |
+| 5,000 | 9,858 | 98.4 % | 80 % (before: one core fully used at 6,445 rounds per second) |
+
+These rounds follow each other without a pause, which is far more than real checks do (one round per step). The
+database takes more than 100,000 rounds per second in batches (a single transaction per round managed about 13,000).
+
+The whole path (scheduler, batched writer and database, with answers simulated after 4 s) ran 12,000 checks at a
+30 s step with the default settings: no round started late or was missed, and the slots were used to 80 %.
+
+Two settings help when thousands of checks answer at the same moment: `probe.icmp.receive_buffer_kb` (default 4096)
+is the receive buffer of the ping socket, and Linux caps it at `net.core.rmem_max`. `probe.icmp.dns_cache_seconds`
+(default 300) remembers resolved host names so that the name server is not asked every round.
 
 The web interface and `GET /api/v1/health` warn before it gets that far. The warning appears when
 

@@ -36,6 +36,11 @@ type Scheduler struct {
 	lastErr map[int64]string
 	stats   map[int64]*checkStat
 	wg      sync.WaitGroup
+
+	// Finished rounds wait in writeQueue for the writer, which saves many of them per transaction.
+	writeQueue chan store.Round
+	writerStop chan struct{}
+	writerWG   sync.WaitGroup
 }
 
 // runner is the loop of one check. spec is what the loop was started with; a change restarts it.
@@ -90,12 +95,18 @@ func (s *Scheduler) setErr(checkID int64, msg string) {
 	s.lastErr[checkID] = msg
 }
 
-// Run starts all checks and the maintenance loop and blocks until ctx is cancelled.
+// Run starts all checks, the writer and the maintenance loop and blocks until ctx is cancelled.
+// Rounds that are finished when the checks stop are still saved before Run returns.
 func (s *Scheduler) Run(ctx context.Context) error {
 	s.mu.Lock()
 	s.runCtx = ctx
 	s.sem = make(chan struct{}, s.vals.Int("check.max_parallel"))
+	s.writeQueue = make(chan store.Round, s.vals.Int("store.write_queue_rounds"))
+	s.writerStop = make(chan struct{})
+	batch := s.vals.Int("store.write_batch_rounds")
 	s.mu.Unlock()
+	s.writerWG.Add(1)
+	go s.writer(s.writeQueue, s.writerStop, batch)
 
 	if err := s.Reload(ctx); err != nil {
 		return err
@@ -110,7 +121,52 @@ func (s *Scheduler) Run(ctx context.Context) error {
 	}
 	s.mu.Unlock()
 	s.wg.Wait()
+	close(s.writerStop)
+	s.writerWG.Wait()
 	return nil
+}
+
+// writer saves the finished rounds. It takes everything that has queued up while the previous transaction
+// ran, up to batch rounds, and writes it in one step: a single round is saved at once, and the steps grow
+// by themselves when many checks finish together. After stop it saves what is left and ends.
+func (s *Scheduler) writer(queue <-chan store.Round, stop <-chan struct{}, batch int) {
+	defer s.writerWG.Done()
+	rounds := make([]store.Round, 0, batch)
+	flush := func() {
+		if len(rounds) == 0 {
+			return
+		}
+		if err := s.st.AppendRounds(context.Background(), rounds); err != nil {
+			s.log.Error("rounds could not be saved", "rounds", len(rounds), "problem", err.Error())
+		}
+		rounds = rounds[:0]
+	}
+	fill := func() {
+		for len(rounds) < batch {
+			select {
+			case r := <-queue:
+				rounds = append(rounds, r)
+			default:
+				return
+			}
+		}
+	}
+	for {
+		select {
+		case r := <-queue:
+			rounds = append(rounds[:0], r)
+			fill()
+			flush()
+		case <-stop:
+			for {
+				fill()
+				if len(rounds) == 0 {
+					return
+				}
+				flush()
+			}
+		}
+	}
 }
 
 // Reload reads the checks again: new ones start, removed or disabled ones stop and changed ones restart.
@@ -238,6 +294,9 @@ func (s *Scheduler) options(kind string) probe.Options {
 			Count:          v.Int("probe.icmp.count"),
 			PacketInterval: v.Duration("probe.icmp.packet_interval_ms"),
 			Timeout:        v.Duration("probe.icmp.timeout_ms"),
+
+			ResolveCacheTTL:    v.Duration("probe.icmp.dns_cache_seconds"),
+			ReceiveBufferBytes: v.Int("probe.icmp.receive_buffer_kb") * 1024,
 		}
 	}
 }
@@ -278,8 +337,12 @@ func (s *Scheduler) measure(ctx context.Context, id int64, sp spec, slot time.Ti
 	for i, d := range res.RTTs {
 		rtts[i] = float64(d) / float64(time.Millisecond)
 	}
-	if err := s.st.AppendRound(ctx, store.Round{CheckID: id, At: slot, Sent: res.Sent, RTTs: rtts}); err != nil && ctx.Err() == nil {
-		s.log.Error("round could not be saved", "check", id, "problem", err.Error())
+	s.mu.Lock()
+	queue := s.writeQueue
+	s.mu.Unlock()
+	select {
+	case queue <- store.Round{CheckID: id, At: slot, Sent: res.Sent, RTTs: rtts}:
+	case <-ctx.Done():
 	}
 }
 

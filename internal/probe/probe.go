@@ -18,6 +18,12 @@ type Options struct {
 	Count          int           // packets (or requests) per round
 	PacketInterval time.Duration // pause between two packets of the round
 	Timeout        time.Duration // how long to wait for an answer before a packet counts as lost
+
+	// ResolveCacheTTL is how long a resolved host name is remembered; zero asks the resolver every round.
+	ResolveCacheTTL time.Duration
+	// ReceiveBufferBytes is the size asked for the receive buffer of the ping socket; it applies when the
+	// socket is opened. Zero keeps the system default.
+	ReceiveBufferBytes int
 }
 
 // Result is the outcome of one round. Lost packets are Sent minus len(RTTs). The values are not sorted.
