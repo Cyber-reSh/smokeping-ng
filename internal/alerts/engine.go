@@ -42,6 +42,7 @@ type pair struct {
 	rule        store.AlertRule
 	target      string
 	targetID    int64
+	kind        string // the kind of the check, which decides how the messages call what was sent
 	sig         string
 	active      bool
 	since       time.Time
@@ -109,6 +110,10 @@ func (e *Engine) Reload(ctx context.Context) error {
 	for _, t := range targets {
 		byID[t.ID] = t
 	}
+	checkByID := make(map[int64]store.Check, len(checks))
+	for _, c := range checks {
+		checkByID[c.ID] = c
+	}
 	pathOf := func(id int64) string { return TargetPath(byID, id) }
 	within := func(id, ancestor int64) bool { // the target is the ancestor or lies below it
 		for id != 0 {
@@ -137,8 +142,11 @@ func (e *Engine) Reload(ctx context.Context) error {
 			continue
 		}
 		name := pathOf(c.TargetID)
+		if c.Kind != "icmp" { // a ping keeps the plain path of its host, every other kind adds its label
+			name += " / " + config.CheckLabel(c.Kind, c.Settings, t.Address)
+		}
 		for _, r := range rules {
-			if !r.Enabled || (r.TargetID != 0 && !within(c.TargetID, r.TargetID)) {
+			if !r.Enabled || (r.TargetID != 0 && !within(c.TargetID, r.TargetID)) || (r.CheckKind != "" && r.CheckKind != c.Kind) {
 				continue
 			}
 			ref := &ruleRef{rule: r, sig: sigOf(r)}
@@ -151,7 +159,7 @@ func (e *Engine) Reload(ctx context.Context) error {
 			if p.sig != ref.sig {
 				p.over, p.under = 0, 0
 			}
-			p.rule, p.sig, p.target, p.targetID = r, ref.sig, name, c.TargetID
+			p.rule, p.sig, p.target, p.targetID, p.kind = r, ref.sig, name, c.TargetID, c.Kind
 			next[k] = p
 		}
 	}
@@ -169,20 +177,23 @@ func (e *Engine) Reload(ctx context.Context) error {
 		reason string
 	}
 	var ended []ending
-	reasonFor := func(ruleID int64) string {
+	reasonFor := func(ruleID, checkID int64) string {
 		r, known := ruleByID[ruleID]
+		c, hasCheck := checkByID[checkID]
 		switch {
 		case !known:
 			return "the rule was removed"
 		case !r.Enabled:
 			return "the rule was turned off"
+		case hasCheck && c.Enabled && r.CheckKind != "" && r.CheckKind != c.Kind:
+			return "the rule no longer applies to this kind of check"
 		default:
 			return "the endpoint was removed or its check turned off"
 		}
 	}
 	for k, p := range e.pairs { // alarms of this process whose rule or endpoint is gone
 		if next[k] == nil && p.active {
-			ended = append(ended, ending{k, p.rule.Name, p.target, p.targetID, reasonFor(k.rule)})
+			ended = append(ended, ending{k, p.rule.Name, p.target, p.targetID, reasonFor(k.rule, k.check)})
 		}
 	}
 	for _, st := range states { // alarms from before a restart that have no match any more
@@ -193,7 +204,7 @@ func (e *Engine) Reload(ctx context.Context) error {
 		if name == "" {
 			name = "(removed rule)"
 		}
-		ended = append(ended, ending{pairKey{st.RuleID, st.CheckID}, name, "an endpoint that no longer exists", 0, reasonFor(st.RuleID)})
+		ended = append(ended, ending{pairKey{st.RuleID, st.CheckID}, name, "an endpoint that no longer exists", 0, reasonFor(st.RuleID, st.CheckID)})
 	}
 	e.byChk, e.pairs = byChk, next
 	e.mu.Unlock()
@@ -310,12 +321,25 @@ func valueOf(metric string, r store.Round) (float64, bool) {
 func raisedMessage(p *pair, value float64, defined bool) string {
 	switch {
 	case !defined:
-		return fmt.Sprintf("%q gave no answer to any ping for %s in a row, so the median is above %s ms.", p.target, rounds(p.rule.RaiseRounds), num(p.rule.RaiseAbove))
+		return fmt.Sprintf("%q gave no answer to any %s for %s in a row, so the median is above %s ms.", p.target, sentNoun(p.kind), rounds(p.rule.RaiseRounds), num(p.rule.RaiseAbove))
 	case p.rule.Metric == store.MetricLoss:
 		return fmt.Sprintf("Loss on %q is %s %% and stayed above %s %% for %s in a row.", p.target, num(round1(value)), num(p.rule.RaiseAbove), rounds(p.rule.RaiseRounds))
 	default:
 		return fmt.Sprintf("The median on %q is %s ms and stayed above %s ms for %s in a row.", p.target, num(round1(value)), num(p.rule.RaiseAbove), rounds(p.rule.RaiseRounds))
 	}
+}
+
+// sentNoun names what a check of this kind sends, for the messages.
+func sentNoun(kind string) string {
+	switch kind {
+	case "tcp":
+		return "connection"
+	case "http":
+		return "request"
+	case "dns":
+		return "query"
+	}
+	return "ping"
 }
 
 func clearedMessage(p *pair, value float64) string {

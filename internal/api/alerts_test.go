@@ -211,3 +211,48 @@ func TestChangingTargetsReloadsTheAlertEngine(t *testing.T) {
 		t.Errorf("reloads = %d, want one more after creating a target", h.alerts.reloads.Load())
 	}
 }
+
+func TestNewRulesTakeTheDefaultKindFromTheSetting(t *testing.T) {
+	h := newHarness(t)
+	h.setup()
+	h.call("PUT", "/api/v1/settings/alerts.default_check_kind", map[string]any{"value": "http"})
+	resp, out := h.call("POST", "/api/v1/alert-rules", map[string]any{"metric": "loss", "raiseAbove": 20})
+	if resp.StatusCode != 201 {
+		t.Fatalf("create: %d %v", resp.StatusCode, out)
+	}
+	if rule := out["rule"].(map[string]any); rule["checkKind"] != "http" {
+		t.Errorf("rule = %v, want the kind of the setting", rule)
+	}
+	_, out = h.call("POST", "/api/v1/alert-rules", map[string]any{"metric": "loss", "raiseAbove": 20, "checkKind": ""})
+	if rule := out["rule"].(map[string]any); rule["checkKind"] != "" {
+		t.Errorf("rule = %v, an explicit empty kind means every kind", rule)
+	}
+}
+
+func TestRuleRejectsAnUnknownKind(t *testing.T) {
+	h := newHarness(t)
+	h.setup()
+	resp, out := h.call("POST", "/api/v1/alert-rules", map[string]any{"metric": "loss", "raiseAbove": 20, "checkKind": "ftp"})
+	if resp.StatusCode != 422 || !strings.Contains(errMessage(out), "icmp, tcp, http, dns") {
+		t.Errorf("%d %q, want a refusal that lists the kinds", resp.StatusCode, errMessage(out))
+	}
+}
+
+func TestListRulesShowsTheDefaultKind(t *testing.T) {
+	h := newHarness(t)
+	h.setup()
+	h.call("PUT", "/api/v1/settings/alerts.default_check_kind", map[string]any{"value": "tcp"})
+	_, out := h.call("GET", "/api/v1/alert-rules", nil)
+	if d := out["defaults"].(map[string]any); d["checkKind"] != "tcp" {
+		t.Errorf("defaults = %v, want checkKind tcp", d)
+	}
+}
+
+func TestRuleSentenceNamesTheScope(t *testing.T) {
+	h := newHarness(t)
+	h.setup()
+	_, out := h.call("POST", "/api/v1/alert-rules", map[string]any{"metric": "loss", "raiseAbove": 20, "checkKind": "dns"})
+	if s, _ := out["rule"].(map[string]any)["sentence"].(string); !strings.HasSuffix(s, "It looks at DNS checks only.") {
+		t.Errorf("sentence = %q", s)
+	}
+}
