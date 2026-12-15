@@ -12,6 +12,8 @@ interface Draft {
   id?: number
   name: string
   targetId: number
+  /** The kind of check the rule looks at; empty for every kind. */
+  checkKind: string
   metric: 'loss' | 'median'
   raiseAbove: string
   raiseRounds: string
@@ -29,6 +31,26 @@ export function describe(d: Draft): string {
   return t('{what} above {raise} {unit} for {raiseRounds} in a row starts an alarm; it ends when the value stays at or below {clear} {unit} for {clearRounds} in a row.', {
     what, raise, clear, unit: unit(d.metric), raiseRounds: roundsText(d.raiseRounds), clearRounds: roundsText(d.clearRounds),
   })
+}
+
+/** The kinds a rule can look at, as the form offers them. */
+const KINDS: Array<{ id: string; label: string }> = [
+  { id: '', label: 'Every kind of check' },
+  { id: 'icmp', label: 'Ping' },
+  { id: 'tcp', label: 'TCP' },
+  { id: 'http', label: 'HTTP' },
+  { id: 'dns', label: 'DNS' },
+]
+
+/** The sentence that closes the description of a rule; the server writes the same words into the saved rule. */
+export function scopeSentence(kind: string): string {
+  switch (kind) {
+    case 'icmp': return t('It looks at ping checks only.')
+    case 'tcp': return t('It looks at TCP checks only.')
+    case 'http': return t('It looks at HTTP checks only.')
+    case 'dns': return t('It looks at DNS checks only.')
+    default: return t('It looks at every kind of check.')
+  }
 }
 
 function roundsText(n: string): string {
@@ -53,7 +75,7 @@ function RuleForm({ draft, defaults, onCancel, onSaved }: { draft: Draft; defaul
     const raiseAbove = num(d.raiseAbove, t('Starts when above')), raiseRounds = num(d.raiseRounds, t('Rounds in a row to start'))
     const clearBelow = num(d.clearBelow, t('Ends when at or below')), clearRounds = num(d.clearRounds, t('Rounds in a row to end'))
     if (raiseAbove === null || raiseRounds === null || clearBelow === null || clearRounds === null) return
-    const body = { name: d.name.trim() || undefined, targetId: d.targetId, metric: d.metric, raiseAbove, raiseRounds, clearBelow, clearRounds }
+    const body = { name: d.name.trim() || undefined, targetId: d.targetId, checkKind: d.checkKind, metric: d.metric, raiseAbove, raiseRounds, clearBelow, clearRounds }
     setBusy(true)
     setError(null)
     try {
@@ -67,7 +89,8 @@ function RuleForm({ draft, defaults, onCancel, onSaved }: { draft: Draft; defaul
     }
   }
 
-  const preview = describe(d)
+  const described = describe(d)
+  const preview = described && `${described} ${scopeSentence(d.checkKind)}`
   return (
     <form class="rule-form" onSubmit={submit} aria-label={d.id ? t('Edit rule') : t('Add rule')}>
       <h2>{d.id ? t('Edit rule') : t('Add rule')}</h2>
@@ -84,6 +107,10 @@ function RuleForm({ draft, defaults, onCancel, onSaved }: { draft: Draft; defaul
       <select id="rule-target" value={d.targetId} onChange={(e) => set({ targetId: Number(e.currentTarget.value) })}>
         <option value={0}>{t('Every host')}</option>
         {targets.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
+      </select>
+      <label for="rule-kind">{t('Kind of check')}</label>
+      <select id="rule-kind" value={d.checkKind} onChange={(e) => set({ checkKind: e.currentTarget.value })}>
+        {KINDS.map((k) => <option key={k.id} value={k.id}>{t(k.label)}</option>)}
       </select>
       <label for="rule-metric">{t('Measured value')}</label>
       <select id="rule-metric" value={d.metric} onChange={(e) => set({ metric: e.currentTarget.value as Draft['metric'] })}>
@@ -140,8 +167,8 @@ export function Alerts() {
     return () => clearInterval(timer)
   }, [load])
 
-  const blank = (): Draft => ({ name: '', targetId: 0, metric: 'loss', raiseAbove: '20', raiseRounds: String(defaults.raiseRounds), clearBelow: '5', clearRounds: String(defaults.clearRounds) })
-  const edit = (r: AlertRule): Draft => ({ id: r.id, name: r.name, targetId: r.targetId, metric: r.metric, raiseAbove: String(r.raiseAbove), raiseRounds: String(r.raiseRounds), clearBelow: String(r.clearBelow), clearRounds: String(r.clearRounds) })
+  const blank = (): Draft => ({ name: '', targetId: 0, checkKind: defaults.checkKind ?? '', metric: 'loss', raiseAbove: '20', raiseRounds: String(defaults.raiseRounds), clearBelow: '5', clearRounds: String(defaults.clearRounds) })
+  const edit = (r: AlertRule): Draft => ({ id: r.id, name: r.name, targetId: r.targetId, checkKind: r.checkKind ?? '', metric: r.metric, raiseAbove: String(r.raiseAbove), raiseRounds: String(r.raiseRounds), clearBelow: String(r.clearBelow), clearRounds: String(r.clearRounds) })
   const saved = () => { setForm(null); void load(); void app.reload() }
   const run = async (fn: () => Promise<unknown>) => {
     try { await fn(); setError(null); void load(); void app.reload() } catch (e) { setError(e) }
@@ -186,7 +213,7 @@ export function Alerts() {
             {rules.map((r) => (
               <tr key={r.id} class={r.enabled ? '' : 'off'}>
                 <td>{r.name}{!r.enabled && <span class="muted small"> ({t('off')})</span>}</td>
-                <td>{scope(r)}</td>
+                <td>{scope(r)}<span class="muted small"> · {t(KINDS.find((k) => k.id === (r.checkKind ?? ''))?.label ?? r.checkKind)}</span></td>
                 <td class="sentence">{r.sentence}</td>
                 <td class="row-actions">
                   <button type="button" onClick={() => setForm(edit(r))}>{t('Edit')}</button>

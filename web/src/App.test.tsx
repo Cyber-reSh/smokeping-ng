@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { App } from './App'
 import { Tree } from './components/Tree'
@@ -94,5 +94,93 @@ describe('Tree', () => {
   it('says so when nothing is monitored', () => {
     render(<Tree targets={[]} checks={[]} selected={0} />)
     expect(screen.getByText('Nothing is monitored yet.')).toBeTruthy()
+  })
+})
+
+describe('adding an endpoint', () => {
+  const proposals = [
+    { kind: 'icmp', stepSeconds: 30, label: 'Ping' },
+    { kind: 'tcp', stepSeconds: 30, label: 'TCP 22', settings: { port: 22 } },
+    { kind: 'http', stepSeconds: 30, label: 'HTTPS /', settings: { scheme: 'https', port: 443 } },
+  ]
+  const suggestion = (checks: unknown[], notes: string[] = []) => ({ name: 'example.org', host: 'example.org', addresses: ['192.0.2.1'], reachable: true, checks, notes })
+
+  /** Serves the signed-in application; the body of the request that creates the host is collected in `created`. */
+  function serveAdd(found: unknown) {
+    const created: unknown[] = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const key = `${init?.method ?? 'GET'} ${String(input)}`
+      const map: Record<string, unknown> = {
+        'GET /api/v1/status': { setupRequired: false, version: '1', language: 'en' },
+        'GET /api/v1/session': { user: { id: 1, name: 'admin', role: 'admin' } },
+        'GET /api/v1/targets': { targets: [], checks: [] },
+        'GET /api/v1/settings': { settings: [], problems: [] },
+        'GET /api/v1/health': { health: { checks: 0, maxParallel: 100, late: 0, skipping: 0, utilization: 0, problems: [] } },
+        'GET /api/v1/alerts?limit=1': { active: [], events: [] },
+        'POST /api/v1/detect': found,
+        'POST /api/v1/targets': { target: { id: 5, parentId: 0, kind: 'host', name: 'example.org', address: 'example.org' }, checks: [] },
+      }
+      if (key === 'POST /api/v1/targets') created.push(JSON.parse(String(init?.body)))
+      if (!(key in map)) throw new TypeError(`unexpected request ${key}`)
+      return new Response(JSON.stringify(map[key]), { status: key === 'POST /api/v1/targets' ? 201 : 200 })
+    })
+    return created
+  }
+  const open = async () => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} unobserve() {} })
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+    HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', '') }
+    HTMLDialogElement.prototype.close = function () { this.removeAttribute('open') }
+    render(<App />)
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Add endpoint' }))[0] as HTMLElement)
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.input(within(dialog).getByLabelText(/Address, host name or URL/), { target: { value: 'example.org' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Check address' }))
+    return dialog
+  }
+
+  it('lists the proposed checks with ticks and sends the ticked ones', async () => {
+    const created = serveAdd(suggestion(proposals))
+    const dialog = await open()
+    const ping = await within(dialog).findByRole('checkbox', { name: 'Ping' }) as HTMLInputElement
+    const tcp = within(dialog).getByRole('checkbox', { name: 'TCP 22' }) as HTMLInputElement
+    const web = within(dialog).getByRole('checkbox', { name: 'HTTPS /' }) as HTMLInputElement
+    expect([ping.checked, tcp.checked, web.checked]).toEqual([true, true, true])
+    fireEvent.click(tcp)
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add endpoint' }))
+    await waitFor(() => expect(created).toHaveLength(1))
+    expect(created[0]).toMatchObject({
+      kind: 'host', address: 'example.org',
+      checks: [{ kind: 'icmp', stepSeconds: 30 }, { kind: 'http', stepSeconds: 30, settings: { scheme: 'https', port: 443 } }],
+    })
+    expect((created[0] as { checks: unknown[] }).checks).toHaveLength(2)
+  })
+
+  it('an address that answers only on a port still offers the checks', async () => {
+    serveAdd(suggestion([proposals[0], proposals[2]], ['The host does not answer pings, but port 443 is open.']))
+    const dialog = await open()
+    expect(await within(dialog).findByText('The host does not answer pings, but port 443 is open.')).toBeTruthy()
+    expect(within(dialog).getByRole('checkbox', { name: 'HTTPS /' })).toBeTruthy()
+    expect(within(dialog).getByRole('checkbox', { name: 'Ping' })).toBeTruthy()
+  })
+
+  it('asks for at least one tick before it adds the host', async () => {
+    const created = serveAdd(suggestion([proposals[0]]))
+    const dialog = await open()
+    fireEvent.click(await within(dialog).findByRole('checkbox', { name: 'Ping' }))
+    const add = within(dialog).getByRole('button', { name: 'Add endpoint' }) as HTMLButtonElement
+    expect(add.disabled).toBe(true)
+    expect(within(dialog).getByText('Tick at least one check to measure.')).toBeTruthy()
+    expect(created).toEqual([])
+  })
+
+  it('starts with every check ticked again for the next address', async () => {
+    serveAdd(suggestion(proposals))
+    const dialog = await open()
+    fireEvent.click(await within(dialog).findByRole('checkbox', { name: 'TCP 22' }))
+    fireEvent.input(within(dialog).getByLabelText(/Address, host name or URL/), { target: { value: 'other.example.org' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Check address' }))
+    const tcp = await within(dialog).findByRole('checkbox', { name: 'TCP 22' }) as HTMLInputElement
+    expect(tcp.checked).toBe(true)
   })
 })

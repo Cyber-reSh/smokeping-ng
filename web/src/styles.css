@@ -340,3 +340,8 @@ button.link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2p
 .test-result { margin: 0.6rem 0 0; font-weight: 600; }
 .test-result.ok { color: var(--ok); }
 .test-result.bad { color: var(--bad); }
+
+/* The checks proposed when an endpoint is added */
+.proposals { border: 1px solid var(--line); border-radius: var(--radius); padding: 0.4rem 0.8rem 0.6rem; margin: 0.6rem 0 0; }
+.proposals legend { font-weight: 600; font-size: 0.9rem; padding: 0 0.3rem; }
+.proposals label.tick { display: flex; align-items: center; gap: 0.5rem; margin: 0.3rem 0 0; font-weight: 400; }
