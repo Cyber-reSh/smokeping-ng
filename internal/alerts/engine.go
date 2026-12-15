@@ -20,7 +20,8 @@ type Engine struct {
 	log *slog.Logger
 	now func() time.Time
 
-	sink func(store.AlertEvent) // told about every alarm that started or ended, after it is saved
+	sink        func(store.AlertEvent) // told about every alarm that started or ended, after it is saved
+	maintainers []func(context.Context, time.Time)
 
 	mu    sync.Mutex
 	vals  config.Values
@@ -59,6 +60,12 @@ func New(st *store.Store, vals config.Values, now func() time.Time) *Engine {
 // SetSink sets the function that is told about every alarm that starts or ends, for example to send notifications.
 // It runs after the alarm is saved and must not block. Call it before the engine observes rounds.
 func (e *Engine) SetSink(f func(store.AlertEvent)) { e.sink = f }
+
+// AddMaintainer registers a function that runs after the engine's own upkeep in every call of Maintain, for
+// example to delete old data that belongs to alarms. Call it before the scheduler starts.
+func (e *Engine) AddMaintainer(f func(context.Context, time.Time)) {
+	e.maintainers = append(e.maintainers, f)
+}
 
 // announce passes a saved event on to the sink.
 func (e *Engine) announce(ev store.AlertEvent) {
@@ -194,10 +201,12 @@ func (e *Engine) Reload(ctx context.Context) error {
 	for _, en := range ended {
 		ev := store.AlertEvent{At: e.now().UTC(), Kind: store.EventCleared, RuleID: en.key.rule, RuleName: en.rule, TargetID: en.tid, TargetName: en.target,
 			Message: fmt.Sprintf("The alarm on %q ended because %s.", en.target, en.reason)}
-		if err := e.st.ClearAlert(ctx, en.key.rule, en.key.check, ev); err != nil {
+		id, err := e.st.ClearAlert(ctx, en.key.rule, en.key.check, ev)
+		if err != nil {
 			e.log.Error("an alarm could not be ended", "rule", en.key.rule, "check", en.key.check, "problem", err.Error())
 			continue
 		}
+		ev.ID = id
 		e.announce(ev)
 	}
 	return nil
@@ -268,10 +277,10 @@ func (e *Engine) Observe(r store.Round) {
 		var err error
 		if w.raised {
 			ev.Kind = store.EventRaised
-			err = e.st.RaiseAlert(ctx, store.AlertState{RuleID: w.rule.ID, CheckID: r.CheckID, Since: w.since, Value: w.value, Message: w.message}, ev)
+			ev.ID, err = e.st.RaiseAlert(ctx, store.AlertState{RuleID: w.rule.ID, CheckID: r.CheckID, Since: w.since, Value: w.value, Message: w.message}, ev)
 		} else {
 			ev.Kind = store.EventCleared
-			err = e.st.ClearAlert(ctx, w.rule.ID, r.CheckID, ev)
+			ev.ID, err = e.st.ClearAlert(ctx, w.rule.ID, r.CheckID, ev)
 		}
 		if err != nil {
 			e.log.Error("an alarm could not be saved", "rule", w.rule.ID, "check", r.CheckID, "problem", err.Error())
@@ -327,6 +336,9 @@ func (e *Engine) Maintain(ctx context.Context, now time.Time) {
 		e.log.Error("old alarms could not be deleted from the history", "problem", err.Error())
 	} else if n > 0 {
 		e.log.Info("old alarms deleted from the history", "entries", n)
+	}
+	for _, f := range e.maintainers {
+		f(ctx, now)
 	}
 }
 

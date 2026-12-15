@@ -51,7 +51,16 @@ func (s *Store) CreateCheck(ctx context.Context, c Check) (Check, error) {
 
 // ListChecks returns all checks ordered by ID.
 func (s *Store) ListChecks(ctx context.Context) ([]Check, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT id, target_id, kind, step_seconds, enabled, settings FROM checks ORDER BY id")
+	return s.queryChecks(ctx, "")
+}
+
+// ListChecksForTarget returns the checks of one host ordered by ID.
+func (s *Store) ListChecksForTarget(ctx context.Context, targetID int64) ([]Check, error) {
+	return s.queryChecks(ctx, "WHERE target_id = ?", targetID)
+}
+
+func (s *Store) queryChecks(ctx context.Context, where string, args ...any) ([]Check, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT id, target_id, kind, step_seconds, enabled, settings FROM checks "+where+" ORDER BY id", args...)
 	if err != nil {
 		return nil, err
 	}
