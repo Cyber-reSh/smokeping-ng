@@ -168,6 +168,45 @@ func TestHTTPRedirectIntoAForbiddenNetworkIsRefused(t *testing.T) {
 	}
 }
 
+// A header can carry credentials. It goes along with a redirect inside the host and stays behind when the
+// redirect leads to another host name.
+func TestHTTPCustomHeadersStayBehindOnARedirectToAnotherHost(t *testing.T) {
+	var atA, atB, bodyAtB atomic.Value
+	b := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got, _ := io.ReadAll(r.Body)
+		atB.Store(r.Header.Get("X-Api-Key") + "|" + r.Header.Get("Authorization"))
+		bodyAtB.Store(string(got))
+	}))
+	defer b.Close()
+	bu, _ := url.Parse(b.URL)
+	a := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/same" {
+			atA.Store(r.Header.Get("X-Api-Key"))
+			return
+		}
+		http.Redirect(w, r, "http://localhost:"+bu.Port()+"/", http.StatusTemporaryRedirect)
+	}))
+	defer a.Close()
+	headers := []string{"X-Api-Key: secret-key", "Authorization: Bearer secret-token"}
+
+	host, o := target(t, a, func(r *HTTPRequest) { r.Method, r.Body, r.Headers = "POST", `{"secret":"body"}`, headers })
+	if res := run(t, host, o); len(res.RTTs) != 1 {
+		t.Fatalf("result = %+v", res)
+	}
+	if got, _ := atB.Load().(string); got != "|" {
+		t.Errorf("the other host received the headers %q, want none", got)
+	}
+	if got, _ := bodyAtB.Load().(string); got != "" {
+		t.Errorf("the other host received the body %q, want none", got)
+	}
+
+	host, o = target(t, a, func(r *HTTPRequest) { r.Path = "/same"; r.Headers = headers })
+	run(t, host, o)
+	if got, _ := atA.Load().(string); got != "secret-key" {
+		t.Errorf("the host itself received the header %q, want it", got)
+	}
+}
+
 func tlsServer(t *testing.T, notAfter time.Time) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "ok") }))

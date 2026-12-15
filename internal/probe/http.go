@@ -59,7 +59,10 @@ func (httpProbe) Run(ctx context.Context, address string, o Options) (Result, er
 		DisableKeepAlives:   true, // every request shows the full way, connection and TLS included
 	}
 	defer transport.CloseIdleConnections()
-	client := &http.Client{Transport: transport, CheckRedirect: func(_ *http.Request, via []*http.Request) error {
+	client := &http.Client{Transport: transport, CheckRedirect: func(next *http.Request, via []*http.Request) error {
+		if next.URL.Hostname() != via[0].URL.Hostname() {
+			leaveCredentialsBehind(next)
+		}
 		switch {
 		case req.FollowRedirects <= 0:
 			return http.ErrUseLastResponse
@@ -99,6 +102,21 @@ func (httpProbe) Run(ctx context.Context, address string, o Options) (Result, er
 		}
 	}
 	return res, nil
+}
+
+// leaveCredentialsBehind strips a redirected request that leads to another host name down to the User-Agent and
+// no body. The headers and the body of a check can carry credentials, and the client would otherwise copy them to
+// the other host (it drops only Authorization and Cookie by itself).
+func leaveCredentialsBehind(r *http.Request) {
+	for name := range r.Header {
+		if !strings.EqualFold(name, "User-Agent") {
+			r.Header.Del(name)
+		}
+	}
+	if r.Body != nil && r.Body != http.NoBody {
+		r.Body.Close()
+	}
+	r.Body, r.GetBody, r.ContentLength = http.NoBody, nil, 0
 }
 
 // oneRequest sends one request. It returns the time to the end of the header, the end of the server certificate, a
