@@ -103,10 +103,9 @@ func errBusy() error {
 		"Wait until one has finished and try again. The setting trace.max_concurrent sets how many traces run at the same time.")
 }
 
-func errDisabled() error {
-	return apperr.New("trace_disabled", "The path trace is switched off.",
-		"Switch it on with the setting trace.enabled under Settings.")
-}
+// ErrDisabled is returned while the path trace is switched off or not available.
+var ErrDisabled = apperr.New("trace_disabled", "The path trace is switched off.",
+	"Switch it on with the setting trace.enabled under Settings.")
 
 // acquire takes one of the places for running traces. With wait it waits for a free place, without it
 // answers trace_busy at once.
@@ -176,7 +175,7 @@ func (s *Service) alarmTrace(ev store.AlertEvent, done chan struct{}) {
 // all places are taken. A failed measurement is saved and returned as an error as well.
 func (s *Service) Run(ctx context.Context, targetID int64) (Record, error) {
 	if s.values().String("trace.enabled") != "on" {
-		return Record{}, errDisabled()
+		return Record{}, ErrDisabled
 	}
 	if err := s.acquire(false); err != nil {
 		return Record{}, err

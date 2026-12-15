@@ -29,6 +29,12 @@ type activeView struct {
 	TargetName string `json:"targetName"`
 }
 
+// eventView is an entry of the alarm history with the number of the trace the alarm started (0 when it has none).
+type eventView struct {
+	store.AlertEvent
+	TraceID int64 `json:"traceId"`
+}
+
 func (s *server) listAlerts(w http.ResponseWriter, r *http.Request, _ auth.User) {
 	ctx := r.Context()
 	vals := s.Settings.Current()
@@ -85,10 +91,20 @@ func (s *server) listAlerts(w http.ResponseWriter, r *http.Request, _ auth.User)
 		writeError(w, r, err)
 		return
 	}
-	if events == nil {
-		events = []store.AlertEvent{}
+	ids := make([]int64, 0, len(events))
+	for _, ev := range events {
+		ids = append(ids, ev.ID)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"active": active, "events": events})
+	traces, err := s.Store.TraceIDsForEvents(ctx, ids)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	history := make([]eventView, 0, len(events))
+	for _, ev := range events {
+		history = append(history, eventView{AlertEvent: ev, TraceID: traces[ev.ID]})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"active": active, "events": history})
 }
 
 func (s *server) listAlertRules(w http.ResponseWriter, r *http.Request, _ auth.User) {
