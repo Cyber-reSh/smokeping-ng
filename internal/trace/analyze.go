@@ -1,6 +1,10 @@
 package trace
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/brightcolor/smokeping-ng/internal/config"
+)
 
 const (
 	lossNote     = "Loss from this hop on."
@@ -40,6 +44,12 @@ func MarkNotable(hops []Hop, lossPercent, jumpMs float64) {
 			prevAvg, havePrev = h.AvgMs, true
 		}
 	}
+}
+
+// MarkForSettings is MarkNotable with the limits of the settings trace.highlight_loss_percent and
+// trace.highlight_jump_ms.
+func MarkForSettings(hops []Hop, v config.Values) {
+	MarkNotable(hops, float64(v.Int("trace.highlight_loss_percent")), float64(v.Int("trace.highlight_jump_ms")))
 }
 
 // laterAnswersBetter reports whether a router after the current one answers and loses less than the limit.

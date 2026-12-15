@@ -187,14 +187,6 @@ func (s *Service) Run(ctx context.Context, targetID int64) (Record, error) {
 // options builds the options of a trace: the settings trace.*, with the IP version and source address of the
 // host's ping check where that check has its own.
 func (s *Service) options(ctx context.Context, tg store.Target) (Options, error) {
-	v := s.values()
-	o := Options{
-		MaxHops:               v.Int("trace.max_hops"),
-		ProbesPerHop:          v.Int("trace.probes_per_hop"),
-		Timeout:               v.Duration("trace.timeout_ms"),
-		GiveUpAfterSilentHops: v.Int("trace.give_up_after_silent_hops"),
-		ResolveNames:          v.String("trace.resolve_names") == "on",
-	}
 	checks, err := s.st.ListChecksForTarget(ctx, tg.ID)
 	if err != nil {
 		return Options{}, err
@@ -206,9 +198,22 @@ func (s *Service) options(ctx context.Context, tg store.Target) (Options, error)
 			break
 		}
 	}
+	return OptionsFromSettings(s.values(), own), nil
+}
+
+// OptionsFromSettings builds the options of a trace from the settings trace.* and the ping settings. The own
+// settings of a ping check decide the IP version and the source address where they have them.
+func OptionsFromSettings(v config.Values, own config.CheckOverrides) Options {
 	eff := own.Resolve(v)
-	o.IPVersion, o.SourceAddress = eff.IPVersion, eff.SourceAddress
-	return o, nil
+	return Options{
+		MaxHops:               v.Int("trace.max_hops"),
+		ProbesPerHop:          v.Int("trace.probes_per_hop"),
+		Timeout:               v.Duration("trace.timeout_ms"),
+		GiveUpAfterSilentHops: v.Int("trace.give_up_after_silent_hops"),
+		ResolveNames:          v.String("trace.resolve_names") == "on",
+		IPVersion:             eff.IPVersion,
+		SourceAddress:         eff.SourceAddress,
+	}
 }
 
 // readable turns the error of a trace into one that carries a message for people.
@@ -249,8 +254,7 @@ func (s *Service) measure(ctx context.Context, targetID int64, source string, ev
 		terr = readable(terr, tctx.Err() != nil)
 		rec.Status, rec.Error = "failed", terr.Error()
 	} else {
-		v := s.values()
-		MarkNotable(res.Hops, float64(v.Int("trace.highlight_loss_percent")), float64(v.Int("trace.highlight_jump_ms")))
+		MarkForSettings(res.Hops, s.values())
 		rec.Status, rec.Address, rec.Reached = "done", res.Address, res.Reached
 		if res.Hops != nil {
 			rec.Hops = res.Hops
