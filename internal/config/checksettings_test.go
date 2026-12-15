@@ -6,14 +6,14 @@ import (
 )
 
 func TestNormalizeCheckSettings(t *testing.T) {
-	got, err := NormalizeCheckSettings(map[string]any{"count": float64(10), "packetSize": "1200", "ipVersion": "6", "sourceAddress": " 2001:db8::5 "})
+	got, err := NormalizeCheckSettings("icmp", map[string]any{"count": float64(10), "packetSize": "1200", "ipVersion": "6", "sourceAddress": " 2001:db8::5 "})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got["count"] != 10 || got["packetSize"] != 1200 || got["ipVersion"] != "6" || got["sourceAddress"] != "2001:db8::5" {
 		t.Errorf("normalized = %#v", got)
 	}
-	empty, err := NormalizeCheckSettings(map[string]any{"count": nil, "sourceAddress": "", "ipVersion": ""})
+	empty, err := NormalizeCheckSettings("icmp", map[string]any{"count": nil, "sourceAddress": "", "ipVersion": ""})
 	if err != nil || empty != nil {
 		t.Errorf("empty values must clear the settings, got %v, %v", empty, err)
 	}
@@ -34,7 +34,7 @@ func TestNormalizeCheckSettingsExplainsEachMistake(t *testing.T) {
 		{map[string]any{"count": true}, "wrong type"},
 	}
 	for _, c := range cases {
-		_, err := NormalizeCheckSettings(c.in)
+		_, err := NormalizeCheckSettings("icmp", c.in)
 		if err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%v: error %v, want it to contain %q", c.in, err, c.want)
 		}

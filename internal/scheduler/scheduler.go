@@ -4,10 +4,12 @@ package scheduler
 import (
 	"context"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"hash/fnv"
 	"log/slog"
+	"strings"
 	"sync"
 	"time"
 
@@ -43,7 +45,10 @@ type Scheduler struct {
 	sem     chan struct{}
 	running map[int64]*runner
 	lastErr map[int64]string
+	hints   map[int64]Hints
 	stats   map[int64]*checkStat
+	secrets SecretOpener
+	version string
 	wg      sync.WaitGroup
 
 	// Finished rounds wait in writeQueue for the writer, which saves many of them per transaction.
@@ -62,15 +67,50 @@ type spec struct {
 	kind    string
 	address string
 	step    time.Duration
-	own     config.CheckOverrides // the own ping settings of the check; empty fields follow the settings
+	// settings is the canonical JSON of the own settings of the check (keys sorted), so that a spec stays
+	// comparable and any change of the settings restarts the loop. Empty when the check has none.
+	settings string
+}
+
+// SecretOpener opens a value that the server sealed before saving it, for example the headers of an HTTP check.
+type SecretOpener interface {
+	Open(sealed string) (string, error)
+}
+
+// Hints are facts a probe noticed on the side of a round, kept per check for the host view.
+type Hints struct {
+	// CertExpires is when the certificate of an HTTPS check ends; zero when the check has none.
+	CertExpires time.Time
 }
 
 // New creates a scheduler. probes maps a check kind such as "icmp" to its probe.
 func New(st *store.Store, probes map[string]probe.Probe, vals config.Values, clock Clock) *Scheduler {
 	return &Scheduler{
 		st: st, probes: probes, vals: vals, clock: clock, log: slog.Default(),
-		running: map[int64]*runner{}, lastErr: map[int64]string{}, stats: map[int64]*checkStat{},
+		running: map[int64]*runner{}, lastErr: map[int64]string{}, hints: map[int64]Hints{}, stats: map[int64]*checkStat{},
+		version: "dev",
 	}
+}
+
+// SetSecrets sets who opens the sealed header values of HTTP checks. Call it before Run.
+func (s *Scheduler) SetSecrets(o SecretOpener) {
+	s.mu.Lock()
+	s.secrets = o
+	s.mu.Unlock()
+}
+
+// SetVersion sets the version that replaces {version} in the User-Agent of HTTP checks.
+func (s *Scheduler) SetVersion(v string) {
+	s.mu.Lock()
+	s.version = v
+	s.mu.Unlock()
+}
+
+// Hints returns what the latest rounds of a check noticed on the side; the zero value when nothing is known.
+func (s *Scheduler) Hints(checkID int64) Hints {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.hints[checkID]
 }
 
 // SetObserver sets who is told about finished rounds. Call it before Run.
@@ -210,7 +250,7 @@ func (s *Scheduler) Reload(ctx context.Context) error {
 			s.setErr(c.ID, fmt.Sprintf("No probe is available for the check kind %q. Update Smokeping-ng or change the check.", c.Kind))
 			continue
 		}
-		desired[c.ID] = spec{kind: c.Kind, address: a, step: stepFor(c, vals), own: config.ParseCheckSettings(c.Settings)}
+		desired[c.ID] = spec{kind: c.Kind, address: a, step: stepFor(c, vals), settings: canonicalSettings(c.Settings)}
 	}
 
 	s.mu.Lock()
@@ -226,6 +266,7 @@ func (s *Scheduler) Reload(ctx context.Context) error {
 				delete(s.lastErr, id)
 			}
 			delete(s.stats, id)
+			delete(s.hints, id)
 		}
 	}
 	for id, sp := range desired {
@@ -238,6 +279,30 @@ func (s *Scheduler) Reload(ctx context.Context) error {
 		go s.loop(cctx, id, sp)
 	}
 	return nil
+}
+
+// canonicalSettings writes the own settings of a check as JSON with sorted keys; empty when there are none.
+func canonicalSettings(m map[string]any) string {
+	if len(m) == 0 {
+		return ""
+	}
+	b, err := json.Marshal(m) // encoding/json sorts the keys of a map
+	if err != nil {
+		return ""
+	}
+	return string(b)
+}
+
+// parseSettings reads the canonical JSON back; numbers come out as float64, which the Resolve functions accept.
+func parseSettings(text string) map[string]any {
+	if text == "" {
+		return nil
+	}
+	var m map[string]any
+	if err := json.Unmarshal([]byte(text), &m); err != nil {
+		return nil
+	}
+	return m
 }
 
 // stepFor returns the step of a check: its own, or the setting check.step_seconds.
@@ -298,13 +363,51 @@ func (s *Scheduler) loop(ctx context.Context, id int64, sp spec) {
 	}
 }
 
-// options returns the settings of one round: the own settings of the check where it has them, the
-// global settings otherwise. A change of a global setting applies from the next round on.
-func (s *Scheduler) options(sp spec) probe.Options {
+// options returns the settings of one round: the own settings of the check where it has them, the global settings
+// of its kind otherwise. A change of a global setting applies from the next round on. The error is a local problem
+// (for example headers that cannot be opened), not a verdict about the target.
+func (s *Scheduler) options(kind, address string, settings map[string]any) (probe.Options, error) {
 	v := s.values()
-	switch sp.kind {
+	var o probe.Options
+	switch kind {
+	case "tcp":
+		c := config.ResolveTCP(settings, v)
+		o = probe.Options{
+			Count: c.Count, Port: c.Port, IPVersion: c.IPVersion, SourceAddress: c.SourceAddress,
+			PacketInterval: v.Duration("probe.tcp.interval_ms"), Timeout: v.Duration("probe.tcp.timeout_ms"),
+		}
+	case "http":
+		c := config.ResolveHTTP(settings, v)
+		ok, err := probe.ParseStatusList(c.OKStatus)
+		if err != nil {
+			return probe.Options{}, err
+		}
+		headers, err := s.openHeaders(c)
+		if err != nil {
+			return probe.Options{}, err
+		}
+		s.mu.Lock()
+		version := s.version
+		s.mu.Unlock()
+		o = probe.Options{
+			Count: c.Count, IPVersion: c.IPVersion, SourceAddress: c.SourceAddress,
+			PacketInterval: v.Duration("probe.http.interval_ms"), Timeout: v.Duration("probe.http.timeout_ms"),
+			HTTP: &probe.HTTPRequest{
+				Scheme: c.Scheme, Port: c.Port, Path: c.Path, Method: c.Method, Body: c.Body, Headers: headers,
+				ServerName: c.ServerName, OKStatus: ok, ExpectText: c.ExpectText, FollowRedirects: c.FollowRedirects,
+				VerifyCertificate: c.VerifyCertificate, MaxBodyBytes: v.Int("probe.http.max_body_kb") * 1024,
+				UserAgent: strings.ReplaceAll(v.String("probe.http.user_agent"), "{version}", version),
+			},
+		}
+	case "dns":
+		c := config.ResolveDNS(settings, v)
+		o = probe.Options{
+			Count: c.Count, IPVersion: c.IPVersion, SourceAddress: c.SourceAddress,
+			PacketInterval: v.Duration("probe.dns.interval_ms"), Timeout: v.Duration("probe.dns.timeout_ms"),
+			DNS: &probe.DNSQuery{Name: c.Name, Type: c.Type, Server: c.Server, Expect: c.Expect, Resolver: v.String("probe.dns.resolver")},
+		}
 	default: // "icmp"
-		eff := sp.own.Resolve(v)
+		eff := config.ParseCheckSettings(settings).Resolve(v)
 		return probe.Options{
 			Count:          eff.Count,
 			PacketSize:     eff.PacketSize,
@@ -315,8 +418,42 @@ func (s *Scheduler) options(sp spec) probe.Options {
 
 			ResolveCacheTTL:    v.Duration("probe.icmp.dns_cache_seconds"),
 			ReceiveBufferBytes: v.Int("probe.icmp.receive_buffer_kb") * 1024,
-		}
+		}, nil
 	}
+	if networks := v.List("target.allowed_networks"); len(networks) > 0 {
+		guard, err := probe.NetworkGuard(networks)
+		if err != nil {
+			return probe.Options{}, err
+		}
+		o.Guard = guard
+	}
+	return o, nil
+}
+
+// openHeaders returns the headers of an HTTP check as plain "Name: value" lines: the plain ones (a test run) and the
+// ones opened from the sealed form (a saved check).
+func (s *Scheduler) openHeaders(c config.HTTPCheck) ([]string, error) {
+	headers := append([]string(nil), c.Headers...)
+	if c.HeadersSealed == "" {
+		return headers, nil
+	}
+	s.mu.Lock()
+	opener := s.secrets
+	s.mu.Unlock()
+	unreadable := apperr.New("headers_unreadable", "The saved headers of this check cannot be read with the current key file.",
+		"Restore the key file the headers were saved with, or enter the headers of the check again.")
+	if opener == nil {
+		return nil, unreadable
+	}
+	plain, err := opener.Open(c.HeadersSealed)
+	if err != nil {
+		return nil, unreadable
+	}
+	var opened []string
+	if err := json.Unmarshal([]byte(plain), &opened); err != nil {
+		return nil, unreadable
+	}
+	return append(headers, opened...), nil
 }
 
 func (s *Scheduler) measure(ctx context.Context, id int64, sp spec, slot time.Time) {
@@ -330,8 +467,14 @@ func (s *Scheduler) measure(ctx context.Context, id int64, sp spec, slot time.Ti
 		return
 	}
 
+	opts, err := s.options(sp.kind, sp.address, parseSettings(sp.settings))
+	if err != nil {
+		// A check that cannot be set up says nothing about the target: leave a gap and say why.
+		s.setErr(id, err.Error())
+		s.log.Warn("check could not run", "check", id, "address", sp.address, "problem", err.Error())
+		return
+	}
 	started := s.clock.Now()
-	opts := s.options(sp)
 	res, err := s.probes[sp.kind].Run(ctx, sp.address, opts)
 	if ctx.Err() != nil {
 		return
@@ -339,7 +482,16 @@ func (s *Scheduler) measure(ctx context.Context, id int64, sp spec, slot time.Ti
 	s.noteRound(id, sp.step, started.Sub(slot), s.clock.Now().Sub(started))
 	switch {
 	case err == nil:
-		s.setErr(id, "")
+		if len(res.RTTs) == 0 && res.Note != "" {
+			s.setErr(id, res.Note) // every packet was lost: the probe knows why
+		} else {
+			s.setErr(id, "")
+		}
+		if !res.CertExpires.IsZero() {
+			s.mu.Lock()
+			s.hints[id] = Hints{CertExpires: res.CertExpires}
+			s.mu.Unlock()
+		}
 	case errors.Is(err, probe.ErrHostUnresolvable):
 		// A name that does not resolve is an unreachable target: store a fully lost round and keep the reason.
 		s.setErr(id, err.Error())

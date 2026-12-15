@@ -28,20 +28,39 @@ export interface Check {
   kind: string
   stepSeconds: number
   enabled: boolean
-  /** The own ping settings of the check; a missing key follows the global setting. */
+  /** What a person sees: "Ping", "TCP 22", "HTTPS /health", "DNS A example.org". Empty from an older server. */
+  label: string
+  /** The own settings of the check; a missing key follows the global setting. Header values arrive masked. */
   settings?: CheckSettings
+  /** Why the latest measuring round could not run at all. */
   lastError?: string
+  /** The reason of the latest lost packet or request; empty when nothing was lost. */
+  note?: string
+  /** When the certificate of an HTTPS check expires (ISO time). */
+  certExpires?: string
 }
-export interface CheckSettings {
-  count?: number
-  packetSize?: number
-  ipVersion?: 'auto' | '4' | '6'
-  sourceAddress?: string
-}
+/** The own settings of a check; the keys depend on the kind (see docs/checks.md). */
+export type CheckSettings = Record<string, unknown>
 export interface CheckProposal {
   kind: string
   stepSeconds?: number
   count?: number
+  label?: string
+  settings?: CheckSettings
+}
+export interface CheckInput {
+  kind?: string
+  stepSeconds?: number
+  enabled?: boolean
+  settings?: CheckSettings
+}
+/** One trial round of a check that is not saved. */
+export interface CheckTestResult {
+  sent: number
+  rtts: number[]
+  lossPercent: number
+  note: string
+  certExpires?: string
 }
 export interface ImportEntry {
   line: number
@@ -120,7 +139,7 @@ export interface SeriesResponse {
   points: Point[]
   lastError: string
   /** What the check measures; absent when talking to an older server. */
-  probe?: { kind: string; count: number; stepSeconds: number; packetSize?: number; ipVersion?: string; sourceAddress?: string }
+  probe?: { kind: string; count: number; stepSeconds: number; label?: string; packetSize?: number; ipVersion?: string; sourceAddress?: string }
 }
 export interface Health {
   checks: number
@@ -141,6 +160,8 @@ export interface AlertRule {
   clearRounds: number
   enabled: boolean
   sentence: string
+  /** The kind of check the rule applies to; empty for every kind. */
+  checkKind: string
 }
 export interface AlertRuleInput {
   name?: string
@@ -151,6 +172,7 @@ export interface AlertRuleInput {
   clearBelow?: number
   clearRounds?: number
   enabled?: boolean
+  checkKind?: string
 }
 export interface ActiveAlert {
   ruleId: number
@@ -205,6 +227,8 @@ export interface AlertRuleDefaults {
   raiseRounds: number
   clearRounds: number
   maxRounds: number
+  /** The kind a new rule starts with (setting alerts.default_check_kind); empty for every kind. */
+  checkKind?: string
 }
 export interface Channel {
   id: number
@@ -352,13 +376,21 @@ export const api = {
   },
   patchCheck: (id: number, body: { stepSeconds?: number; enabled?: boolean; settings?: CheckSettings }) =>
     request<{ check: Check }>('PATCH', `${base}/checks/${id}`, body),
+  createCheck: (targetId: number, body: CheckInput) => request<{ check: Check }>('POST', `${base}/targets/${targetId}/checks`, body),
+  deleteCheck: (id: number) => request<void>('DELETE', `${base}/checks/${id}`),
+  /** Measures one round of a check as typed in the form; nothing is saved. checkId keeps masked header values of a saved check. */
+  testCheck: async (body: { targetId: number; checkId?: number; kind: string; settings: CheckSettings }) => {
+    const r = await request<{ result: CheckTestResult }>('POST', `${base}/checks/test`, body)
+    return { ...r.result, rtts: r.result.rtts ?? [] }
+  },
   detect: async (input: string) => {
     const r = await request<Suggestion>('POST', `${base}/detect`, { input })
     // The server leaves out empty lists; the interface works with real lists.
     return { ...r, addresses: r.addresses ?? [], checks: r.checks ?? [], notes: r.notes ?? [] }
   },
-  series: async (id: number, from: string, to: string, maxPoints: number) => {
-    const r = await request<SeriesResponse>('GET', `${base}/targets/${id}/series?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&max_points=${maxPoints}`)
+  series: async (id: number, from: string, to: string, maxPoints: number, checkId?: number) => {
+    const check = checkId ? `&check=${checkId}` : ''
+    const r = await request<SeriesResponse>('GET', `${base}/targets/${id}/series?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&max_points=${maxPoints}${check}`)
     // A round without answers has no rank list; the graph code works with an empty list.
     r.points = (r.points ?? []).map((p) => ({ ...p, ranks: p.ranks ?? [] }))
     return r

@@ -2,14 +2,15 @@ import { useCallback, useEffect, useState } from 'preact/hooks'
 import { api, type SeriesResponse, type Target } from '../api'
 import { Alert } from '../components/Alert'
 import { GraphToolbar } from '../components/GraphToolbar'
-import { PingSettings } from '../components/PingSettings'
+import { Checks } from '../components/Checks'
 import { Traces } from '../components/Traces'
 import { COMPARE_MAX_HOSTS } from '../defaults'
 import { SmokeGraph } from '../components/SmokeGraph'
 import { hostsBelow } from '../graph/compare'
 import { estimateStepSeconds } from '../graph/math'
 import { describeRange } from '../graph/range'
-import { labelOf, useGraphView } from '../graph/useGraphView'
+import { labelOf as rangeLabel, useGraphView } from '../graph/useGraphView'
+import { labelOf } from '../checks'
 import { t } from '../i18n'
 import { linkClick, navigate } from '../router'
 import { pathOf, useApp } from '../state'
@@ -80,38 +81,41 @@ function FolderView({ target }: { target: Target }) {
 function HostView({ target }: { target: Target }) {
   const app = useApp()
   const here = `/targets/${target.id}`
-  const gv = useGraphView(here)
+  const gv = useGraphView(here, ['check'])
   const { view, bounds, log, smoke, show } = gv
   const [data, setData] = useState<SeriesResponse | null>(null)
   const [error, setError] = useState<unknown>(null)
-  const check = app.checks.find((c) => c.targetId === target.id && c.enabled)
+  const hostChecks = app.checks.filter((c) => c.targetId === target.id)
+  // the check named in the address, else the first active one, else any
+  const named = Number(gv.params.get('check'))
+  const check = hostChecks.find((c) => c.id === named) ?? hostChecks.find((c) => c.enabled) ?? hostChecks[0]
 
   const load = useCallback(async () => {
     try {
-      const r = await api.series(target.id, new Date(bounds.from).toISOString(), new Date(bounds.to).toISOString(), Math.min(2000, Math.round(window.innerWidth)))
+      const r = await api.series(target.id, new Date(bounds.from).toISOString(), new Date(bounds.to).toISOString(), Math.min(2000, Math.round(window.innerWidth)), check?.id)
       setData(r)
       setError(null)
     } catch (e) {
       setError(e)
     }
-  }, [target.id, bounds])
+  }, [target.id, bounds, check?.id])
 
-  useEffect(() => { setData(null) }, [target.id])
+  useEffect(() => { setData(null) }, [target.id, check?.id])
   useEffect(() => { void load() }, [load])
 
   const stepSeconds = estimateStepSeconds(data?.points ?? [], data?.bucketSeconds || check?.stepSeconds || 30)
-  const heading = describeRange(view, (id) => t('Last {range}', { range: t(labelOf(id)) }), (ms) => new Date(ms).toLocaleString())
+  const heading = describeRange(view, (id) => t('Last {range}', { range: t(rangeLabel(id)) }), (ms) => new Date(ms).toLocaleString())
   return (
     <section class="page">
       <header class="page-head">
         <div>
           <p class="crumb">{pathOf(app.targets, target.parentId) || t('Top level')}</p>
           <h1>{target.name}</h1>
-          <p class="muted">{target.address} · {check ? t('Ping every {n} s', { n: data?.probe?.stepSeconds ?? (check.stepSeconds || stepSeconds) }) : t('No active check')}</p>
+          <p class="muted">{target.address} · <span>{check?.enabled ? t('{label} every {n} s', { label: labelOf(check), n: data?.probe?.stepSeconds ?? (check.stepSeconds || stepSeconds) }) : t('No active check')}</span></p>
         </div>
         <Actions target={target} />
       </header>
-      {check && <PingSettings check={check} />}
+      <Checks target={target} selectedId={check?.id} from={bounds.from} to={bounds.to} onSelect={(id) => gv.show(gv.view, { extra: { check: String(id) } })} />
       <GraphToolbar gv={gv}>
         <a class="button" href={`/compare?hosts=${target.id}`} onClick={linkClick}>{t('Compare with other hosts')}</a>
       </GraphToolbar>
@@ -119,7 +123,7 @@ function HostView({ target }: { target: Target }) {
       <Alert error={error} />
       <h2 class="graph-title">{heading}</h2>
       <SmokeGraph
-        title={target.name}
+        title={check && check.kind !== 'icmp' ? `${target.name} ${labelOf(check)}` : target.name}
         rangeText={heading}
         points={data?.points ?? []}
         from={bounds.from}

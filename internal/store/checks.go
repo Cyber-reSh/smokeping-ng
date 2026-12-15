@@ -6,15 +6,17 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/brightcolor/smokeping-ng/internal/apperr"
+	"github.com/brightcolor/smokeping-ng/internal/config"
 )
 
 // Check is one measurement attached to a host. StepSeconds 0 means: use the setting check.step_seconds.
 type Check struct {
 	ID          int64          `json:"id"`
 	TargetID    int64          `json:"targetId"`
-	Kind        string         `json:"kind"` // "icmp" in stage 1
+	Kind        string         `json:"kind"` // one of config.CheckKinds
 	StepSeconds int            `json:"stepSeconds"`
 	Enabled     bool           `json:"enabled"`
 	Settings    map[string]any `json:"settings,omitempty"`
@@ -22,8 +24,12 @@ type Check struct {
 
 // CreateCheck adds a check to a host.
 func (s *Store) CreateCheck(ctx context.Context, c Check) (Check, error) {
-	if c.Kind == "" {
-		return Check{}, apperr.New("invalid_kind", "A check needs a kind.", "Use icmp.")
+	if c.Kind == "" || !config.ValidCheckKind(c.Kind) {
+		message := fmt.Sprintf("The check kind %q is not available.", c.Kind)
+		if c.Kind == "" {
+			message = "A check needs a kind."
+		}
+		return Check{}, apperr.New("invalid_kind", message, fmt.Sprintf("Use one of: %s.", strings.Join(config.CheckKinds, ", ")))
 	}
 	if c.StepSeconds < 0 {
 		return Check{}, apperr.New("invalid_step", fmt.Sprintf("The step %d seconds is negative.", c.StepSeconds), "Use 0 for the default or a positive number of seconds.")
@@ -142,4 +148,16 @@ func (s *Store) UpdateCheck(ctx context.Context, id int64, u CheckUpdate) (Check
 		return Check{}, err
 	}
 	return c, nil
+}
+
+// DeleteCheck removes a check together with its rounds, its condensed values and its alarm states.
+func (s *Store) DeleteCheck(ctx context.Context, id int64) error {
+	res, err := s.db.ExecContext(ctx, "DELETE FROM checks WHERE id = ?", id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return apperr.New("check_not_found", fmt.Sprintf("There is no check with the number %d.", id), "Reload the page; the check may have been deleted.")
+	}
+	return nil
 }

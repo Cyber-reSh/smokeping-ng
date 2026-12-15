@@ -409,7 +409,10 @@ func TestProbeOptionsCarryTheCacheAndBufferSettings(t *testing.T) {
 	e := newEnv(t, map[string]probe.Probe{"icmp": &probe.Fake{}}, map[string]string{
 		"probe.icmp.dns_cache_seconds": "77", "probe.icmp.receive_buffer_kb": "512",
 	})
-	o := e.sched.options(spec{kind: "icmp"})
+	o, err := e.sched.options("icmp", "192.0.2.1", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if o.ResolveCacheTTL != 77*time.Second || o.ReceiveBufferBytes != 512*1024 {
 		t.Errorf("options = %+v, want 77 s name cache and a 512 KiB buffer", o)
 	}

@@ -8,11 +8,11 @@ Current version: **0.1.0**. Status: stage 1 (core) is complete; the later stages
 ## What works today
 
 - **The smoke graph.** A median line with shaded bands from the sorted pings of every round, line color by packet loss, gaps and outages visible. Zoom by dragging, custom ranges, logarithmic scale, SmokePing-style legend, PNG export and links that open the same view, hover for exact values, a table view for screen readers. Compare up to 8 hosts in one graph. See [docs/graph.md](docs/graph.md).
-- **Adding an endpoint takes seconds.** Paste a host name, an IP address or a URL. Smokeping-ng extracts the host, resolves it, tests it and proposes a check. One click confirms.
+- **Adding an endpoint takes seconds.** Paste a host name, an IP address or a URL. Smokeping-ng extracts the host, resolves it, tests it and proposes checks for the ping and for every open port (TCP, HTTP, HTTPS). One click confirms.
 - **Ping settings per host.** Pings per round, packet size, IP version, source address and step can be set for a single host. See [docs/ping-settings.md](docs/ping-settings.md).
 - **Bulk import.** Paste a list of hosts, load a file or paste the Targets section of a SmokePing configuration; folders and hosts are created in one go. The old measurements of SmokePing (RRD files) can be taken over, so the graphs keep their history. See [docs/import.md](docs/import.md).
 - **Path trace.** When an alarm starts, Smokeping-ng measures the route to the host hop by hop and adds the path to the notification; a button on the host page does the same on demand. See [docs/traceroute.md](docs/traceroute.md).
-- **ICMP ping checks** with 20 pings per round by default, rolled up for long ranges (3 hours up to 360 days).
+- **Ping, TCP, HTTP and DNS checks** next to each other on one host. Every check gives round-trip times and loss per round and draws the same smoke graph; websites, APIs and MCP servers have presets, and a test button measures one round before you save. Ping rounds hold 20 pings by default. All rounds are rolled up for long ranges (3 hours up to 360 days). See [docs/checks.md](docs/checks.md).
 - **A web interface** with folders, dark mode, setup and sign-in, and a settings page for every behavior of the server.
 - **A REST API** under `/api/v1` for everything the interface does.
 - **Small and fast.** A static binary, SQLite storage, no Perl, no RRDtool, no extra services.
@@ -22,7 +22,7 @@ Current version: **0.1.0**. Status: stage 1 (core) is complete; the later stages
 
 1. Core (done): ICMP, smoke graph, interface, API, service install.
 2. More checks: DNS, HTTP(S) with certificate expiry, TCP, API with response assertions, MCP servers.
-3. Discovery and alerts: alert rules for ping checks (see [docs/alerts.md](docs/alerts.md)) and notifications by
+3. Discovery and alerts: alert rules for every kind of check (see [docs/alerts.md](docs/alerts.md)) and notifications by
    ntfy, Telegram, Mattermost, email, webhook and more (see [docs/notifications.md](docs/notifications.md)) are done;
    watching DNS zones and name lists with an inbox for new hosts comes next.
 4. API tokens, OpenAPI description and the built-in MCP server (read-only by default).

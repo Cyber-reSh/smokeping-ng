@@ -21,6 +21,7 @@ import (
 	"github.com/brightcolor/smokeping-ng/internal/notify"
 	"github.com/brightcolor/smokeping-ng/internal/probe"
 	"github.com/brightcolor/smokeping-ng/internal/scheduler"
+	"github.com/brightcolor/smokeping-ng/internal/secret"
 	"github.com/brightcolor/smokeping-ng/internal/settings"
 	"github.com/brightcolor/smokeping-ng/internal/store"
 )
@@ -30,6 +31,8 @@ type Scheduler interface {
 	Reload(ctx context.Context) error
 	LastError(checkID int64) (string, bool)
 	Health() scheduler.Health
+	Hints(checkID int64) scheduler.Hints
+	Test(ctx context.Context, kind, address string, settings map[string]any) (scheduler.TestResult, error)
 }
 
 // Alerts is the part of the alert engine the API uses: it reads rules and targets again after a change.
@@ -52,12 +55,14 @@ type Deps struct {
 	Auth      *auth.Service
 	Settings  *settings.Manager
 	Scheduler Scheduler
-	Alerts    Alerts          // nil when alarms are not wired, for example in tests
-	Notify    Notifier        // nil when notifications are not wired; the channel paths then answer with a readable error
-	Trace     Tracing         // nil when path traces are not wired; the trace paths then answer trace_disabled
-	Probe     probe.Probe     // used for the test pings when an endpoint is added
-	Resolver  detect.Resolver // nil means the system resolver
-	Web       fs.FS           // the built web interface (index.html and assets/); nil serves a plain notice
+	Alerts    Alerts            // nil when alarms are not wired, for example in tests
+	Notify    Notifier          // nil when notifications are not wired; the channel paths then answer with a readable error
+	Trace     Tracing           // nil when path traces are not wired; the trace paths then answer trace_disabled
+	Sealer    *secret.Cipher    // seals the header values of HTTP checks; nil refuses to save headers
+	Probe     probe.Probe       // used for the test pings when an endpoint is added
+	Resolver  detect.Resolver   // nil means the system resolver
+	Ports     detect.PortProber // nil means a real TCP connection attempt per port
+	Web       fs.FS             // the built web interface (index.html and assets/); nil serves a plain notice
 	Version   string
 	Now       func() time.Time // nil means time.Now
 }
@@ -71,7 +76,8 @@ type server struct {
 var knownPaths = []*regexp.Regexp{
 	regexp.MustCompile(`^/api/v1/(status|setup|session|health|detect|targets|settings|alerts|alert-rules|notification-channels|notification-tests|imports)$`),
 	regexp.MustCompile(`^/api/v1/imports/(preview|rrd|rrd/match)$`),
-	regexp.MustCompile(`^/api/v1/checks/\d+$`),
+	regexp.MustCompile(`^/api/v1/checks/(\d+|test)$`),
+	regexp.MustCompile(`^/api/v1/targets/[^/]+/checks$`),
 	regexp.MustCompile(`^/api/v1/alert-rules/[^/]+$`),
 	regexp.MustCompile(`^/api/v1/notification-channels/[^/]+$`),
 	regexp.MustCompile(`^/api/v1/targets/[^/]+$`),
@@ -89,6 +95,9 @@ func NewServer(d Deps) http.Handler {
 	if d.Resolver == nil {
 		d.Resolver = detect.DefaultResolver
 	}
+	if d.Ports == nil {
+		d.Ports = detect.TCPProber{}
+	}
 	s := &server{Deps: d}
 
 	mux := http.NewServeMux()
@@ -103,7 +112,10 @@ func NewServer(d Deps) http.Handler {
 	mux.HandleFunc("POST /api/v1/targets", s.authed(s.createTarget))
 	mux.HandleFunc("PATCH /api/v1/targets/{id}", s.authed(s.patchTarget))
 	mux.HandleFunc("DELETE /api/v1/targets/{id}", s.authed(s.deleteTarget))
+	mux.HandleFunc("POST /api/v1/targets/{id}/checks", s.authed(s.addCheck))
 	mux.HandleFunc("PATCH /api/v1/checks/{id}", s.authed(s.patchCheck))
+	mux.HandleFunc("DELETE /api/v1/checks/{id}", s.authed(s.deleteCheck))
+	mux.HandleFunc("POST /api/v1/checks/test", s.authed(s.testCheck))
 	mux.HandleFunc("GET /api/v1/targets/{id}/series", s.authed(s.series))
 	mux.HandleFunc("POST /api/v1/targets/{id}/traces", s.authed(s.traceTarget))
 	mux.HandleFunc("GET /api/v1/targets/{id}/traces", s.authed(s.listTraces))

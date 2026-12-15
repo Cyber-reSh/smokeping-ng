@@ -70,3 +70,38 @@ export const UPLOAD_TIMEOUT_MS = 120_000
 /** How long the browser waits for a path trace: the answer comes when the trace is over. The server stops a trace
  *  after (trace.max_hops + 1) times trace.timeout_ms, so this stays above the longest trace the settings allow by default. */
 export const TRACE_TIMEOUT_MS = 120_000
+
+/** Used only when the server's setting probe.http.cert_warn_days cannot be read: a certificate that expires sooner is shown in the warning color. */
+export const FALLBACK_CERT_WARN_DAYS = 14
+
+/** How many points the small graph on the card of a check asks for. */
+export const CARD_GRAPH_POINTS = 120
+
+/** The kinds of check a host can have, in the order of the form. The words go through t(). */
+export const CHECK_KINDS: Array<{ id: string; label: string }> = [
+  { id: 'icmp', label: 'Ping' },
+  { id: 'tcp', label: 'TCP port' },
+  { id: 'http', label: 'Website (HTTP/HTTPS)' },
+  { id: 'dns', label: 'DNS query' },
+]
+
+/** The record types a DNS check can ask for (the server knows the same list). */
+export const DNS_TYPES = ['A', 'AAAA', 'MX', 'TXT', 'CNAME', 'NS', 'SOA', 'SRV', 'PTR']
+
+/** Starting points of the form for a web check. Every preset is a complete set of the http fields. */
+export const CHECK_PRESETS: Array<{ id: string; label: string; fields: Record<string, string> }> = [
+  { id: 'website', label: 'Website', fields: { scheme: 'https', method: 'GET' } },
+  { id: 'api', label: 'API endpoint', fields: { scheme: 'https', method: 'GET', okStatus: '200' } },
+  {
+    id: 'mcp',
+    label: 'MCP server',
+    fields: {
+      scheme: 'https',
+      method: 'POST',
+      headers: 'Content-Type: application/json\nAccept: application/json, text/event-stream',
+      body: '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"smokeping-ng","version":"1"}}}',
+      okStatus: '200',
+      expectText: '"result"',
+    },
+  },
+]

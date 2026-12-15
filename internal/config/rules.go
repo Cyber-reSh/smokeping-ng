@@ -7,6 +7,9 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/brightcolor/smokeping-ng/internal/apperr"
+	"github.com/brightcolor/smokeping-ng/internal/probe"
 )
 
 // ruleError is the result of a failed setting-specific rule.
@@ -133,6 +136,52 @@ func ruleDataSourceName(value string) *ruleError {
 	if !dataSourceNamePattern.MatchString(value) {
 		return &ruleError{fmt.Sprintf("%q is not the name of a data source.", value),
 			"Use 1 to 19 letters, digits, hyphens or underscores, as in the RRD files, for example ping."}
+	}
+	return nil
+}
+
+// ruleResolverAddress accepts the address of a DNS server: an IP address, or an IP address with a port.
+func ruleResolverAddress(value string) *ruleError {
+	if _, err := netip.ParseAddr(value); err == nil {
+		return nil
+	}
+	if _, err := netip.ParseAddrPort(value); err == nil {
+		return nil
+	}
+	return &ruleError{fmt.Sprintf("%q is not the address of a DNS server.", value),
+		"Enter an IP address such as 10.0.0.53, or an address with a port such as 10.0.0.53:5353, or leave the field empty."}
+}
+
+// maxPortListLength is the most ports a port list may hold; every port is tried when an endpoint is added.
+const maxPortListLength = 20
+
+func rulePortList(value string) *ruleError {
+	parts, re := splitStrict(value)
+	if re != nil {
+		return re
+	}
+	if len(parts) > maxPortListLength {
+		return &ruleError{fmt.Sprintf("the list holds %d ports, but at most %d are allowed.", len(parts), maxPortListLength), "Remove the ports you do not need."}
+	}
+	seen := map[int]bool{}
+	for _, p := range parts {
+		n, err := strconv.Atoi(p)
+		if err != nil || n < 1 || n > 65535 {
+			return &ruleError{fmt.Sprintf("%q is not a port from 1 to 65535.", p), "Use whole numbers such as 22, 80, 443."}
+		}
+		if seen[n] {
+			return &ruleError{fmt.Sprintf("the port %d appears twice.", n), "Remove the duplicate."}
+		}
+		seen[n] = true
+	}
+	return nil
+}
+
+// ruleStatusList checks a list of status codes and ranges such as "200-399, 401".
+func ruleStatusList(value string) *ruleError {
+	if _, err := probe.ParseStatusList(value); err != nil {
+		e := err.(*apperr.Error)
+		return &ruleError{e.Message, e.Hint}
 	}
 	return nil
 }

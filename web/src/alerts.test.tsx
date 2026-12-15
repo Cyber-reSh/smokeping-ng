@@ -151,8 +151,64 @@ describe('alarms page', () => {
   })
 })
 
+describe('the kind of check of a rule', () => {
+  beforeEach(() => history.pushState(null, '', '/alerts'))
+  const withDefault = (checkKind: string, extra: Record<string, () => Response> = {}) =>
+    serve({ 'GET /api/v1/alert-rules': json(200, { rules: [rule], defaults: { raiseRounds: 3, clearRounds: 3, maxRounds: 100, checkKind } }), ...extra })
+  const posted = (calls: string[], verb = 'POST /api/v1/alert-rules') => JSON.parse(calls.find((c) => c.startsWith(verb))!.split(' ').slice(2).join(' '))
+
+  it('a new rule starts with the default kind of the server', async () => {
+    withDefault('http')
+    render(<App />)
+    await screen.findByText(/Loss above 20 %/) // the rules and their defaults have loaded
+    fireEvent.click(await screen.findByRole('button', { name: 'Add rule' }))
+    const form = await screen.findByRole('form', { name: 'Add rule' })
+    expect((within(form).getByLabelText('Kind of check') as HTMLSelectElement).value).toBe('http')
+    expect(form.querySelector('.rule-preview')?.textContent).toContain('It looks at HTTP checks only.')
+  })
+
+  it('the rule form sends the chosen kind', async () => {
+    const calls = withDefault('', { 'POST /api/v1/alert-rules': json(201, { rule }) })
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Add rule' }))
+    const form = await screen.findByRole('form', { name: 'Add rule' })
+    const kind = within(form).getByLabelText('Kind of check') as HTMLSelectElement
+    expect([...kind.options].map((o) => o.textContent)).toEqual(['Every kind of check', 'Ping', 'TCP', 'HTTP', 'DNS'])
+    expect(kind.value).toBe('')
+    fireEvent.change(kind, { target: { value: 'tcp' } })
+    expect(form.querySelector('.rule-preview')?.textContent).toContain('It looks at TCP checks only.')
+    fireEvent.submit(form)
+    await waitFor(() => expect(calls.some((c) => c.startsWith('POST /api/v1/alert-rules'))).toBe(true))
+    expect(posted(calls)).toMatchObject({ checkKind: 'tcp', targetId: 0 })
+  })
+
+  it('the rule shows its scope sentence and keeps its kind when edited', async () => {
+    const scoped = { ...rule, checkKind: 'http', sentence: `${rule.sentence} It looks at HTTP checks only.` }
+    const calls = serve({
+      'GET /api/v1/alert-rules': json(200, { rules: [scoped], defaults: { raiseRounds: 3, clearRounds: 3, maxRounds: 100, checkKind: '' } }),
+      'PATCH /api/v1/alert-rules/5': json(200, { rule: scoped }),
+    })
+    render(<App />)
+    expect(await screen.findByText(/It looks at HTTP checks only\./)).toBeTruthy()
+    fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[0] as HTMLElement)
+    const form = await screen.findByRole('form', { name: 'Edit rule' })
+    expect((within(form).getByLabelText('Kind of check') as HTMLSelectElement).value).toBe('http')
+    fireEvent.submit(form)
+    await waitFor(() => expect(calls.some((c) => c.startsWith('PATCH /api/v1/alert-rules/5'))).toBe(true))
+    expect(posted(calls, 'PATCH /api/v1/alert-rules/5')).toMatchObject({ checkKind: 'http' })
+  })
+
+  it('a rule of an older server counts as every kind', async () => {
+    serve()
+    render(<App />)
+    fireEvent.click(await screen.findAllByRole('button', { name: 'Edit' }).then((b) => b[0] as HTMLElement))
+    const form = await screen.findByRole('form', { name: 'Edit rule' })
+    expect((within(form).getByLabelText('Kind of check') as HTMLSelectElement).value).toBe('')
+  })
+})
+
 describe('describe', () => {
-  const base = { name: '', targetId: 0, metric: 'loss' as const, raiseAbove: '20', raiseRounds: '3', clearBelow: '5', clearRounds: '1' }
+  const base = { name: '', targetId: 0, checkKind: '', metric: 'loss' as const, raiseAbove: '20', raiseRounds: '3', clearBelow: '5', clearRounds: '1' }
   it('writes the rule in plain words and stays empty while limits are missing', () => {
     expect(describeRule(base)).toBe('Loss above 20 % for 3 rounds in a row starts an alarm; it ends when the value stays at or below 5 % for 1 round in a row.')
     expect(describeRule({ ...base, raiseAbove: '' })).toBe('')

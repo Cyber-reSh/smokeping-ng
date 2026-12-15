@@ -72,21 +72,22 @@ func (s *server) measuring(w http.ResponseWriter, _ *http.Request, _ auth.User) 
 	writeJSON(w, http.StatusOK, map[string]any{"health": s.Scheduler.Health()})
 }
 
-type checkView struct {
-	store.Check
-	LastError string `json:"lastError,omitempty"`
-}
-
 func (s *server) checkViews(r *http.Request) ([]checkView, error) {
 	checks, err := s.Store.ListChecks(r.Context())
 	if err != nil {
 		return nil, err
 	}
+	targets, err := s.Store.ListTargets(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	address := make(map[int64]string, len(targets))
+	for _, t := range targets {
+		address[t.ID] = t.Address
+	}
 	out := make([]checkView, 0, len(checks))
 	for _, c := range checks {
-		v := checkView{Check: c}
-		v.LastError, _ = s.Scheduler.LastError(c.ID)
-		out = append(out, v)
+		out = append(out, s.view(c, address[c.TargetID]))
 	}
 	return out, nil
 }
@@ -116,16 +117,12 @@ type createTargetRequest struct {
 	Checks   []detect.CheckProposal `json:"checks"`
 }
 
-// knownCheckKinds are the check kinds this version can run.
-var knownCheckKinds = map[string]bool{"icmp": true}
-
 func (s *server) createTarget(w http.ResponseWriter, r *http.Request, _ auth.User) {
 	var req createTargetRequest
 	if err := decode(w, r, &req); err != nil {
 		writeError(w, r, err)
 		return
 	}
-	vals := s.Settings.Current()
 	t := store.Target{ParentID: req.ParentID, Kind: req.Kind, Name: req.Name}
 	var checks []store.Check
 
@@ -146,23 +143,21 @@ func (s *server) createTarget(w http.ResponseWriter, r *http.Request, _ auth.Use
 			proposals = []detect.CheckProposal{{Kind: "icmp"}}
 		}
 		for _, p := range proposals {
-			if !knownCheckKinds[p.Kind] {
-				writeError(w, r, apperr.New("unknown_check_kind",
-					fmt.Sprintf("The check kind %q is not available in this version.", p.Kind), "Use icmp."))
+			if !config.ValidCheckKind(p.Kind) {
+				writeError(w, r, unknownKind(p.Kind))
 				return
 			}
-			step := p.StepSeconds
-			if step != 0 {
-				if err := config.Validate("check.step_seconds", strconv.Itoa(step)); err != nil {
-					writeError(w, r, err)
-					return
-				}
-				// A step equal to the setting is stored as 0, so the check keeps following the setting.
-				if step == vals.Int("check.step_seconds") {
-					step = 0
-				}
+			step, err := s.normalizeStep(p.StepSeconds)
+			if err != nil {
+				writeError(w, r, err)
+				return
 			}
-			checks = append(checks, store.Check{Kind: p.Kind, StepSeconds: step, Enabled: true})
+			own, err := s.prepareSettings(p.Kind, host, p.Settings, nil, true)
+			if err != nil {
+				writeError(w, r, err)
+				return
+			}
+			checks = append(checks, store.Check{Kind: p.Kind, StepSeconds: step, Enabled: true, Settings: own})
 		}
 	default:
 		writeError(w, r, apperr.New("invalid_kind", fmt.Sprintf("The kind %q is unknown.", req.Kind), "Use folder or host."))
@@ -183,7 +178,7 @@ func (s *server) createTarget(w http.ResponseWriter, r *http.Request, _ auth.Use
 			writeError(w, r, err)
 			return
 		}
-		made = append(made, checkView{Check: saved})
+		made = append(made, s.view(saved, created.Address))
 	}
 	s.reloadScheduler(r.Context())
 	writeJSON(w, http.StatusCreated, map[string]any{"target": created, "checks": made})
@@ -232,7 +227,7 @@ type patchCheckRequest struct {
 	Settings    *map[string]any `json:"settings"`
 }
 
-// patchCheck changes the step, the switch or the own ping settings of a check. Settings replace the whole set
+// patchCheck changes the step, the switch or the own settings of a check. Settings replace the whole set
 // of own settings; an empty object makes the check follow the global settings again.
 func (s *server) patchCheck(w http.ResponseWriter, r *http.Request, _ auth.User) {
 	id, err := parseID(r)
@@ -247,20 +242,25 @@ func (s *server) patchCheck(w http.ResponseWriter, r *http.Request, _ auth.User)
 	}
 	update := store.CheckUpdate{Enabled: req.Enabled}
 	if req.StepSeconds != nil {
-		step := *req.StepSeconds
-		if step != 0 {
-			if err := config.Validate("check.step_seconds", strconv.Itoa(step)); err != nil {
-				writeError(w, r, err)
-				return
-			}
-			if step == s.Settings.Current().Int("check.step_seconds") {
-				step = 0 // equal to the setting: keep following it
-			}
+		step, err := s.normalizeStep(*req.StepSeconds)
+		if err != nil {
+			writeError(w, r, err)
+			return
 		}
 		update.StepSeconds = &step
 	}
 	if req.Settings != nil {
-		own, err := config.NormalizeCheckSettings(*req.Settings)
+		existing, err := s.Store.GetCheck(r.Context(), id)
+		if err != nil {
+			writeError(w, r, err)
+			return
+		}
+		host, err := s.Store.GetTarget(r.Context(), existing.TargetID)
+		if err != nil {
+			writeError(w, r, err)
+			return
+		}
+		own, err := s.prepareSettings(existing.Kind, host.Address, *req.Settings, existing.Settings, true)
 		if err != nil {
 			writeError(w, r, err)
 			return
@@ -272,8 +272,13 @@ func (s *server) patchCheck(w http.ResponseWriter, r *http.Request, _ auth.User)
 		writeError(w, r, err)
 		return
 	}
+	host, err := s.Store.GetTarget(r.Context(), c.TargetID)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
 	s.reloadScheduler(r.Context())
-	writeJSON(w, http.StatusOK, map[string]any{"check": checkView{Check: c}})
+	writeJSON(w, http.StatusOK, map[string]any{"check": s.view(c, host.Address)})
 }
 
 func (s *server) deleteTarget(w http.ResponseWriter, r *http.Request, _ auth.User) {
@@ -298,7 +303,7 @@ func (s *server) detect(w http.ResponseWriter, r *http.Request, _ auth.User) {
 		writeError(w, r, err)
 		return
 	}
-	sg, err := detect.Suggest(r.Context(), req.Input, s.Resolver, s.Probe, s.Settings.Current())
+	sg, err := detect.Suggest(r.Context(), req.Input, s.Resolver, s.Probe, s.Ports, s.Settings.Current())
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -348,10 +353,25 @@ func (s *server) series(w http.ResponseWriter, r *http.Request, _ auth.User) {
 		return
 	}
 	var chosen *store.Check
+	if raw := r.URL.Query().Get("check"); raw != "" {
+		want, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || want < 1 {
+			writeError(w, r, apperr.New("invalid_check", fmt.Sprintf("The value %q for check is not the number of a check.", raw), "Pass the number of a check of this host."))
+			return
+		}
+		for i := range checks {
+			if checks[i].ID == want && checks[i].TargetID == id {
+				chosen = &checks[i]
+			}
+		}
+		if chosen == nil {
+			writeError(w, r, apperr.New("check_not_found", fmt.Sprintf("The host %q has no check with the number %d.", t.Name, want), "Open the host again to see its checks."))
+			return
+		}
+	}
 	for i := range checks {
-		if checks[i].TargetID == id && checks[i].Enabled {
+		if chosen == nil && checks[i].TargetID == id && checks[i].Enabled {
 			chosen = &checks[i]
-			break
 		}
 	}
 	if chosen == nil {
@@ -404,12 +424,26 @@ func (s *server) series(w http.ResponseWriter, r *http.Request, _ auth.User) {
 		"targetId": id, "checkId": chosen.ID, "bucketSeconds": series.BucketSeconds,
 		"from": from, "to": to, "points": series.Points, "lastError": lastErr,
 		// What the check measures, for the legend under the graph: "20 ICMP echo pings every 30 s".
-		"probe": probeView(*chosen, vals, step),
+		"probe": probeView(*chosen, vals, step, t.Address),
 	})
 }
 
 // probeView describes what a check measures: its own settings where it has them, the global ones otherwise.
-func probeView(c store.Check, vals config.Values, step int) map[string]any {
+func probeView(c store.Check, vals config.Values, step int, address string) map[string]any {
+	if c.Kind != "icmp" {
+		count := 0
+		switch c.Kind {
+		case "tcp":
+			count = config.ResolveTCP(c.Settings, vals).Count
+		case "http":
+			count = config.ResolveHTTP(c.Settings, vals).Count
+		case "dns":
+			count = config.ResolveDNS(c.Settings, vals).Count
+		}
+		return map[string]any{
+			"kind": c.Kind, "count": count, "stepSeconds": step, "label": config.CheckLabel(c.Kind, c.Settings, address),
+		}
+	}
 	eff := config.ParseCheckSettings(c.Settings).Resolve(vals)
 	version := "auto"
 	if eff.IPVersion != 0 {
