@@ -1,17 +1,21 @@
 # Installing Smokeping-ng
 
 Smokeping-ng sends ICMP echo requests (pings), so the program needs the permission to do that. Each method below
-takes care of it.
+takes care of it. The path trace (see [traceroute.md](traceroute.md)) additionally needs the capability `CAP_NET_RAW`:
+the Docker image and the service from `spng install` have it, a single file run by hand gets it with
+`sudo setcap cap_net_raw+ep /usr/local/bin/spng`.
 
 ## Docker
 
 ```sh
 docker run -d --name spng --restart unless-stopped -p 8080:8080 -v spng-data:/data \
-  --sysctl net.ipv4.ping_group_range="0 2147483647" \
+  --sysctl net.ipv4.ping_group_range="0 2147483647" --cap-add NET_RAW \
   ghcr.io/brightcolor/smokeping-ng
 ```
 
-The image runs as an unprivileged user. The `sysctl` option lets that user send pings. A ready Compose file is
+The image runs as an unprivileged user. The `sysctl` option lets that user send pings. `--cap-add NET_RAW` lets it
+open the raw sockets of the [path trace](traceroute.md); Docker grants that capability by default, and a container
+that drops all capabilities needs this option, otherwise the program does not start. A ready Compose file is
 [docker-compose.yml](../docker-compose.yml). The database lives in the volume at `/data`.
 
 Settings can be given as environment variables: `SPNG_` plus the setting name in capitals with dots replaced by

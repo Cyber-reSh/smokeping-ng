@@ -154,7 +154,7 @@ func TestAlertsShowActiveAlarmsAndHistoryWithNames(t *testing.T) {
 	}
 	at := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
 	ev := store.AlertEvent{At: at, Kind: store.EventRaised, RuleID: rule.ID, RuleName: "Loss", TargetID: tid, TargetName: "router", Value: 50, Message: "Loss on \"router\" is 50 %."}
-	if err := h.st.RaiseAlert(context.Background(), store.AlertState{RuleID: rule.ID, CheckID: cid, Since: at, Value: 50, Message: ev.Message}, ev); err != nil {
+	if _, err := h.st.RaiseAlert(context.Background(), store.AlertState{RuleID: rule.ID, CheckID: cid, Since: at, Value: 50, Message: ev.Message}, ev); err != nil {
 		t.Fatal(err)
 	}
 	resp, out := h.call("GET", "/api/v1/alerts", nil)

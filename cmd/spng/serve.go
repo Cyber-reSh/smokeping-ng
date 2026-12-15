@@ -24,6 +24,7 @@ import (
 	"github.com/brightcolor/smokeping-ng/internal/settings"
 	"github.com/brightcolor/smokeping-ng/internal/store"
 	"github.com/brightcolor/smokeping-ng/internal/svc"
+	"github.com/brightcolor/smokeping-ng/internal/trace"
 	"github.com/brightcolor/smokeping-ng/web"
 )
 
@@ -116,16 +117,21 @@ func serveUntil(ctx context.Context, configFile string, out io.Writer) int {
 		return fail(out, err)
 	}
 	notifier := notify.New(st, notify.Shoutrrr{}, sealer, vals, time.Now)
-	alarms.SetSink(notifier.Event)
+	tracer := trace.NewService(st, trace.NewRaw(), vals, time.Now)
+	defer tracer.Close()
+	notifier.SetPaths(tracer)
+	alarms.AddMaintainer(tracer.Maintain)
+	alarms.SetSink(alarmSink(tracer, notifier))
 	mgr.OnChange(func(v config.Values) {
 		authSvc.SetValues(v)
 		sched.SetValues(v)
 		alarms.SetValues(v)
 		notifier.SetValues(v)
+		tracer.SetValues(v)
 	})
 
 	handler := api.NewServer(api.Deps{
-		Store: st, Auth: authSvc, Settings: mgr, Scheduler: sched, Alerts: alarms, Notify: notifier, Probe: icmp, Web: web.FS(), Version: version,
+		Store: st, Auth: authSvc, Settings: mgr, Scheduler: sched, Alerts: alarms, Notify: notifier, Trace: tracer, Probe: icmp, Web: web.FS(), Version: version,
 	})
 
 	listen := vals.String("server.listen")
@@ -166,6 +172,15 @@ func serveUntil(ctx context.Context, configFile string, out io.Writer) int {
 	defer cancel()
 	_ = srv.Shutdown(shutdown)
 	return 0
+}
+
+// alarmSink hands every alarm that starts or ends on: first to the trace service, so that a trace begins at
+// once, then to the notifications, which wait a little for the trace of a started alarm.
+func alarmSink(tracer interface{ OnAlarm(store.AlertEvent) }, notifier interface{ Event(store.AlertEvent) }) func(store.AlertEvent) {
+	return func(ev store.AlertEvent) {
+		tracer.OnAlarm(ev)
+		notifier.Event(ev)
+	}
 }
 
 // setupCode prints the one-time code for the first-run setup.

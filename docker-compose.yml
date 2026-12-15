@@ -10,6 +10,9 @@ services:
     # Lets the unprivileged user in the container send ICMP echo requests (pings).
     sysctls:
       net.ipv4.ping_group_range: "0 2147483647"
+    # Lets the unprivileged user measure the path to a host (trace). Pings work without it.
+    cap_add:
+      - NET_RAW
     # Settings can be given as environment variables: SPNG_ plus the setting name in capitals, dots as underscores.
     environment:
       SPNG_CHECK_STEP_SECONDS: "30"

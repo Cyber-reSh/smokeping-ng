@@ -218,7 +218,10 @@ export function Alerts() {
                   <td>{when(e.at)}</td>
                   <td><span class={`badge ${e.kind === 'raised' ? 'badge-bad' : 'badge-ok'}`}>{e.kind === 'raised' ? t('Started') : t('Ended')}</span></td>
                   <td>{e.targetName}</td>
-                  <td class="sentence">{e.message}</td>
+                  <td class="sentence">
+                    {e.message}
+                    {e.traceId > 0 && <> <a class="small" href={`/targets/${e.targetId}?trace=${e.traceId}`} onClick={linkClick}>{t('Show path')}</a></>}
+                  </td>
                 </tr>
               ))}
             </tbody>

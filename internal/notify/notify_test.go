@@ -476,3 +476,158 @@ func TestSummaryBodyCountsWhatItDoesNotName(t *testing.T) {
 		t.Errorf("body = %q", body)
 	}
 }
+
+// fakePaths records what the service asks for and answers with fixed texts per alarm number.
+type fakePaths struct {
+	mu    sync.Mutex
+	texts map[int64]string
+	asked []int64
+	waits []time.Duration
+}
+
+func (p *fakePaths) Summary(_ context.Context, eventID int64, wait time.Duration) string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.asked = append(p.asked, eventID)
+	p.waits = append(p.waits, wait)
+	return p.texts[eventID]
+}
+
+func (p *fakePaths) askedCount() int { p.mu.Lock(); defer p.mu.Unlock(); return len(p.asked) }
+
+func TestRaisedAlarmCarriesThePath(t *testing.T) {
+	f := newFixture(t, map[string]string{"trace.notification_wait_seconds": "3"})
+	f.channel("A", "ntfy://ntfy.sh/a")
+	p := &fakePaths{texts: map[int64]string{42: "Path to 10.0.0.1: 3 hops, no problem on the way."}}
+	f.svc.SetPaths(p)
+	ev := raised
+	ev.ID = 42
+	f.svc.deliver(context.Background(), ev)
+	if f.fs.count() != 1 {
+		t.Fatalf("sent %d, want 1", f.fs.count())
+	}
+	if want := Body(ev) + "\nPath to 10.0.0.1: 3 hops, no problem on the way."; f.fs.sent[0].body != want {
+		t.Errorf("body = %q, want %q", f.fs.sent[0].body, want)
+	}
+	if len(p.asked) != 1 || p.asked[0] != 42 || p.waits[0] != 3*time.Second {
+		t.Errorf("the service asks for alarm 42 and waits as long as the setting says: %v %v", p.asked, p.waits)
+	}
+}
+
+func TestWaitFollowsTheSettingAlsoWhenZero(t *testing.T) {
+	f := newFixture(t, map[string]string{"trace.notification_wait_seconds": "0"})
+	f.channel("A", "ntfy://ntfy.sh/a")
+	p := &fakePaths{texts: map[int64]string{}}
+	f.svc.SetPaths(p)
+	ev := raised
+	ev.ID = 7
+	f.svc.deliver(context.Background(), ev)
+	if len(p.waits) != 1 || p.waits[0] != 0 {
+		t.Fatalf("a wait of 0 seconds is passed on as 0: %v", p.waits)
+	}
+}
+
+func TestEmptyPathChangesNothing(t *testing.T) {
+	f := newFixture(t, nil)
+	f.channel("A", "ntfy://ntfy.sh/a")
+	f.svc.SetPaths(&fakePaths{texts: map[int64]string{}})
+	ev := raised
+	ev.ID = 5
+	f.svc.deliver(context.Background(), ev)
+	if f.fs.sent[0].body != Body(ev) {
+		t.Errorf("without a path the message stays as it was: %q", f.fs.sent[0].body)
+	}
+}
+
+func TestEndedAlarmHasNoPath(t *testing.T) {
+	f := newFixture(t, nil)
+	f.channel("A", "ntfy://ntfy.sh/a")
+	p := &fakePaths{texts: map[int64]string{9: "Path to x: y"}}
+	f.svc.SetPaths(p)
+	ended := raised
+	ended.Kind, ended.ID = store.EventCleared, 9
+	f.svc.deliver(context.Background(), ended)
+	if p.askedCount() != 0 || f.fs.sent[0].body != Body(ended) {
+		t.Errorf("an alarm that ends is announced without a path: asked %d, body %q", p.askedCount(), f.fs.sent[0].body)
+	}
+}
+
+func TestGroupedSummaryHasNoPath(t *testing.T) {
+	f := newFixture(t, map[string]string{"notify.group_threshold": "3"})
+	f.channel("A", "ntfy://ntfy.sh/a")
+	p := &fakePaths{texts: map[int64]string{}}
+	for i := 0; i < 10; i++ {
+		p.texts[int64(i+1)] = "Path to somewhere"
+	}
+	f.svc.SetPaths(p)
+	var batch []store.AlertEvent
+	for i := 0; i < 5; i++ {
+		ev := alarm(store.EventRaised, i)
+		ev.ID = int64(i + 1)
+		batch = append(batch, ev)
+	}
+	f.svc.deliverBatch(context.Background(), batch)
+	if f.fs.count() != 1 || p.askedCount() != 0 || strings.Contains(f.fs.sent[0].body, "Path to") {
+		t.Errorf("five alarms over the threshold of three become one summary without paths: sent %d, asked %d, %q", f.fs.count(), p.askedCount(), f.fs.sent[0].body)
+	}
+}
+
+func TestIndividualAlarmsOfABatchEachGetTheirPath(t *testing.T) {
+	f := newFixture(t, map[string]string{"notify.group_threshold": "3"})
+	f.channel("A", "ntfy://ntfy.sh/a")
+	p := &fakePaths{texts: map[int64]string{1: "Path to one", 2: "Path to two"}}
+	f.svc.SetPaths(p)
+	a, b := alarm(store.EventRaised, 0), alarm(store.EventRaised, 1)
+	a.ID, b.ID = 1, 2
+	f.svc.deliverBatch(context.Background(), []store.AlertEvent{a, b})
+	if f.fs.count() != 2 || !strings.HasSuffix(f.fs.sent[0].body, "\nPath to one") || !strings.HasSuffix(f.fs.sent[1].body, "\nPath to two") {
+		t.Errorf("each alarm carries its own path: %+v", f.fs.sent)
+	}
+}
+
+func TestNoPathSourceMeansNoPath(t *testing.T) {
+	f := newFixture(t, nil)
+	f.channel("A", "ntfy://ntfy.sh/a")
+	f.svc.deliver(context.Background(), raised)
+	if f.fs.sent[0].body != Body(raised) {
+		t.Errorf("body = %q", f.fs.sent[0].body)
+	}
+}
+
+// slowPaths stands for traces that are not ready: every question waits for the whole time it may wait.
+type slowPaths struct {
+	mu    sync.Mutex
+	waits []time.Duration
+}
+
+func (p *slowPaths) Summary(ctx context.Context, _ int64, wait time.Duration) string {
+	p.mu.Lock()
+	p.waits = append(p.waits, wait)
+	p.mu.Unlock()
+	select {
+	case <-time.After(wait):
+	case <-ctx.Done():
+	}
+	return ""
+}
+
+func TestAWholeBatchWaitsOnlyOnceForTheTraces(t *testing.T) {
+	f := newFixture(t, map[string]string{"notify.group_threshold": "5", "trace.notification_wait_seconds": "1"})
+	f.channel("A", "ntfy://ntfy.sh/a")
+	p := &slowPaths{}
+	f.svc.SetPaths(p)
+	var batch []store.AlertEvent
+	for i := 0; i < 4; i++ {
+		ev := alarm(store.EventRaised, i)
+		ev.ID = int64(i + 1)
+		batch = append(batch, ev)
+	}
+	start := time.Now()
+	f.svc.deliverBatch(context.Background(), batch)
+	if took := time.Since(start); took > 1800*time.Millisecond {
+		t.Errorf("four alarms with slow traces took %v; the batch may wait for the traces once (trace.notification_wait_seconds = 1)", took)
+	}
+	if f.fs.count() != 4 {
+		t.Errorf("every alarm is still announced: sent %d", f.fs.count())
+	}
+}

@@ -170,47 +170,55 @@ func (s *Store) ListAlertStates(ctx context.Context) ([]AlertState, error) {
 	return out, rows.Err()
 }
 
-// RaiseAlert records that an alarm started: the active state and the history entry are saved together.
-func (s *Store) RaiseAlert(ctx context.Context, st AlertState, ev AlertEvent) error {
+// RaiseAlert records that an alarm started: the active state and the history entry are saved together. It
+// returns the number of the history entry.
+func (s *Store) RaiseAlert(ctx context.Context, st AlertState, ev AlertEvent) (int64, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer tx.Rollback()
 	if _, err := tx.ExecContext(ctx, "INSERT OR REPLACE INTO alert_states (rule_id, check_id, since, value, message) VALUES (?, ?, ?, ?, ?)",
 		st.RuleID, st.CheckID, st.Since.UnixMilli(), st.Value, st.Message); err != nil {
-		return err
+		return 0, err
 	}
-	if err := insertEvent(ctx, tx, ev); err != nil {
-		return err
+	id, err := insertEvent(ctx, tx, ev)
+	if err != nil {
+		return 0, err
 	}
-	return tx.Commit()
+	return id, tx.Commit()
 }
 
-// ClearAlert records that an alarm ended: the active state is removed and the history entry is saved.
-func (s *Store) ClearAlert(ctx context.Context, ruleID, checkID int64, ev AlertEvent) error {
+// ClearAlert records that an alarm ended: the active state is removed and the history entry is saved. It
+// returns the number of the history entry.
+func (s *Store) ClearAlert(ctx context.Context, ruleID, checkID int64, ev AlertEvent) (int64, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer tx.Rollback()
 	if _, err := tx.ExecContext(ctx, "DELETE FROM alert_states WHERE rule_id = ? AND check_id = ?", ruleID, checkID); err != nil {
-		return err
+		return 0, err
 	}
-	if err := insertEvent(ctx, tx, ev); err != nil {
-		return err
+	id, err := insertEvent(ctx, tx, ev)
+	if err != nil {
+		return 0, err
 	}
-	return tx.Commit()
+	return id, tx.Commit()
 }
 
-func insertEvent(ctx context.Context, tx *sql.Tx, ev AlertEvent) error {
+// insertEvent saves a history entry and returns its number.
+func insertEvent(ctx context.Context, tx *sql.Tx, ev AlertEvent) (int64, error) {
 	if ev.Kind != EventRaised && ev.Kind != EventCleared {
-		return fmt.Errorf("unknown alert event kind %q", ev.Kind)
+		return 0, fmt.Errorf("unknown alert event kind %q", ev.Kind)
 	}
-	_, err := tx.ExecContext(ctx,
+	res, err := tx.ExecContext(ctx,
 		"INSERT INTO alert_events (at, kind, rule_id, rule_name, target_id, target_name, value, message) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
 		ev.At.UnixMilli(), ev.Kind, ev.RuleID, ev.RuleName, ev.TargetID, ev.TargetName, ev.Value, ev.Message)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return res.LastInsertId()
 }
 
 // ListAlertEvents returns the newest history entries first, at most limit.

@@ -28,6 +28,11 @@ The title says "Alarm started: Core / router" or "Alarm ended: Core / router". T
 alarms page and adds the name of the rule and the time (UTC). Each channel has a switch for messages when an alarm
 ends. A channel that is turned off receives nothing.
 
+A message about a started alarm adds one line with the path to the host, for example `Path to 192.0.2.10: 7 hops.
+First problem at hop 4 (p-fra.example.net): Loss from this hop on.` The message waits up to
+`trace.notification_wait_seconds` for the trace and goes out without the line when the trace is not ready.
+See [traceroute.md](traceroute.md).
+
 ## Where the address is kept
 
 An address holds tokens and passwords. It is stored encrypted in the database (AES-256-GCM) and is never shown again
