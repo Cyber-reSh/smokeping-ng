@@ -46,6 +46,10 @@ func Validate(r store.AlertRule, vals config.Values) error {
 		return apperr.New("invalid_rounds", fmt.Sprintf("%d rounds in a row are not allowed to start an alarm.", r.RaiseRounds),
 			fmt.Sprintf("Enter a number from 1 to %d. The highest number is the setting alerts.max_rounds.", maxRounds))
 	}
+	if r.CheckKind != "" && !config.ValidCheckKind(r.CheckKind) {
+		return apperr.New("invalid_check_kind", fmt.Sprintf("The check kind %q is not available for alarms.", r.CheckKind),
+			fmt.Sprintf("Use one of: %s. Leave it empty to cover every kind of check.", strings.Join(config.CheckKinds, ", ")))
+	}
 	if r.ClearRounds < 1 || r.ClearRounds > maxRounds {
 		return apperr.New("invalid_rounds", fmt.Sprintf("%d rounds in a row are not allowed to end an alarm.", r.ClearRounds),
 			fmt.Sprintf("Enter a number from 1 to %d. The highest number is the setting alerts.max_rounds.", maxRounds))
@@ -72,7 +76,23 @@ func Sentence(r store.AlertRule) string {
 	}
 	fmt.Fprintf(&b, " for %s in a row starts an alarm; it ends when the value stays at or below %s%s for %s in a row.",
 		rounds(r.RaiseRounds), num(r.ClearBelow), unit(r.Metric), rounds(r.ClearRounds))
+	b.WriteString(" " + scope(r.CheckKind))
 	return b.String()
+}
+
+// scope says which checks a rule looks at.
+func scope(kind string) string {
+	switch kind {
+	case "icmp":
+		return "It looks at ping checks only."
+	case "tcp":
+		return "It looks at TCP checks only."
+	case "http":
+		return "It looks at HTTP checks only."
+	case "dns":
+		return "It looks at DNS checks only."
+	}
+	return "It looks at every kind of check."
 }
 
 func rounds(n int) string {

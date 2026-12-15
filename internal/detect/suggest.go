@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"strconv"
 
 	"github.com/brightcolor/smokeping-ng/internal/apperr"
 	"github.com/brightcolor/smokeping-ng/internal/config"
@@ -24,6 +25,9 @@ type CheckProposal struct {
 	Kind        string `json:"kind"`
 	StepSeconds int    `json:"stepSeconds"`
 	Count       int    `json:"count"`
+	Label       string `json:"label"` // what a person sees: "Ping", "TCP 22", "HTTPS /"
+	// Settings are the own settings of the check, for example {"port": 22} for a TCP check.
+	Settings map[string]any `json:"settings,omitempty"`
 }
 
 // Suggestion is what the interface shows after a person typed an endpoint.
@@ -36,14 +40,17 @@ type Suggestion struct {
 	Notes     []string        `json:"notes,omitempty"` // readable remarks, for example why a proposal is made although the host is silent
 }
 
-// Suggest examines what was typed and proposes checks. Stage 1 proposes one ping check, taking step and packet
-// count from the settings check.step_seconds and probe.icmp.count. It resolves the name, applies the setting
-// target.allowed_networks and sends a few test pings (setting detect.ping_count).
+// Suggest examines what was typed and proposes checks. It resolves the name, applies the setting
+// target.allowed_networks and sends a few test pings (setting detect.ping_count). The ping check is always
+// proposed, taking step and packet count from the settings check.step_seconds and probe.icmp.count. Then it asks
+// the ports of the setting detect.ports at the same time and adds a check for every open one: an HTTPS check for
+// the ports of detect.https_ports, an HTTP check for those of detect.http_ports and a TCP check for the rest.
+// ports may be nil, which skips this step.
 //
 // A host that does not answer still gets a proposal, with a note; a problem with the test ping itself ends up in
 // the notes as well. Only a name that cannot be resolved, a network that is not allowed or an unreadable
 // input stop Suggest with an error.
-func Suggest(ctx context.Context, input string, r Resolver, p probe.Probe, vals config.Values) (Suggestion, error) {
+func Suggest(ctx context.Context, input string, r Resolver, p probe.Probe, ports PortProber, vals config.Values) (Suggestion, error) {
 	host, err := Normalize(input)
 	if err != nil {
 		return Suggestion{}, err
@@ -87,6 +94,7 @@ func Suggest(ctx context.Context, input string, r Resolver, p probe.Probe, vals 
 		PacketInterval: vals.Duration("probe.icmp.packet_interval_ms"),
 		Timeout:        vals.Duration("probe.icmp.timeout_ms"),
 	})
+	pingFailed := false
 	switch {
 	case ctx.Err() != nil:
 		return Suggestion{}, ctx.Err()
@@ -95,41 +103,80 @@ func Suggest(ctx context.Context, input string, r Resolver, p probe.Probe, vals 
 	case len(res.RTTs) > 0:
 		s.Reachable = true
 	default:
-		s.Notes = append(s.Notes, "The host did not answer the test pings. It may block pings or be switched off. "+
-			"You can still add it; the graph will show what happens over time.")
+		pingFailed = true
 	}
 
-	s.Checks = []CheckProposal{{
-		Kind:        "icmp",
-		StepSeconds: int(vals.Duration("check.step_seconds").Seconds()),
-		Count:       vals.Int("probe.icmp.count"),
-	}}
+	step := int(vals.Duration("check.step_seconds").Seconds())
+	s.Checks = []CheckProposal{{Kind: "icmp", StepSeconds: step, Count: vals.Int("probe.icmp.count"), Label: "Ping"}}
+
+	var open []int
+	if ports != nil {
+		open = openPorts(ctx, ports, s.Addresses[0], vals)
+		if ctx.Err() != nil {
+			return Suggestion{}, ctx.Err()
+		}
+	}
+	https, http := portList(vals, "detect.https_ports"), portList(vals, "detect.http_ports")
+	for _, port := range open {
+		s.Checks = append(s.Checks, proposalFor(port, https, http, step, host, vals))
+	}
+	if len(open) > 0 {
+		s.Reachable = true
+	}
+	if pingFailed {
+		if len(open) > 0 {
+			s.Notes = append(s.Notes, "The host does not answer pings, but "+portsOpen(open)+".")
+		} else {
+			s.Notes = append(s.Notes, "The host did not answer the test pings. It may block pings or be switched off. "+
+				"You can still add it; the graph will show what happens over time.")
+		}
+	}
 	return s, nil
+}
+
+// proposalFor makes the check that fits an open port.
+func proposalFor(port int, https, http []int, step int, host string, vals config.Values) CheckProposal {
+	switch {
+	case contains(https, port) || contains(http, port):
+		scheme := "http"
+		if contains(https, port) {
+			scheme = "https"
+		}
+		settings := map[string]any{"scheme": scheme, "port": port}
+		return CheckProposal{Kind: "http", StepSeconds: step, Count: vals.Int("probe.http.count"), Settings: settings,
+			Label: config.CheckLabel("http", settings, host)}
+	default:
+		settings := map[string]any{"port": port}
+		return CheckProposal{Kind: "tcp", StepSeconds: step, Count: vals.Int("probe.tcp.count"), Settings: settings,
+			Label: config.CheckLabel("tcp", settings, host)}
+	}
+}
+
+// portsOpen writes "port 443 is open" or "ports 22, 443 are open".
+func portsOpen(open []int) string {
+	if len(open) == 1 {
+		return "port " + strconv.Itoa(open[0]) + " is open"
+	}
+	text := ""
+	for i, p := range open {
+		if i > 0 {
+			text += ", "
+		}
+		text += strconv.Itoa(p)
+	}
+	return "ports " + text + " are open"
 }
 
 // filterAllowed keeps the addresses inside the allowed networks. An empty list allows every address.
 func filterAllowed(addrs []netip.Addr, networks []string) ([]netip.Addr, error) {
-	if len(networks) == 0 {
-		return addrs, nil
-	}
-	prefixes := make([]netip.Prefix, 0, len(networks))
-	for _, n := range networks {
-		p, err := netip.ParsePrefix(n)
-		if err != nil {
-			return nil, apperr.New("invalid_setting",
-				fmt.Sprintf("target.allowed_networks contains %q, which is not a network in CIDR notation.", n),
-				"Correct the setting, for example 10.0.0.0/8.")
-		}
-		prefixes = append(prefixes, p)
+	guard, err := probe.NetworkGuard(networks)
+	if err != nil {
+		return nil, err
 	}
 	var out []netip.Addr
 	for _, a := range addrs {
-		plain := a.WithZone("").Unmap()
-		for _, p := range prefixes {
-			if p.Contains(plain) {
-				out = append(out, a)
-				break
-			}
+		if guard(a) == nil {
+			out = append(out, a)
 		}
 	}
 	return out, nil

@@ -1,0 +1,216 @@
+package probe
+
+import (
+	"bytes"
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/netip"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/brightcolor/smokeping-ng/internal/apperr"
+)
+
+type httpProbe struct{}
+
+// NewHTTP returns the probe of HTTP and HTTPS checks. A round sends Count requests one after the other. The time
+// of a request runs from its start (name lookup, connection and TLS included) to the end of the answer header, so
+// a slow body does not count. An answer counts when its status is accepted and, if the check asks for a text, the
+// text occurs in the first MaxBodyBytes of the body; everything else is lost, with the reason in Result.Note.
+func NewHTTP() Probe { return httpProbe{} }
+
+// tooManyRedirects ends a request that was sent on more redirects than the check allows.
+type tooManyRedirects struct{ limit int }
+
+func (e tooManyRedirects) Error() string { return fmt.Sprintf("More than %d redirects.", e.limit) }
+
+// Run implements Probe.
+func (httpProbe) Run(ctx context.Context, address string, o Options) (Result, error) {
+	if err := ctx.Err(); err != nil {
+		return Result{}, err
+	}
+	req := o.HTTP
+	if req == nil {
+		return Result{}, apperr.New("no_http_request", "The HTTP check has no request to send.", "Open the check and save it again.")
+	}
+	if err := checkSourceAddress(o.SourceAddress); err != nil {
+		return Result{}, err
+	}
+	dialer, err := GuardedDialer(o.Guard, o.IPVersion, o.SourceAddress, o.Timeout)
+	if err != nil {
+		return Result{}, err
+	}
+	tlsConf := &tls.Config{InsecureSkipVerify: !req.VerifyCertificate}
+	if _, err := netip.ParseAddr(address); err == nil {
+		tlsConf.ServerName = req.ServerName // an IP address carries no name for the certificate
+	}
+	transport := &http.Transport{
+		DialContext:         dialer.DialContext,
+		TLSClientConfig:     tlsConf,
+		TLSHandshakeTimeout: o.Timeout,
+		DisableKeepAlives:   true, // every request shows the full way, connection and TLS included
+	}
+	defer transport.CloseIdleConnections()
+	client := &http.Client{Transport: transport, CheckRedirect: func(next *http.Request, via []*http.Request) error {
+		if next.URL.Hostname() != via[0].URL.Hostname() {
+			leaveCredentialsBehind(next)
+		}
+		switch {
+		case req.FollowRedirects <= 0:
+			return http.ErrUseLastResponse
+		case len(via) > req.FollowRedirects:
+			return tooManyRedirects{req.FollowRedirects}
+		}
+		return nil
+	}}
+	target := url.URL{Scheme: req.Scheme, Host: net.JoinHostPort(address, strconv.Itoa(req.Port)), Path: req.Path}
+	if path, query, ok := strings.Cut(req.Path, "?"); ok {
+		target.Path, target.RawQuery = path, query
+	}
+
+	res := Result{Sent: o.Count}
+	for i := 0; i < o.Count; i++ {
+		if i > 0 {
+			if err := sleep(ctx, o.PacketInterval); err != nil {
+				return Result{}, err
+			}
+		}
+		took, expires, why, err := oneRequest(ctx, client, target.String(), req, o.Timeout)
+		if ctx.Err() != nil {
+			return Result{}, ctx.Err()
+		}
+		if !expires.IsZero() {
+			res.CertExpires = expires
+		}
+		switch {
+		case err != nil && i == 0 && isUnresolvable(err):
+			return Result{}, ErrHostUnresolvable
+		case err != nil:
+			res.Note = describeHTTPError(err, o.Timeout)
+		case why != "":
+			res.Note = why
+		default:
+			res.RTTs = append(res.RTTs, took)
+		}
+	}
+	return res, nil
+}
+
+// leaveCredentialsBehind strips a redirected request that leads to another host name down to the User-Agent and
+// no body. The headers and the body of a check can carry credentials, and the client would otherwise copy them to
+// the other host (it drops only Authorization and Cookie by itself).
+func leaveCredentialsBehind(r *http.Request) {
+	for name := range r.Header {
+		if !strings.EqualFold(name, "User-Agent") {
+			r.Header.Del(name)
+		}
+	}
+	if r.Body != nil && r.Body != http.NoBody {
+		r.Body.Close()
+	}
+	r.Body, r.GetBody, r.ContentLength = http.NoBody, nil, 0
+}
+
+// oneRequest sends one request. It returns the time to the end of the header, the end of the server certificate, a
+// readable reason when the answer is not accepted, or the error of the request.
+func oneRequest(ctx context.Context, client *http.Client, address string, r *HTTPRequest, timeout time.Duration) (took time.Duration, expires time.Time, why string, err error) {
+	rctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	var body io.Reader
+	if r.Body != "" {
+		body = strings.NewReader(r.Body)
+	}
+	httpReq, err := http.NewRequestWithContext(rctx, r.Method, address, body)
+	if err != nil {
+		return 0, time.Time{}, "", err
+	}
+	httpReq.Header.Set("User-Agent", r.UserAgent)
+	for _, line := range r.Headers {
+		name, value, _ := strings.Cut(line, ":")
+		name, value = strings.TrimSpace(name), strings.TrimSpace(value)
+		if strings.EqualFold(name, "Host") {
+			httpReq.Host = value
+			continue
+		}
+		httpReq.Header.Add(name, value)
+	}
+	if r.ServerName != "" {
+		httpReq.Host = r.ServerName
+	}
+
+	start := time.Now()
+	resp, err := client.Do(httpReq)
+	took = time.Since(start)
+	if err != nil {
+		return 0, time.Time{}, "", err
+	}
+	defer resp.Body.Close()
+	if resp.TLS != nil && len(resp.TLS.PeerCertificates) > 0 {
+		expires = resp.TLS.PeerCertificates[0].NotAfter
+	}
+	if !StatusOK(r.OKStatus, resp.StatusCode) {
+		return 0, expires, fmt.Sprintf("The answer had status %d, which is not in %s.", resp.StatusCode, describeRanges(r.OKStatus)), nil
+	}
+	if r.ExpectText != "" {
+		limit := int64(r.MaxBodyBytes)
+		text, rerr := io.ReadAll(io.LimitReader(resp.Body, limit))
+		if rerr != nil && len(text) == 0 {
+			return 0, expires, "", rerr
+		}
+		if !bytes.Contains(text, []byte(r.ExpectText)) {
+			return 0, expires, "The answer does not contain the expected text.", nil
+		}
+	}
+	return took, expires, "", nil
+}
+
+func describeRanges(list []StatusRange) string {
+	parts := make([]string, 0, len(list))
+	for _, r := range list {
+		if r.Lo == r.Hi {
+			parts = append(parts, strconv.Itoa(r.Lo))
+		} else {
+			parts = append(parts, fmt.Sprintf("%d-%d", r.Lo, r.Hi))
+		}
+	}
+	return strings.Join(parts, ", ")
+}
+
+// describeHTTPError says in words why a request failed. It never repeats the address, which may hold a token in its
+// query.
+func describeHTTPError(err error, timeout time.Duration) string {
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		err = ue.Err
+	}
+	var ae *apperr.Error
+	var redirects tooManyRedirects
+	var verify *tls.CertificateVerificationError
+	var unknown x509.UnknownAuthorityError
+	var hostname x509.HostnameError
+	var invalid x509.CertificateInvalidError
+	var ne net.Error
+	switch {
+	case errors.As(err, &ae):
+		return ae.Message
+	case errors.As(err, &redirects):
+		return redirects.Error()
+	case errors.As(err, &verify):
+		return "The certificate is not valid: " + strings.TrimPrefix(verify.Err.Error(), "x509: ") + "."
+	case errors.As(err, &unknown), errors.As(err, &hostname), errors.As(err, &invalid):
+		return "The certificate is not valid: " + strings.TrimPrefix(err.Error(), "x509: ") + "."
+	case errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &ne) && ne.Timeout()):
+		return fmt.Sprintf("No answer within %s.", seconds(timeout))
+	case isRefused(err):
+		return "The connection was refused."
+	}
+	return "The request failed: " + strings.TrimSuffix(err.Error(), ".") + "."
+}

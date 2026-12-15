@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/fstest"
@@ -19,6 +20,7 @@ import (
 	"github.com/brightcolor/smokeping-ng/internal/auth"
 	"github.com/brightcolor/smokeping-ng/internal/probe"
 	"github.com/brightcolor/smokeping-ng/internal/scheduler"
+	"github.com/brightcolor/smokeping-ng/internal/secret"
 	"github.com/brightcolor/smokeping-ng/internal/settings"
 	"github.com/brightcolor/smokeping-ng/internal/store"
 )
@@ -26,11 +28,49 @@ import (
 type fakeScheduler struct {
 	reloads atomic.Int32
 	health  scheduler.Health
+
+	mu         sync.Mutex
+	hints      map[int64]scheduler.Hints
+	lastErrors map[int64]string
+	testResult scheduler.TestResult
+	testErr    error
+	tests      []testCall
 }
 
-func (f *fakeScheduler) Reload(context.Context) error   { f.reloads.Add(1); return nil }
-func (f *fakeScheduler) LastError(int64) (string, bool) { return "", false }
-func (f *fakeScheduler) Health() scheduler.Health       { return f.health }
+// testCall is what the API asked the scheduler to test.
+type testCall struct {
+	Kind, Address string
+	Settings      map[string]any
+}
+
+func (f *fakeScheduler) Hints(id int64) scheduler.Hints {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.hints[id]
+}
+
+func (f *fakeScheduler) Test(_ context.Context, kind, address string, settings map[string]any) (scheduler.TestResult, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.tests = append(f.tests, testCall{kind, address, settings})
+	return f.testResult, f.testErr
+}
+
+func (f *fakeScheduler) Reload(context.Context) error { f.reloads.Add(1); return nil }
+func (f *fakeScheduler) LastError(id int64) (string, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	m, ok := f.lastErrors[id]
+	return m, ok
+}
+func (f *fakeScheduler) Health() scheduler.Health { return f.health }
+
+// openPorts is a detect.PortProber that finds exactly the listed ports open; the zero value finds none.
+type openPorts map[int]bool
+
+func (o openPorts) Open(_ context.Context, _ netip.Addr, port int, _ time.Duration) bool {
+	return o[port]
+}
 
 type fakeAlerts struct{ reloads atomic.Int32 }
 
@@ -54,6 +94,7 @@ type harness struct {
 	sched  *fakeScheduler
 	alerts *fakeAlerts
 	probe  *probe.Fake
+	sealer *secret.Cipher
 }
 
 func newHarness(t *testing.T) *harness { return newHarnessWith(t, nil) }
@@ -71,6 +112,10 @@ func newHarnessWith(t *testing.T, adjust func(*Deps)) *harness {
 		t.Fatal(err)
 	}
 	h := &harness{t: t, st: st, sched: &fakeScheduler{}, alerts: &fakeAlerts{}, probe: &probe.Fake{Results: []probe.Result{{Sent: 3, RTTs: []time.Duration{time.Millisecond}}}}}
+	h.sealer, err = secret.LoadOrCreateKey("spng.key", t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	h.auth = auth.New(st, mgr.Current(), time.Now)
 	mgr.OnChange(h.auth.SetValues)
 	web := fstest.MapFS{
@@ -79,8 +124,8 @@ func newHarnessWith(t *testing.T, adjust func(*Deps)) *harness {
 	}
 	deps := Deps{
 		Store: st, Auth: h.auth, Settings: mgr, Scheduler: h.sched, Alerts: h.alerts, Probe: h.probe,
-		Resolver: fakeResolver{"known.example.de": {netip.MustParseAddr("192.0.2.1")}},
-		Web:      web, Version: "test", Now: time.Now,
+		Sealer: h.sealer, Ports: openPorts{}, Resolver: fakeResolver{"known.example.de": {netip.MustParseAddr("192.0.2.1")}},
+		Web: web, Version: "test", Now: time.Now,
 	}
 	if adjust != nil {
 		adjust(&deps)
@@ -316,8 +361,8 @@ func TestCreateHostStoresStepOnlyWhenItDiffersFromTheSetting(t *testing.T) {
 	if resp.StatusCode != 422 || !strings.Contains(errMessage(out), "between 5 and 3600") {
 		t.Errorf("an invalid step must be explained: %d %q", resp.StatusCode, errMessage(out))
 	}
-	resp, out = h.call("POST", "/api/v1/targets", map[string]any{"kind": "host", "address": "d.example.de", "checks": []map[string]any{{"kind": "tcp"}}})
-	if resp.StatusCode != 422 || !strings.Contains(errMessage(out), "tcp") {
+	resp, out = h.call("POST", "/api/v1/targets", map[string]any{"kind": "host", "address": "d.example.de", "checks": []map[string]any{{"kind": "ftp"}}})
+	if resp.StatusCode != 400 || !strings.Contains(errMessage(out), "ftp") {
 		t.Errorf("an unknown check kind must be explained: %d %q", resp.StatusCode, errMessage(out))
 	}
 	_, list = h.call("GET", "/api/v1/targets", nil)

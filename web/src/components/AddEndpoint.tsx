@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { api, type Suggestion } from '../api'
+import { api, type CheckProposal, type Suggestion } from '../api'
 import { Alert } from './Alert'
 import { navigate } from '../router'
 import { pathOf, useApp } from '../state'
@@ -15,6 +15,8 @@ export function AddEndpoint({ parentId, onClose }: { parentId: number; onClose: 
   const [name, setName] = useState('')
   const [parent, setParent] = useState(parentId)
   const [step, setStep] = useState('')
+  // the proposals the person has switched off, by position in the list of the server
+  const [off, setOff] = useState<Set<number>>(new Set())
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
 
@@ -32,6 +34,7 @@ export function AddEndpoint({ parentId, onClose }: { parentId: number; onClose: 
     try {
       const s = await api.detect(input)
       setFound(s)
+      setOff(new Set())
       setName((n) => n || s.name)
     } catch (err) {
       setDetectError(err)
@@ -44,11 +47,10 @@ export function AddEndpoint({ parentId, onClose }: { parentId: number; onClose: 
     setBusy(true)
     setError(null)
     try {
-      const checks = found?.checks.length ? found.checks : [{ kind: 'icmp' }]
       const stepSeconds = step.trim() ? Number(step) : undefined
       const r = await api.createTarget({
         parentId: parent, kind: 'host', name: name.trim() || undefined, address: input,
-        checks: checks.map((c) => ({ kind: c.kind, stepSeconds: stepSeconds ?? c.stepSeconds })),
+        checks: chosen.map((c) => ({ kind: c.kind, stepSeconds: stepSeconds ?? c.stepSeconds, ...(c.settings ? { settings: c.settings } : {}) })),
       })
       await app.reload()
       onClose()
@@ -60,6 +62,9 @@ export function AddEndpoint({ parentId, onClose }: { parentId: number; onClose: 
     }
   }
 
+  const proposals: CheckProposal[] = found?.checks.length ? found.checks : [{ kind: 'icmp', label: t('Ping') }]
+  const chosen = proposals.filter((_, i) => !off.has(i))
+  const tick = (i: number) => setOff((cur) => { const next = new Set(cur); if (next.has(i)) next.delete(i); else next.add(i); return next })
   const folders = app.targets.filter((x) => x.kind === 'folder')
   return (
     <dialog ref={dialog} class="dialog" onClose={onClose} aria-labelledby="add-title">
@@ -87,6 +92,15 @@ export function AddEndpoint({ parentId, onClose }: { parentId: number; onClose: 
             <span>{found.host} → {found.addresses.join(', ')}</span>
             {found.notes.map((n) => <span key={n} class="muted small">{n}</span>)}
           </div>
+          <fieldset class="proposals">
+            <legend>{t('Checks to measure')}</legend>
+            {proposals.map((c, i) => (
+              <label key={`${c.kind}-${c.label ?? i}`} class="tick">
+                <input type="checkbox" checked={!off.has(i)} onChange={() => tick(i)} /> {c.label || c.kind}
+              </label>
+            ))}
+            {chosen.length === 0 && <span class="muted small">{t('Tick at least one check to measure.')}</span>}
+          </fieldset>
         </div>
       )}
 
@@ -110,7 +124,7 @@ export function AddEndpoint({ parentId, onClose }: { parentId: number; onClose: 
 
       <div class="dialog-actions">
         <button type="button" onClick={() => dialog.current?.close()}>{t('Cancel')}</button>
-        {(found || detectError != null) && <button type="button" class="primary" disabled={busy} onClick={add}>{busy ? t('Adding…') : t('Add endpoint')}</button>}
+        {(found || detectError != null) && <button type="button" class="primary" disabled={busy || chosen.length === 0} onClick={add}>{busy ? t('Adding…') : t('Add endpoint')}</button>}
       </div>
     </dialog>
   )

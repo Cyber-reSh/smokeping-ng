@@ -1,0 +1,327 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"math"
+	"net/netip"
+	"strconv"
+	"strings"
+	"time"
+
+	"net/http"
+
+	"github.com/brightcolor/smokeping-ng/internal/apperr"
+	"github.com/brightcolor/smokeping-ng/internal/auth"
+	"github.com/brightcolor/smokeping-ng/internal/config"
+	"github.com/brightcolor/smokeping-ng/internal/secret"
+	"github.com/brightcolor/smokeping-ng/internal/store"
+)
+
+// MaskedValue stands in for the value of a header wherever a check is shown. The interface sends it back unchanged
+// to keep the saved value of that header, so a header value of exactly these characters cannot be saved. It lives
+// here and in the web interface only; the stored value never leaves the server.
+const MaskedValue = "••••••"
+
+const unreadableHeaders = "The saved headers of this check cannot be read with the current key file."
+
+// checkView is a check as the API shows it. Header values are masked; the sealed form never appears.
+type checkView struct {
+	store.Check
+	Label       string     `json:"label"`
+	LastError   string     `json:"lastError,omitempty"`
+	Note        string     `json:"note,omitempty"`
+	CertExpires *time.Time `json:"certExpires,omitempty"`
+}
+
+// view builds the answer for one check of the host with the given address. Every answer that holds a check runs
+// through here, and maskSettings is the only place that reads the headers.
+func (s *server) view(c store.Check, address string) checkView {
+	label := config.CheckLabel(c.Kind, c.Settings, address)
+	masked, unreadable := maskSettings(c, s.Sealer)
+	v := checkView{Check: masked, Label: label}
+	v.LastError, _ = s.Scheduler.LastError(c.ID)
+	v.Note = v.LastError
+	if unreadable != "" {
+		v.Note = unreadable
+	}
+	if end := s.Scheduler.Hints(c.ID).CertExpires; !end.IsZero() {
+		v.CertExpires = &end
+	}
+	return v
+}
+
+// maskSettings returns the check with its header values hidden: the sealed headers are opened and shown as
+// "Name: ••••••". When they cannot be opened the list is empty and the second result says why.
+func maskSettings(c store.Check, sealer *secret.Cipher) (store.Check, string) {
+	sealed, _ := c.Settings[config.CheckHeadersSealed].(string)
+	_, plain := c.Settings[config.CheckHeaders]
+	if sealed == "" && !plain {
+		return c, ""
+	}
+	out := make(map[string]any, len(c.Settings))
+	for k, v := range c.Settings {
+		if k != config.CheckHeadersSealed && k != config.CheckHeaders {
+			out[k] = v
+		}
+	}
+	var lines []string
+	problem := ""
+	if sealed != "" {
+		var err error
+		if lines, err = openHeaders(sealer, sealed); err != nil {
+			lines, problem = nil, unreadableHeaders
+		}
+	}
+	if plain { // never saved by this version, but a hand-edited database must not leak either
+		if raw, ok := c.Settings[config.CheckHeaders].([]any); ok {
+			for _, x := range raw {
+				if line, ok := x.(string); ok {
+					lines = append(lines, line)
+				}
+			}
+		}
+	}
+	masked := make([]string, 0, len(lines))
+	for _, line := range lines {
+		name, _, _ := strings.Cut(line, ":")
+		masked = append(masked, strings.TrimSpace(name)+": "+MaskedValue)
+	}
+	out[config.CheckHeaders] = masked
+	c.Settings = out
+	return c, problem
+}
+
+// openHeaders opens the sealed list of "Name: value" lines.
+func openHeaders(sealer *secret.Cipher, sealed string) ([]string, error) {
+	if sealer == nil {
+		return nil, fmt.Errorf("no key")
+	}
+	text, err := sealer.Open(sealed)
+	if err != nil {
+		return nil, err
+	}
+	var lines []string
+	if err := json.Unmarshal([]byte(text), &lines); err != nil {
+		return nil, err
+	}
+	return lines, nil
+}
+
+// prepareSettings checks the own settings of a new or changed check and turns them into their stored form. stored
+// holds the settings the check has now (nil for a new check); a header whose value is MaskedValue keeps the saved
+// value of the header with the same name. With seal the headers are sealed for saving; without it they stay in plain
+// form for a test run.
+func (s *server) prepareSettings(kind, address string, in, stored map[string]any, seal bool) (map[string]any, error) {
+	own, err := config.NormalizeCheckSettings(kind, in)
+	if err != nil {
+		return nil, err
+	}
+	if kind == "dns" && own[config.CheckName] == nil {
+		if _, perr := netip.ParseAddr(address); perr == nil {
+			return nil, apperr.New("invalid_dns_name", "A DNS check on an IP address needs the name to ask for.", "Enter the name in the field name.")
+		}
+	}
+	lines, _ := own[config.CheckHeaders].([]string)
+	if len(lines) == 0 {
+		return own, nil
+	}
+	var saved []string
+	for _, line := range lines {
+		if strings.HasSuffix(line, ": "+MaskedValue) {
+			sealedStored, _ := stored[config.CheckHeadersSealed].(string)
+			if sealedStored != "" {
+				saved, _ = openHeaders(s.Sealer, sealedStored)
+			}
+			break
+		}
+	}
+	resolved := make([]string, 0, len(lines))
+	for _, line := range lines {
+		name, value, _ := strings.Cut(line, ":")
+		if strings.TrimSpace(value) != MaskedValue {
+			resolved = append(resolved, line)
+			continue
+		}
+		kept := ""
+		for _, old := range saved {
+			if oldName, _, _ := strings.Cut(old, ":"); strings.EqualFold(strings.TrimSpace(oldName), strings.TrimSpace(name)) {
+				kept = old
+				break
+			}
+		}
+		if kept == "" {
+			return nil, apperr.New("header_value_missing",
+				fmt.Sprintf("The header %s has no saved value to keep.", strings.TrimSpace(name)), "Enter the value again.")
+		}
+		resolved = append(resolved, kept)
+	}
+	if !seal {
+		own[config.CheckHeaders] = resolved
+		return own, nil
+	}
+	if s.Sealer == nil {
+		return nil, apperr.New("headers_unavailable", "Headers cannot be saved because no key file is loaded.", "Restart Smokeping-ng so that it creates its key file, then try again.")
+	}
+	text, err := json.Marshal(resolved)
+	if err != nil {
+		return nil, err
+	}
+	sealedText, err := s.Sealer.Seal(string(text))
+	if err != nil {
+		return nil, err
+	}
+	delete(own, config.CheckHeaders)
+	own[config.CheckHeadersSealed] = sealedText
+	return own, nil
+}
+
+// normalizeStep checks a step in seconds; a step equal to the setting is stored as 0 so the check keeps following it.
+func (s *server) normalizeStep(step int) (int, error) {
+	if step == 0 {
+		return 0, nil
+	}
+	if err := config.Validate("check.step_seconds", strconv.Itoa(step)); err != nil {
+		return 0, err
+	}
+	if step == s.Settings.Current().Int("check.step_seconds") {
+		return 0, nil
+	}
+	return step, nil
+}
+
+func unknownKind(kind string) error {
+	return apperr.New("unknown_check_kind", fmt.Sprintf("The check kind %q is not available.", kind),
+		fmt.Sprintf("Use one of: %s.", strings.Join(config.CheckKinds, ", ")))
+}
+
+// hostTarget loads a target and makes sure it is a host.
+func (s *server) hostTarget(ctx context.Context, id int64) (store.Target, error) {
+	t, err := s.Store.GetTarget(ctx, id)
+	if err != nil {
+		return store.Target{}, err
+	}
+	if t.Kind != store.KindHost {
+		return store.Target{}, apperr.New("target_not_host", fmt.Sprintf("%q is a folder; checks belong to hosts.", t.Name), "Choose a host inside the folder.")
+	}
+	return t, nil
+}
+
+type addCheckRequest struct {
+	Kind        string         `json:"kind"`
+	StepSeconds int            `json:"stepSeconds"`
+	Enabled     *bool          `json:"enabled"`
+	Settings    map[string]any `json:"settings"`
+}
+
+// addCheck adds a check to an existing host.
+func (s *server) addCheck(w http.ResponseWriter, r *http.Request, _ auth.User) {
+	id, err := parseID(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	var req addCheckRequest
+	if err := decode(w, r, &req); err != nil {
+		writeError(w, r, err)
+		return
+	}
+	host, err := s.hostTarget(r.Context(), id)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	if !config.ValidCheckKind(req.Kind) {
+		writeError(w, r, unknownKind(req.Kind))
+		return
+	}
+	step, err := s.normalizeStep(req.StepSeconds)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	own, err := s.prepareSettings(req.Kind, host.Address, req.Settings, nil, true)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	enabled := req.Enabled == nil || *req.Enabled
+	c, err := s.Store.CreateCheck(r.Context(), store.Check{TargetID: id, Kind: req.Kind, StepSeconds: step, Enabled: enabled, Settings: own})
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	s.reloadScheduler(r.Context())
+	writeJSON(w, http.StatusCreated, map[string]any{"check": s.view(c, host.Address)})
+}
+
+// deleteCheck removes a check with its rounds.
+func (s *server) deleteCheck(w http.ResponseWriter, r *http.Request, _ auth.User) {
+	id, err := parseID(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	if err := s.Store.DeleteCheck(r.Context(), id); err != nil {
+		writeError(w, r, err)
+		return
+	}
+	s.reloadScheduler(r.Context())
+	w.WriteHeader(http.StatusNoContent)
+}
+
+type testCheckRequest struct {
+	TargetID int64          `json:"targetId"`
+	CheckID  int64          `json:"checkId"`
+	Kind     string         `json:"kind"`
+	Settings map[string]any `json:"settings"`
+}
+
+// testCheck measures one round of a check as it is typed in the form, without saving anything.
+func (s *server) testCheck(w http.ResponseWriter, r *http.Request, _ auth.User) {
+	var req testCheckRequest
+	if err := decode(w, r, &req); err != nil {
+		writeError(w, r, err)
+		return
+	}
+	host, err := s.hostTarget(r.Context(), req.TargetID)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	if !config.ValidCheckKind(req.Kind) {
+		writeError(w, r, unknownKind(req.Kind))
+		return
+	}
+	var stored map[string]any
+	if req.CheckID != 0 {
+		existing, err := s.Store.GetCheck(r.Context(), req.CheckID)
+		if err != nil {
+			writeError(w, r, err)
+			return
+		}
+		stored = existing.Settings
+	}
+	own, err := s.prepareSettings(req.Kind, host.Address, req.Settings, stored, false)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	res, err := s.Scheduler.Test(r.Context(), req.Kind, host.Address, own)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	rtts := res.RTTs
+	if rtts == nil {
+		rtts = []float64{}
+	}
+	result := map[string]any{
+		"sent": res.Sent, "rtts": rtts, "lossPercent": math.Round(res.LossPercent*10) / 10, "note": res.Note,
+	}
+	if !res.CertExpires.IsZero() {
+		result["certExpires"] = res.CertExpires.UTC().Format(time.RFC3339)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"result": result})
+}

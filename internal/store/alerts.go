@@ -21,7 +21,8 @@ const (
 
 // AlertRule says when a check is in trouble: the metric stays above RaiseAbove for RaiseRounds rounds in a row.
 // The alarm ends when the metric stays below ClearBelow for ClearRounds rounds in a row. TargetID 0 means every
-// host; a folder covers the hosts below it.
+// host; a folder covers the hosts below it. CheckKind limits the rule to one kind of check (icmp, tcp, http or dns);
+// empty means every kind.
 type AlertRule struct {
 	ID          int64     `json:"id"`
 	Name        string    `json:"name"`
@@ -32,6 +33,7 @@ type AlertRule struct {
 	ClearBelow  float64   `json:"clearBelow"`
 	ClearRounds int       `json:"clearRounds"`
 	Enabled     bool      `json:"enabled"`
+	CheckKind   string    `json:"checkKind"`
 	CreatedAt   time.Time `json:"createdAt"`
 }
 
@@ -57,7 +59,7 @@ type AlertEvent struct {
 	Message    string    `json:"message"`
 }
 
-const ruleColumns = "id, name, COALESCE(target_id, 0), metric, raise_above, raise_rounds, clear_below, clear_rounds, enabled, created_at"
+const ruleColumns = "id, name, COALESCE(target_id, 0), metric, raise_above, raise_rounds, clear_below, clear_rounds, enabled, check_kind, created_at"
 
 type rowScanner interface{ Scan(dest ...any) error }
 
@@ -65,7 +67,7 @@ func scanRule(row rowScanner) (AlertRule, error) {
 	var r AlertRule
 	var enabled int
 	var created int64
-	if err := row.Scan(&r.ID, &r.Name, &r.TargetID, &r.Metric, &r.RaiseAbove, &r.RaiseRounds, &r.ClearBelow, &r.ClearRounds, &enabled, &created); err != nil {
+	if err := row.Scan(&r.ID, &r.Name, &r.TargetID, &r.Metric, &r.RaiseAbove, &r.RaiseRounds, &r.ClearBelow, &r.ClearRounds, &enabled, &r.CheckKind, &created); err != nil {
 		return AlertRule{}, err
 	}
 	r.Enabled = enabled != 0
@@ -81,8 +83,8 @@ func (s *Store) CreateAlertRule(ctx context.Context, r AlertRule) (AlertRule, er
 	}
 	now := time.Now().UTC()
 	res, err := s.db.ExecContext(ctx,
-		"INSERT INTO alert_rules (name, target_id, metric, raise_above, raise_rounds, clear_below, clear_rounds, enabled, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-		name, nullID(r.TargetID), r.Metric, r.RaiseAbove, r.RaiseRounds, r.ClearBelow, r.ClearRounds, boolInt(r.Enabled), now.UnixMilli())
+		"INSERT INTO alert_rules (name, target_id, metric, raise_above, raise_rounds, clear_below, clear_rounds, enabled, check_kind, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		name, nullID(r.TargetID), r.Metric, r.RaiseAbove, r.RaiseRounds, r.ClearBelow, r.ClearRounds, boolInt(r.Enabled), r.CheckKind, now.UnixMilli())
 	if err != nil {
 		return AlertRule{}, err
 	}
@@ -100,8 +102,8 @@ func (s *Store) UpdateAlertRule(ctx context.Context, r AlertRule) error {
 		return err
 	}
 	res, err := s.db.ExecContext(ctx,
-		"UPDATE alert_rules SET name = ?, target_id = ?, metric = ?, raise_above = ?, raise_rounds = ?, clear_below = ?, clear_rounds = ?, enabled = ? WHERE id = ?",
-		name, nullID(r.TargetID), r.Metric, r.RaiseAbove, r.RaiseRounds, r.ClearBelow, r.ClearRounds, boolInt(r.Enabled), r.ID)
+		"UPDATE alert_rules SET name = ?, target_id = ?, metric = ?, raise_above = ?, raise_rounds = ?, clear_below = ?, clear_rounds = ?, enabled = ?, check_kind = ? WHERE id = ?",
+		name, nullID(r.TargetID), r.Metric, r.RaiseAbove, r.RaiseRounds, r.ClearBelow, r.ClearRounds, boolInt(r.Enabled), r.CheckKind, r.ID)
 	if err != nil {
 		return err
 	}

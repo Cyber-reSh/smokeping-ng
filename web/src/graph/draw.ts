@@ -28,6 +28,8 @@ export interface DrawOptions {
   logScale?: boolean
   /** Draw the smoke bands; the default is true. */
   showSmoke?: boolean
+  /** A small graph without axes and labels, as on the card of a check. */
+  compact?: boolean
 }
 
 /** Text for a value on the vertical axis: "0.5", "20", "1000". */
@@ -36,6 +38,9 @@ export function formatValue(v: number): string {
 }
 
 export const MARGIN = { left: 52, right: 14, top: 10, bottom: 24 }
+/** The margins of a compact graph: only room for the smoke band at the edges. */
+const DEFAULT_MARGIN = MARGIN
+export const COMPACT_MARGIN = { left: 2, right: 2, top: 4, bottom: 4 }
 
 /** Intervals (ms) for the labels on the time axis. */
 const TIME_STEPS_MS = [60e3, 5 * 60e3, 15 * 60e3, 30 * 60e3, 3600e3, 3 * 3600e3, 6 * 3600e3, 12 * 3600e3, 86400e3, 2 * 86400e3, 7 * 86400e3, 30 * 86400e3]
@@ -120,6 +125,7 @@ export function draw(ctx: CanvasRenderingContext2D, points: Point[], o: DrawOpti
   ctx.fillStyle = pal.background
   ctx.fillRect(0, 0, o.width, o.height)
 
+  const MARGIN = o.compact ? COMPACT_MARGIN : DEFAULT_MARGIN
   const plotW = o.width - MARGIN.left - MARGIN.right
   const plotH = o.height - MARGIN.top - MARGIN.bottom
   if (plotW <= 10 || plotH <= 10) return
@@ -128,7 +134,7 @@ export function draw(ctx: CanvasRenderingContext2D, points: Point[], o: DrawOpti
   const view = { width: plotW, height: plotH, from: o.from, to: o.to, yMax: axis.max, yMin: log?.min }
   const yOf = yScale(view)
 
-  paintAxes(ctx, pal, { from: o.from, to: o.to, plotW, plotH }, axis.ticks, yOf)
+  if (!o.compact) paintAxes(ctx, pal, { from: o.from, to: o.to, plotW, plotH }, axis.ticks, yOf)
 
   const span = o.to - o.from
   const geo = buildGeometry(points, view, o.stepMs)

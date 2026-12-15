@@ -12,6 +12,7 @@ import (
 
 	"github.com/brightcolor/smokeping-ng/internal/apperr"
 	"github.com/brightcolor/smokeping-ng/internal/config"
+	"github.com/brightcolor/smokeping-ng/internal/secret"
 	"github.com/brightcolor/smokeping-ng/internal/store"
 )
 
@@ -25,7 +26,7 @@ type PathSource interface {
 type Service struct {
 	st     *store.Store
 	sender Sender
-	cipher *Cipher
+	cipher *secret.Cipher
 	log    *slog.Logger
 	now    func() time.Time
 
@@ -36,7 +37,7 @@ type Service struct {
 }
 
 // New creates the service. The queue size comes from the setting notify.queue_size and is read once.
-func New(st *store.Store, sender Sender, c *Cipher, vals config.Values, now func() time.Time) *Service {
+func New(st *store.Store, sender Sender, c *secret.Cipher, vals config.Values, now func() time.Time) *Service {
 	if now == nil {
 		now = time.Now
 	}

@@ -124,6 +124,7 @@ func (s *server) listAlertRules(w http.ResponseWriter, r *http.Request, _ auth.U
 			"raiseRounds": vals.Int("alerts.default_raise_rounds"),
 			"clearRounds": vals.Int("alerts.default_clear_rounds"),
 			"maxRounds":   vals.Int("alerts.max_rounds"),
+			"checkKind":   vals.String("alerts.default_check_kind"),
 		},
 	})
 }
@@ -137,6 +138,7 @@ type alertRuleRequest struct {
 	ClearBelow  *float64 `json:"clearBelow"`
 	ClearRounds *int     `json:"clearRounds"`
 	Enabled     *bool    `json:"enabled"`
+	CheckKind   *string  `json:"checkKind"`
 }
 
 // apply copies the fields that were sent onto the rule.
@@ -165,6 +167,9 @@ func (req alertRuleRequest) apply(r *store.AlertRule) {
 	if req.Enabled != nil {
 		r.Enabled = *req.Enabled
 	}
+	if req.CheckKind != nil {
+		r.CheckKind = strings.TrimSpace(*req.CheckKind)
+	}
 }
 
 func (s *server) checkRuleTarget(r *http.Request, rule store.AlertRule) error {
@@ -191,6 +196,7 @@ func (s *server) createAlertRule(w http.ResponseWriter, r *http.Request, _ auth.
 		Enabled:     true,
 		RaiseRounds: vals.Int("alerts.default_raise_rounds"),
 		ClearRounds: vals.Int("alerts.default_clear_rounds"),
+		CheckKind:   vals.String("alerts.default_check_kind"),
 		ClearBelow:  *req.RaiseAbove, // without an own ending value the alarm ends as soon as the value is no longer above the limit
 	}
 	req.apply(&rule)

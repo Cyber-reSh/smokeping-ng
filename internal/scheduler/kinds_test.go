@@ -1,0 +1,277 @@
+package scheduler
+
+import (
+	"context"
+	"errors"
+	"net/netip"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/brightcolor/smokeping-ng/internal/probe"
+	"github.com/brightcolor/smokeping-ng/internal/store"
+)
+
+func allKinds(f probe.Probe) map[string]probe.Probe {
+	return map[string]probe.Probe{"icmp": f, "tcp": f, "http": f, "dns": f}
+}
+
+// addCheck adds a host with one check of the given kind and own settings.
+func (e *env) addCheck(t *testing.T, kind, addr string, own map[string]any) store.Check {
+	t.Helper()
+	tg, err := e.st.CreateTarget(context.Background(), store.Target{Kind: "host", Name: "H-" + kind, Address: addr})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := e.st.CreateCheck(context.Background(), store.Check{TargetID: tg.ID, Kind: kind, StepSeconds: 60, Enabled: true, Settings: own})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+// oneRound runs the scheduler until the fake was called once.
+func (e *env) oneRound(t *testing.T, f *probe.Fake) {
+	t.Helper()
+	e.run(t)
+	e.idle(t, 2)
+	e.clock.Advance(60 * time.Second)
+	waitFor(t, "a round", func() bool { return f.Calls() >= 1 })
+}
+
+func TestPingOptionsAreUnchanged(t *testing.T) {
+	f := &probe.Fake{Results: []probe.Result{ok3}}
+	e := newEnv(t, allKinds(f), map[string]string{"probe.icmp.packet_size": "100", "probe.icmp.packet_interval_ms": "300", "probe.icmp.timeout_ms": "1500"})
+	e.addCheck(t, "icmp", "192.0.2.1", map[string]any{"count": 7})
+	e.oneRound(t, f)
+	o := f.LastOptions()
+	if o.Count != 7 || o.PacketSize != 100 || o.PacketInterval != 300*time.Millisecond || o.Timeout != 1500*time.Millisecond {
+		t.Errorf("options = %+v, want count 7, size 100, interval 300 ms, timeout 1.5 s", o)
+	}
+	if o.HTTP != nil || o.DNS != nil || o.Port != 0 {
+		t.Errorf("a ping must not carry the request of another kind: %+v", o)
+	}
+}
+
+func TestTCPOptionsComeFromSettingsAndOwnValues(t *testing.T) {
+	f := &probe.Fake{Results: []probe.Result{ok3}}
+	e := newEnv(t, allKinds(f), map[string]string{"probe.tcp.count": "4", "probe.tcp.timeout_ms": "700", "probe.tcp.interval_ms": "150"})
+	e.addCheck(t, "tcp", "192.0.2.2", map[string]any{"port": 22})
+	e.oneRound(t, f)
+	o := f.LastOptions()
+	if o.Port != 22 || o.Count != 4 || o.Timeout != 700*time.Millisecond || o.PacketInterval != 150*time.Millisecond {
+		t.Errorf("options = %+v, want port 22, count 4, timeout 700 ms, interval 150 ms", o)
+	}
+
+	g := &probe.Fake{Results: []probe.Result{ok3}}
+	e2 := newEnv(t, allKinds(g), map[string]string{"probe.tcp.count": "4"})
+	e2.addCheck(t, "tcp", "192.0.2.2", map[string]any{"port": 22, "count": 2})
+	e2.oneRound(t, g)
+	if n := g.LastOptions().Count; n != 2 {
+		t.Errorf("count = %d, want the own 2", n)
+	}
+}
+
+func TestHTTPOptionsCarryTheRequest(t *testing.T) {
+	f := &probe.Fake{Results: []probe.Result{ok3}}
+	e := newEnv(t, allKinds(f), map[string]string{"probe.http.count": "2", "probe.http.max_body_kb": "32", "probe.http.follow_redirects": "5", "probe.http.verify_certificate": "off"})
+	e.sched.SetVersion("1.2.3")
+	e.addCheck(t, "http", "192.0.2.3", map[string]any{"scheme": "https", "path": "/health", "method": "POST", "body": "{}", "okStatus": "200", "expectText": "ok"})
+	e.oneRound(t, f)
+	o := f.LastOptions()
+	h := o.HTTP
+	if h == nil {
+		t.Fatal("an HTTP check must carry its request")
+	}
+	if h.Scheme != "https" || h.Port != 443 || h.Path != "/health" || h.Method != "POST" || h.Body != "{}" || h.ExpectText != "ok" {
+		t.Errorf("request = %+v", h)
+	}
+	if !probe.StatusOK(h.OKStatus, 200) || probe.StatusOK(h.OKStatus, 204) {
+		t.Errorf("accepted statuses = %v, want exactly 200", h.OKStatus)
+	}
+	if h.UserAgent != "Smokeping-ng/1.2.3" || h.MaxBodyBytes != 32*1024 || h.FollowRedirects != 5 || h.VerifyCertificate || o.Count != 2 {
+		t.Errorf("request = %+v count %d, want agent Smokeping-ng/1.2.3, 32 KiB, 5 redirects, no certificate check, count 2", h, o.Count)
+	}
+}
+
+func TestHTTPDefaultsMatchTheRegistry(t *testing.T) {
+	f := &probe.Fake{Results: []probe.Result{ok3}}
+	e := newEnv(t, allKinds(f), nil)
+	e.sched.SetVersion("9.9.9")
+	e.addCheck(t, "http", "192.0.2.3", map[string]any{})
+	e.oneRound(t, f)
+	h := f.LastOptions().HTTP
+	if h.MaxBodyBytes != 64*1024 || h.FollowRedirects != 3 || !h.VerifyCertificate || h.UserAgent != "Smokeping-ng/9.9.9" || h.Path != "/" || h.Method != "GET" {
+		t.Errorf("request = %+v, want the defaults of the settings", h)
+	}
+}
+
+type opener func(string) (string, error)
+
+func (o opener) Open(s string) (string, error) { return o(s) }
+
+func TestHTTPHeadersAreOpenedFromTheSealedForm(t *testing.T) {
+	f := &probe.Fake{Results: []probe.Result{ok3}}
+	e := newEnv(t, allKinds(f), nil)
+	e.sched.SetSecrets(opener(func(s string) (string, error) {
+		if s != "sealed-1" {
+			t.Errorf("opened %q, want the sealed text of the check", s)
+		}
+		return `["X-Token: abc"]`, nil
+	}))
+	e.addCheck(t, "http", "192.0.2.3", map[string]any{"headersSealed": "sealed-1"})
+	e.oneRound(t, f)
+	h := f.LastOptions().HTTP
+	if len(h.Headers) != 1 || h.Headers[0] != "X-Token: abc" {
+		t.Errorf("headers = %v, want the opened header", h.Headers)
+	}
+}
+
+func TestUnreadableHeadersLeaveAGapAndExplainWhy(t *testing.T) {
+	f := &probe.Fake{Results: []probe.Result{ok3}}
+	e := newEnv(t, allKinds(f), nil)
+	e.sched.SetSecrets(opener(func(string) (string, error) { return "", errors.New("wrong key") }))
+	c := e.addCheck(t, "http", "192.0.2.3", map[string]any{"headersSealed": "sealed-1"})
+	e.run(t)
+	e.idle(t, 2)
+	e.clock.Advance(60 * time.Second)
+	waitFor(t, "the problem is reported", func() bool { _, bad := e.sched.LastError(c.ID); return bad })
+	msg, _ := e.sched.LastError(c.ID)
+	if !strings.Contains(msg, "key file") {
+		t.Errorf("message = %q, want it to name the key file", msg)
+	}
+	if f.Calls() != 0 || len(e.rounds(t, c.ID)) != 0 {
+		t.Errorf("probe calls %d, rounds %d, want none: the check could not be set up", f.Calls(), len(e.rounds(t, c.ID)))
+	}
+}
+
+func TestDNSOptions(t *testing.T) {
+	f := &probe.Fake{Results: []probe.Result{ok3}}
+	e := newEnv(t, allKinds(f), map[string]string{"probe.dns.resolver": "10.0.0.53"})
+	e.addCheck(t, "dns", "a.test", map[string]any{"type": "MX", "name": "a.test", "expect": "mx1"})
+	e.oneRound(t, f)
+	d := f.LastOptions().DNS
+	if d == nil || d.Resolver != "10.0.0.53" || d.Type != "MX" || d.Name != "a.test" || d.Expect != "mx1" || d.Server != "" {
+		t.Errorf("query = %+v, want type MX, name a.test, expect mx1 and the resolver of the setting", d)
+	}
+}
+
+func TestGuardComesFromAllowedNetworks(t *testing.T) {
+	f := &probe.Fake{Results: []probe.Result{ok3}}
+	e := newEnv(t, allKinds(f), map[string]string{"target.allowed_networks": "10.0.0.0/8"})
+	e.addCheck(t, "tcp", "10.1.1.1", map[string]any{"port": 80})
+	e.oneRound(t, f)
+	g := f.LastOptions().Guard
+	if g == nil {
+		t.Fatal("the guard must be set when target.allowed_networks is not empty")
+	}
+	if g(netip.MustParseAddr("127.0.0.1")) == nil || g(netip.MustParseAddr("10.2.3.4")) != nil {
+		t.Error("the guard must refuse 127.0.0.1 and allow 10.2.3.4")
+	}
+}
+
+func TestNoteOfALostRoundBecomesTheLastError(t *testing.T) {
+	note := "The answer had status 503, which is not in 200-399."
+	f := &probe.Fake{Results: []probe.Result{
+		{Sent: 3, Note: note},
+		ok3,
+		{Sent: 3, RTTs: []time.Duration{time.Millisecond}, Note: "partly lost"},
+	}}
+	e := newEnv(t, allKinds(f), nil)
+	c := e.addCheck(t, "http", "192.0.2.3", map[string]any{})
+	e.run(t)
+	e.idle(t, 2)
+
+	e.clock.Advance(60 * time.Second)
+	waitFor(t, "the first round", func() bool { return len(e.rounds(t, c.ID)) == 1 })
+	if msg, ok := e.sched.LastError(c.ID); !ok || msg != note {
+		t.Errorf("last error = %q, %v, want the note of the lost round", msg, ok)
+	}
+	e.idle(t, 2)
+	e.clock.Advance(60 * time.Second)
+	waitFor(t, "the second round", func() bool { return len(e.rounds(t, c.ID)) == 2 })
+	if msg, ok := e.sched.LastError(c.ID); ok {
+		t.Errorf("last error = %q, want it cleared by a round with answers", msg)
+	}
+	e.sched.setErr(c.ID, "old")
+	e.idle(t, 2)
+	e.clock.Advance(60 * time.Second)
+	waitFor(t, "the third round", func() bool { return len(e.rounds(t, c.ID)) == 3 })
+	if msg, ok := e.sched.LastError(c.ID); ok {
+		t.Errorf("last error = %q, want it cleared by a partly lost round", msg)
+	}
+}
+
+func TestCertExpiryIsKept(t *testing.T) {
+	end := time.Date(2027, 3, 1, 12, 0, 0, 0, time.UTC)
+	f := &probe.Fake{Results: []probe.Result{{Sent: 3, RTTs: []time.Duration{time.Millisecond}, CertExpires: end}}}
+	e := newEnv(t, allKinds(f), nil)
+	c := e.addCheck(t, "http", "192.0.2.3", map[string]any{})
+	e.run(t)
+	e.idle(t, 2)
+	e.clock.Advance(60 * time.Second)
+	waitFor(t, "a round", func() bool { return len(e.rounds(t, c.ID)) == 1 })
+	if got := e.sched.Hints(c.ID).CertExpires; !got.Equal(end) {
+		t.Errorf("CertExpires = %v, want %v", got, end)
+	}
+	if got := e.sched.Hints(c.ID + 99).CertExpires; !got.IsZero() {
+		t.Errorf("an unknown check has no certificate hint, got %v", got)
+	}
+}
+
+func TestChangedSettingsRestartTheLoop(t *testing.T) {
+	f := &probe.Fake{Results: []probe.Result{ok3}}
+	e := newEnv(t, allKinds(f), nil)
+	c := e.addCheck(t, "tcp", "192.0.2.2", map[string]any{"port": 22})
+	e.run(t)
+	e.idle(t, 2)
+	if _, err := e.st.UpdateCheck(context.Background(), c.ID, store.CheckUpdate{Settings: &map[string]any{"port": 2222}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.sched.Reload(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(100 * time.Millisecond)
+	e.idle(t, 2)
+	e.clock.Advance(60 * time.Second)
+	waitFor(t, "a round", func() bool { return f.Calls() >= 1 })
+	if p := f.LastOptions().Port; p != 2222 {
+		t.Errorf("port = %d, want the changed 2222", p)
+	}
+}
+
+func TestTestRunsOneRoundWithoutStoring(t *testing.T) {
+	f := &probe.Fake{Results: []probe.Result{{Sent: 4, RTTs: []time.Duration{10 * time.Millisecond, 20 * time.Millisecond, 30 * time.Millisecond}, Note: "Connection refused on port 22.", CertExpires: time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)}}}
+	e := newEnv(t, allKinds(f), nil)
+	res, err := e.sched.Test(context.Background(), "tcp", "127.0.0.1", map[string]any{"port": 22})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.Calls() != 1 || res.Sent != 4 || len(res.RTTs) != 3 || res.RTTs[1] != 20 || res.LossPercent != 25 || res.Note != "Connection refused on port 22." || res.CertExpires.IsZero() {
+		t.Errorf("calls %d result %+v, want one probe run and the numbers of the round", f.Calls(), res)
+	}
+	if f.LastOptions().Port != 22 {
+		t.Errorf("options = %+v, want port 22", f.LastOptions())
+	}
+	cs, _ := e.st.ListChecks(context.Background())
+	if len(cs) != 0 {
+		t.Errorf("a test must not create anything, found %d checks", len(cs))
+	}
+
+	_, err = e.sched.Test(context.Background(), "ftp", "127.0.0.1", nil)
+	if err == nil || !strings.Contains(err.Error(), "ftp") {
+		t.Errorf("err = %v, want unknown_check_kind naming the kind", err)
+	}
+}
+
+func TestTestReportsAnUnresolvableNameAsALostRound(t *testing.T) {
+	f := &probe.Fake{Err: probe.ErrHostUnresolvable}
+	e := newEnv(t, allKinds(f), nil)
+	res, err := e.sched.Test(context.Background(), "tcp", "nowhere.invalid", map[string]any{"port": 22})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.LossPercent != 100 || res.Note == "" {
+		t.Errorf("result = %+v, want everything lost with the reason", res)
+	}
+}

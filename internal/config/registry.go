@@ -100,6 +100,94 @@ func Registry() []Setting {
 			Help: "Size in kilobytes asked for the receive buffer of the ping socket. A larger buffer keeps answers from getting lost when many checks answer at once. The system caps it at net.core.rmem_max.",
 		},
 		{
+			Key: "probe.tcp.count", Default: "5", Kind: KindInt, Min: bound(1), Max: bound(100),
+			Help: "Number of connections opened per round of a TCP check. Each connection that is accepted gives one value in the graph.",
+		},
+		{
+			Key: "probe.tcp.interval_ms", Default: "200", Kind: KindInt, Unit: "ms", Min: bound(10), Max: bound(5000),
+			Help: "Pause between two connections of one round of a TCP check in milliseconds.",
+		},
+		{
+			Key: "probe.tcp.timeout_ms", Default: "2000", Kind: KindInt, Unit: "ms", Min: bound(100), Max: bound(30000),
+			Help: "How long a TCP check waits for a connection in milliseconds before it counts as lost.",
+		},
+		{
+			Key: "probe.tcp.ip_version", Default: "auto", Kind: KindString, Options: []string{"auto", "4", "6"},
+			Help: "Which IP version TCP checks use. auto takes the first address the name resolves to. Single checks can override this.",
+		},
+		{
+			Key: "probe.tcp.source_address", Default: "", Kind: KindString, AllowEmpty: true, rule: ruleIPAddress,
+			Help: "IP address of this machine that TCP checks leave from. Empty lets the system choose. Single checks can override this.",
+		},
+		{
+			Key: "probe.http.count", Default: "3", Kind: KindInt, Min: bound(1), Max: bound(20),
+			Help: "Number of requests sent per round of an HTTP check. Every answer with an accepted status gives one value in the graph.",
+		},
+		{
+			Key: "probe.http.interval_ms", Default: "1000", Kind: KindInt, Unit: "ms", Min: bound(10), Max: bound(60000),
+			Help: "Pause between two requests of one round of an HTTP check in milliseconds.",
+		},
+		{
+			Key: "probe.http.timeout_ms", Default: "5000", Kind: KindInt, Unit: "ms", Min: bound(100), Max: bound(60000),
+			Help: "How long an HTTP check waits for the answer header in milliseconds before the request counts as lost.",
+		},
+		{
+			Key: "probe.http.ok_status", Default: "200-399", Kind: KindString, rule: ruleStatusList,
+			Help: "Status codes that count as an answer, as codes and ranges, for example 200-399, 401. Every other status counts as a lost request. Single checks can override this.",
+		},
+		{
+			Key: "probe.http.follow_redirects", Default: "3", Kind: KindInt, Min: bound(0), Max: bound(20),
+			Help: "How many redirects an HTTP check follows. 0 follows none and judges the redirect itself by the accepted statuses.",
+		},
+		{
+			Key: "probe.http.verify_certificate", Default: "on", Kind: KindString, Options: []string{"on", "off"},
+			Help: "Checks the certificate of HTTPS endpoints. An invalid certificate counts as a lost request with the reason. Single checks can override this.",
+		},
+		{
+			Key: "probe.http.max_body_kb", Default: "64", Kind: KindInt, Min: bound(1), Max: bound(4096),
+			Help: "How many kilobytes of an answer are read to look for the expected text of a check.",
+		},
+		{
+			Key: "probe.http.user_agent", Default: "Smokeping-ng/{version}", Kind: KindString,
+			Help: "The name HTTP checks send as User-Agent. {version} is replaced by the version of Smokeping-ng.",
+		},
+		{
+			Key: "probe.http.cert_warn_days", Default: "14", Kind: KindInt, Unit: "d", Min: bound(1), Max: bound(365),
+			Help: "The card of an HTTPS check marks the certificate when it expires within this many days.",
+		},
+		{
+			Key: "probe.http.ip_version", Default: "auto", Kind: KindString, Options: []string{"auto", "4", "6"},
+			Help: "Which IP version HTTP checks use. auto takes the first address the name resolves to. Single checks can override this.",
+		},
+		{
+			Key: "probe.http.source_address", Default: "", Kind: KindString, AllowEmpty: true, rule: ruleIPAddress,
+			Help: "IP address of this machine that HTTP checks leave from. Empty lets the system choose. Single checks can override this.",
+		},
+		{
+			Key: "probe.dns.count", Default: "5", Kind: KindInt, Min: bound(1), Max: bound(100),
+			Help: "Number of queries sent per round of a DNS check.",
+		},
+		{
+			Key: "probe.dns.interval_ms", Default: "200", Kind: KindInt, Unit: "ms", Min: bound(10), Max: bound(5000),
+			Help: "Pause between two queries of one round of a DNS check in milliseconds.",
+		},
+		{
+			Key: "probe.dns.timeout_ms", Default: "2000", Kind: KindInt, Unit: "ms", Min: bound(100), Max: bound(30000),
+			Help: "How long a DNS check waits for an answer in milliseconds before the query counts as lost.",
+		},
+		{
+			Key: "probe.dns.resolver", Default: "", Kind: KindString, AllowEmpty: true, rule: ruleResolverAddress,
+			Help: "The DNS server that checks on a host name ask, as IP address or ip:port. Empty uses the resolver of the system. A check on an IP address asks that address.",
+		},
+		{
+			Key: "probe.dns.ip_version", Default: "auto", Kind: KindString, Options: []string{"auto", "4", "6"},
+			Help: "Which IP version DNS checks use to reach the server. auto takes the version of the server address. Single checks can override this.",
+		},
+		{
+			Key: "probe.dns.source_address", Default: "", Kind: KindString, AllowEmpty: true, rule: ruleIPAddress,
+			Help: "IP address of this machine that DNS checks leave from. Empty lets the system choose. Single checks can override this.",
+		},
+		{
 			Key: "store.write_queue_rounds", Restart: true, Default: "10000", Kind: KindInt, Min: bound(100), Max: bound(1000000),
 			Help: "How many finished rounds wait for the database at most. When the database falls behind and the queue is full, checks pause until there is room.",
 		},
@@ -114,6 +202,10 @@ func Registry() []Setting {
 		{
 			Key: "alerts.default_clear_rounds", Default: "3", Kind: KindInt, Min: bound(1), Max: bound(1000),
 			Help: "Rounds in a row a value must stay back inside the limit before an alarm ends. New alert rules in the interface begin with this number.",
+		},
+		{
+			Key: "alerts.default_check_kind", Default: "", Kind: KindString, AllowEmpty: true, Options: []string{"icmp", "tcp", "http", "dns"},
+			Help: "The kind of check that new alert rules apply to: icmp (ping), tcp, http or dns. Empty makes new rules apply to every kind of check.",
 		},
 		{
 			Key: "alerts.max_rounds", Default: "100", Kind: KindInt, Min: bound(1), Max: bound(1000),
@@ -214,6 +306,22 @@ func Registry() []Setting {
 		{
 			Key: "detect.ping_count", Default: "3", Kind: KindInt, Min: bound(1), Max: bound(10),
 			Help: "Number of test pings sent when a new endpoint is added, to tell whether it answers.",
+		},
+		{
+			Key: "detect.ports", Default: "22, 80, 443", Kind: KindList, rule: rulePortList,
+			Help: "Ports that are tried when a new endpoint is added. Every open port becomes a proposed check.",
+		},
+		{
+			Key: "detect.https_ports", Default: "443, 8443", Kind: KindList, rule: rulePortList,
+			Help: "Open ports from the list of tried ports that are proposed as HTTPS checks.",
+		},
+		{
+			Key: "detect.http_ports", Default: "80, 8080", Kind: KindList, rule: rulePortList,
+			Help: "Open ports from the list of tried ports that are proposed as HTTP checks. Other open ports are proposed as TCP checks.",
+		},
+		{
+			Key: "detect.port_timeout_ms", Default: "500", Kind: KindInt, Unit: "ms", Min: bound(50), Max: bound(10000),
+			Help: "How long a port is tried when a new endpoint is added before it counts as closed.",
 		},
 		{
 			Key: "retention.raw_days", Default: "14", Kind: KindInt, Unit: "d", Min: bound(1), Max: bound(365),

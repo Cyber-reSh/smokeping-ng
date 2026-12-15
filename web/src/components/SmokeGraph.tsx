@@ -19,6 +19,8 @@ interface Props {
   probe?: Probe
   logScale?: boolean
   showSmoke?: boolean
+  /** A small graph for a card: no axes, legend, tools or pointer handling. */
+  compact?: boolean
   /** Called when the user drags a range on the graph. */
   onZoom?: (from: number, to: number) => void
   /** Zoom in (factor below 1) or out (above 1) around a point of the graph: anchor 0 is the left edge, 1 the right edge. */
@@ -31,7 +33,7 @@ interface Props {
 
 const fmtTime = (iso: string) => new Date(iso).toLocaleString()
 
-export function SmokeGraph({ title, rangeText, points, from, to, stepSeconds, lossSteps, probe, logScale, showSmoke, onZoom, onZoomBy, onPan, onReset }: Props) {
+export function SmokeGraph({ title, rangeText, points, from, to, stepSeconds, lossSteps, probe, logScale, showSmoke, compact, onZoom, onZoomBy, onPan, onReset }: Props) {
   const [hover, setHover] = useState(-1)
   const [table, setTable] = useState(false)
   const gc = useGraphCanvas({
@@ -49,12 +51,12 @@ export function SmokeGraph({ title, rangeText, points, from, to, stepSeconds, lo
     c.height = Math.round(size.h * dpr)
     draw(ctx, points, {
       width: size.w, height: size.h, dpr, from, to, stepMs: stepSeconds * 1000, lossSteps,
-      palette: readPalette(c), hoverIndex: hover, selection: drag ?? undefined, logScale, showSmoke,
+      palette: readPalette(c), hoverIndex: hover, selection: drag ?? undefined, logScale, showSmoke, compact,
     })
-  }, [points, from, to, stepSeconds, lossSteps, size, hover, drag, theme, logScale, showSmoke])
+  }, [points, from, to, stepSeconds, lossSteps, size, hover, drag, theme, logScale, showSmoke, compact])
 
   const stats = useMemo(() => computeStats(points), [points])
-  const rows = useMemo(() => legendRows(stats, t), [stats])
+  const rows = useMemo(() => legendRows(stats, t, probe?.kind), [stats, probe?.kind])
   const lossKey = useMemo(() => lossLegend(lossSteps, t), [lossSteps])
   const tableRows = useMemo(() => (table ? toTable(points, fmtTime) : null), [points, table])
   const hovered = hover >= 0 ? points[hover] : undefined
@@ -74,6 +76,14 @@ export function SmokeGraph({ title, rangeText, points, from, to, stepSeconds, lo
       })
     : t('No measurements in this range yet.')
 
+  if (compact) {
+    return (
+      <div class="graph-wrap compact" ref={wrap}>
+        <canvas ref={canvas} role="img" aria-label={t('Overview of {title}', { title })} style={{ width: `${size.w}px`, height: `${size.h}px` }} />
+        {points.length === 0 && <p class="graph-empty">{t('No measurements yet.')}</p>}
+      </div>
+    )
+  }
   return (
     <section class="graph-card" aria-label={t('Smoke graph')}>
       <div class="graph-wrap" ref={wrap}>
