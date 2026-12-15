@@ -65,6 +65,13 @@ func (f *fakeScheduler) LastError(id int64) (string, bool) {
 }
 func (f *fakeScheduler) Health() scheduler.Health { return f.health }
 
+// openPorts is a detect.PortProber that finds exactly the listed ports open; the zero value finds none.
+type openPorts map[int]bool
+
+func (o openPorts) Open(_ context.Context, _ netip.Addr, port int, _ time.Duration) bool {
+	return o[port]
+}
+
 type fakeAlerts struct{ reloads atomic.Int32 }
 
 func (f *fakeAlerts) Reload(context.Context) error { f.reloads.Add(1); return nil }
@@ -117,7 +124,7 @@ func newHarnessWith(t *testing.T, adjust func(*Deps)) *harness {
 	}
 	deps := Deps{
 		Store: st, Auth: h.auth, Settings: mgr, Scheduler: h.sched, Alerts: h.alerts, Probe: h.probe,
-		Sealer: h.sealer, Resolver: fakeResolver{"known.example.de": {netip.MustParseAddr("192.0.2.1")}},
+		Sealer: h.sealer, Ports: openPorts{}, Resolver: fakeResolver{"known.example.de": {netip.MustParseAddr("192.0.2.1")}},
 		Web: web, Version: "test", Now: time.Now,
 	}
 	if adjust != nil {

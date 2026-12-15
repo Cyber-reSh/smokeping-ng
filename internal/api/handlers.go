@@ -303,7 +303,7 @@ func (s *server) detect(w http.ResponseWriter, r *http.Request, _ auth.User) {
 		writeError(w, r, err)
 		return
 	}
-	sg, err := detect.Suggest(r.Context(), req.Input, s.Resolver, s.Probe, s.Settings.Current())
+	sg, err := detect.Suggest(r.Context(), req.Input, s.Resolver, s.Probe, s.Ports, s.Settings.Current())
 	if err != nil {
 		writeError(w, r, err)
 		return

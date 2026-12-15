@@ -355,3 +355,31 @@ func TestCreateHostAcceptsProposalsWithSettings(t *testing.T) {
 		}
 	}
 }
+
+func TestDetectProposesTheOpenPortsAsChecks(t *testing.T) {
+	h := newHarnessWith(t, func(d *Deps) { d.Ports = openPorts{22: true, 443: true} })
+	h.setup()
+	resp, out := h.call("POST", "/api/v1/detect", map[string]any{"input": "known.example.de"})
+	if resp.StatusCode != 200 {
+		t.Fatalf("detect: %d %v", resp.StatusCode, out)
+	}
+	checks := out["checks"].([]any)
+	if len(checks) != 3 {
+		t.Fatalf("checks = %v, want ping, TCP 22 and HTTPS 443", checks)
+	}
+	labels := []string{}
+	for _, c := range checks {
+		labels = append(labels, c.(map[string]any)["label"].(string))
+	}
+	if strings.Join(labels, "|") != "Ping|TCP 22|HTTPS /" {
+		t.Errorf("labels = %v", labels)
+	}
+	// the proposals can be sent back to create the host as they are
+	resp, out = h.call("POST", "/api/v1/targets", map[string]any{"kind": "host", "address": "known.example.de", "checks": checks})
+	if resp.StatusCode != 201 {
+		t.Fatalf("create from the proposals: %d %v", resp.StatusCode, out)
+	}
+	if n := len(h.rawChecks()); n != 3 {
+		t.Errorf("%d checks were created, want 3", n)
+	}
+}

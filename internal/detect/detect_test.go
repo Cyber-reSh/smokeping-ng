@@ -76,7 +76,7 @@ var replies = &probe.Fake{Results: []probe.Result{{Sent: 3, RTTs: []time.Duratio
 func addr(s string) netip.Addr { return netip.MustParseAddr(s) }
 
 func TestSuggestUnresolvableNameGivesHint(t *testing.T) {
-	_, err := Suggest(context.Background(), "nope.example.de", fakeResolver{}, replies, vals(t, nil))
+	_, err := Suggest(context.Background(), "nope.example.de", fakeResolver{}, replies, nil, vals(t, nil))
 	if err == nil {
 		t.Fatal("expected an error")
 	}
@@ -95,7 +95,7 @@ func TestSuggestUsesSettingsForStepAndCount(t *testing.T) {
 		{nil, 30, 20},
 		{map[string]string{"check.step_seconds": "60", "probe.icmp.count": "10"}, 60, 10},
 	} {
-		s, err := Suggest(context.Background(), "h.example.de", r, replies, vals(t, tc.kv))
+		s, err := Suggest(context.Background(), "h.example.de", r, replies, nil, vals(t, tc.kv))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -110,7 +110,7 @@ func TestSuggestUsesSettingsForStepAndCount(t *testing.T) {
 
 func TestSuggestDualStackListsBothFamilies(t *testing.T) {
 	r := fakeResolver{answers: map[string][]netip.Addr{"d.example.de": {addr("2001:db8::1"), addr("192.0.2.1"), addr("192.0.2.1")}}}
-	s, err := Suggest(context.Background(), "d.example.de", r, replies, vals(t, nil))
+	s, err := Suggest(context.Background(), "d.example.de", r, replies, nil, vals(t, nil))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +120,7 @@ func TestSuggestDualStackListsBothFamilies(t *testing.T) {
 }
 
 func TestSuggestLiteralAddressNeedsNoDNS(t *testing.T) {
-	s, err := Suggest(context.Background(), "[2001:db8::7]:443", fakeResolver{}, replies, vals(t, nil))
+	s, err := Suggest(context.Background(), "[2001:db8::7]:443", fakeResolver{}, replies, nil, vals(t, nil))
 	if err != nil || len(s.Addresses) != 1 || s.Addresses[0] != addr("2001:db8::7") {
 		t.Fatalf("got %+v, %v", s, err)
 	}
@@ -133,18 +133,18 @@ func TestSuggestHonorsAllowedNetworks(t *testing.T) {
 		"mixed.example.de": {addr("10.1.2.3"), addr("203.0.113.5")},
 	}}
 	v := vals(t, map[string]string{"target.allowed_networks": "10.0.0.0/8"})
-	if _, err := Suggest(context.Background(), "in.example.de", r, replies, v); err != nil {
+	if _, err := Suggest(context.Background(), "in.example.de", r, replies, nil, v); err != nil {
 		t.Errorf("an allowed address must pass: %v", err)
 	}
-	_, err := Suggest(context.Background(), "out.example.de", r, replies, v)
+	_, err := Suggest(context.Background(), "out.example.de", r, replies, nil, v)
 	if err == nil || !strings.Contains(err.Error(), "target.allowed_networks") {
 		t.Errorf("a forbidden address must be refused with the setting named, got %v", err)
 	}
-	s, err := Suggest(context.Background(), "mixed.example.de", r, replies, v)
+	s, err := Suggest(context.Background(), "mixed.example.de", r, replies, nil, v)
 	if err != nil || len(s.Addresses) != 1 || s.Addresses[0] != addr("10.1.2.3") {
 		t.Errorf("only allowed addresses remain: %+v, %v", s, err)
 	}
-	if _, err := Suggest(context.Background(), "out.example.de", r, replies, vals(t, nil)); err != nil {
+	if _, err := Suggest(context.Background(), "out.example.de", r, replies, nil, vals(t, nil)); err != nil {
 		t.Errorf("an empty setting allows every network: %v", err)
 	}
 }
@@ -152,7 +152,7 @@ func TestSuggestHonorsAllowedNetworks(t *testing.T) {
 func TestSuggestReportsProbeProblemWithoutFailing(t *testing.T) {
 	r := fakeResolver{answers: map[string][]netip.Addr{"h.example.de": {addr("192.0.2.1")}}}
 	broken := &probe.Fake{Err: probe.ErrNoPermission}
-	s, err := Suggest(context.Background(), "h.example.de", r, broken, vals(t, nil))
+	s, err := Suggest(context.Background(), "h.example.de", r, broken, nil, vals(t, nil))
 	if err != nil {
 		t.Fatalf("a probe problem must not hide the rest of the suggestion: %v", err)
 	}
@@ -164,7 +164,7 @@ func TestSuggestReportsProbeProblemWithoutFailing(t *testing.T) {
 func TestSuggestUnreachableHostStillSuggestsChecks(t *testing.T) {
 	r := fakeResolver{answers: map[string][]netip.Addr{"h.example.de": {addr("192.0.2.1")}}}
 	silent := &probe.Fake{Results: []probe.Result{{Sent: 3}}}
-	s, err := Suggest(context.Background(), "h.example.de", r, silent, vals(t, nil))
+	s, err := Suggest(context.Background(), "h.example.de", r, silent, nil, vals(t, nil))
 	if err != nil || s.Reachable || len(s.Checks) != 1 {
 		t.Fatalf("a host that does not answer can still be monitored: %+v, %v", s, err)
 	}
@@ -176,7 +176,7 @@ func TestSuggestUnreachableHostStillSuggestsChecks(t *testing.T) {
 func TestSuggestUsesDetectPingCountSetting(t *testing.T) {
 	r := fakeResolver{answers: map[string][]netip.Addr{"h.example.de": {addr("192.0.2.1")}}}
 	spy := &optsSpy{}
-	if _, err := Suggest(context.Background(), "h.example.de", r, spy, vals(t, map[string]string{"detect.ping_count": "6"})); err != nil {
+	if _, err := Suggest(context.Background(), "h.example.de", r, spy, nil, vals(t, map[string]string{"detect.ping_count": "6"})); err != nil {
 		t.Fatal(err)
 	}
 	if spy.opts.Count != 6 {

@@ -55,13 +55,14 @@ type Deps struct {
 	Auth      *auth.Service
 	Settings  *settings.Manager
 	Scheduler Scheduler
-	Alerts    Alerts          // nil when alarms are not wired, for example in tests
-	Notify    Notifier        // nil when notifications are not wired; the channel paths then answer with a readable error
-	Trace     Tracing         // nil when path traces are not wired; the trace paths then answer trace_disabled
-	Sealer    *secret.Cipher  // seals the header values of HTTP checks; nil refuses to save headers
-	Probe     probe.Probe     // used for the test pings when an endpoint is added
-	Resolver  detect.Resolver // nil means the system resolver
-	Web       fs.FS           // the built web interface (index.html and assets/); nil serves a plain notice
+	Alerts    Alerts            // nil when alarms are not wired, for example in tests
+	Notify    Notifier          // nil when notifications are not wired; the channel paths then answer with a readable error
+	Trace     Tracing           // nil when path traces are not wired; the trace paths then answer trace_disabled
+	Sealer    *secret.Cipher    // seals the header values of HTTP checks; nil refuses to save headers
+	Probe     probe.Probe       // used for the test pings when an endpoint is added
+	Resolver  detect.Resolver   // nil means the system resolver
+	Ports     detect.PortProber // nil means a real TCP connection attempt per port
+	Web       fs.FS             // the built web interface (index.html and assets/); nil serves a plain notice
 	Version   string
 	Now       func() time.Time // nil means time.Now
 }
@@ -93,6 +94,9 @@ func NewServer(d Deps) http.Handler {
 	}
 	if d.Resolver == nil {
 		d.Resolver = detect.DefaultResolver
+	}
+	if d.Ports == nil {
+		d.Ports = detect.TCPProber{}
 	}
 	s := &server{Deps: d}
 
