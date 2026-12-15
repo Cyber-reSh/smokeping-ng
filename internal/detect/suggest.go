@@ -24,6 +24,8 @@ type CheckProposal struct {
 	Kind        string `json:"kind"`
 	StepSeconds int    `json:"stepSeconds"`
 	Count       int    `json:"count"`
+	// Settings are the own settings of the check, for example {"port": 22} for a TCP check.
+	Settings map[string]any `json:"settings,omitempty"`
 }
 
 // Suggestion is what the interface shows after a person typed an endpoint.

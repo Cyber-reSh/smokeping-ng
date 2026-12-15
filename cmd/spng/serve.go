@@ -107,7 +107,7 @@ func serveUntil(ctx context.Context, configFile string, out io.Writer) int {
 	if c, ok := icmp.(io.Closer); ok {
 		defer c.Close()
 	}
-	sched := scheduler.New(st, map[string]probe.Probe{"icmp": icmp}, vals, scheduler.RealClock{})
+	sched := scheduler.New(st, map[string]probe.Probe{"icmp": icmp, "tcp": probe.NewTCP(), "http": probe.NewHTTP(), "dns": probe.NewDNS()}, vals, scheduler.RealClock{})
 	alarms := alerts.New(st, vals, time.Now)
 	if err := alarms.Reload(ctx); err != nil {
 		return fail(out, err)
@@ -117,6 +117,8 @@ func serveUntil(ctx context.Context, configFile string, out io.Writer) int {
 	if err != nil {
 		return fail(out, err)
 	}
+	sched.SetSecrets(sealer)
+	sched.SetVersion(version)
 	notifier := notify.New(st, notify.Shoutrrr{}, sealer, vals, time.Now)
 	tracer := trace.NewService(st, trace.NewRaw(), vals, time.Now)
 	defer tracer.Close()
@@ -132,7 +134,7 @@ func serveUntil(ctx context.Context, configFile string, out io.Writer) int {
 	})
 
 	handler := api.NewServer(api.Deps{
-		Store: st, Auth: authSvc, Settings: mgr, Scheduler: sched, Alerts: alarms, Notify: notifier, Trace: tracer, Probe: icmp, Web: web.FS(), Version: version,
+		Store: st, Auth: authSvc, Settings: mgr, Scheduler: sched, Alerts: alarms, Notify: notifier, Trace: tracer, Sealer: sealer, Probe: icmp, Web: web.FS(), Version: version,
 	})
 
 	listen := vals.String("server.listen")
