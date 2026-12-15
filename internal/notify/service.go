@@ -126,8 +126,10 @@ func (s *Service) deliverBatch(ctx context.Context, batch []store.AlertEvent) {
 		switch {
 		case len(group) == 0:
 		case len(group) <= limit:
+			// The traces of the alarms run side by side, so the whole group waits for them once.
+			deadline := s.now().Add(s.values().Duration("trace.notification_wait_seconds"))
 			for _, ev := range group {
-				s.deliver(ctx, ev)
+				s.deliverWithin(ctx, ev, max(0, deadline.Sub(s.now())))
 			}
 		default:
 			s.deliverSummary(ctx, group)
@@ -195,9 +197,14 @@ func Body(ev store.AlertEvent) string {
 // deliver sends one alarm to every enabled channel, the channels in parallel. A message about a started alarm
 // carries the path to the host when the trace of the alarm is ready within trace.notification_wait_seconds.
 func (s *Service) deliver(ctx context.Context, ev store.AlertEvent) {
+	s.deliverWithin(ctx, ev, s.values().Duration("trace.notification_wait_seconds"))
+}
+
+// deliverWithin is deliver with a limit for the time the message may wait for the trace of its alarm.
+func (s *Service) deliverWithin(ctx context.Context, ev store.AlertEvent, wait time.Duration) {
 	body := Body(ev)
 	s.mu.Lock()
-	paths, wait := s.paths, s.vals.Duration("trace.notification_wait_seconds")
+	paths := s.paths
 	s.mu.Unlock()
 	if paths != nil && ev.Kind == store.EventRaised {
 		if text := paths.Summary(ctx, ev.ID, wait); text != "" {

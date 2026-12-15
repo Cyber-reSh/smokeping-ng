@@ -593,3 +593,41 @@ func TestNoPathSourceMeansNoPath(t *testing.T) {
 		t.Errorf("body = %q", f.fs.sent[0].body)
 	}
 }
+
+// slowPaths stands for traces that are not ready: every question waits for the whole time it may wait.
+type slowPaths struct {
+	mu    sync.Mutex
+	waits []time.Duration
+}
+
+func (p *slowPaths) Summary(ctx context.Context, _ int64, wait time.Duration) string {
+	p.mu.Lock()
+	p.waits = append(p.waits, wait)
+	p.mu.Unlock()
+	select {
+	case <-time.After(wait):
+	case <-ctx.Done():
+	}
+	return ""
+}
+
+func TestAWholeBatchWaitsOnlyOnceForTheTraces(t *testing.T) {
+	f := newFixture(t, map[string]string{"notify.group_threshold": "5", "trace.notification_wait_seconds": "1"})
+	f.channel("A", "ntfy://ntfy.sh/a")
+	p := &slowPaths{}
+	f.svc.SetPaths(p)
+	var batch []store.AlertEvent
+	for i := 0; i < 4; i++ {
+		ev := alarm(store.EventRaised, i)
+		ev.ID = int64(i + 1)
+		batch = append(batch, ev)
+	}
+	start := time.Now()
+	f.svc.deliverBatch(context.Background(), batch)
+	if took := time.Since(start); took > 1800*time.Millisecond {
+		t.Errorf("four alarms with slow traces took %v; the batch may wait for the traces once (trace.notification_wait_seconds = 1)", took)
+	}
+	if f.fs.count() != 4 {
+		t.Errorf("every alarm is still announced: sent %d", f.fs.count())
+	}
+}
