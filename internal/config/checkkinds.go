@@ -322,7 +322,7 @@ func okStatusValue(raw any) (any, error) {
 		return nil, err
 	}
 	if re := ruleStatusList(text); re != nil {
-		return nil, apperr.New("invalid_setting", "The accepted statuses: "+re.message, re.hint)
+		return nil, apperr.New("invalid_setting", re.message, re.hint)
 	}
 	return text, nil
 }

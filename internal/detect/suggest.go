@@ -109,27 +109,14 @@ func Suggest(ctx context.Context, input string, r Resolver, p probe.Probe, vals 
 
 // filterAllowed keeps the addresses inside the allowed networks. An empty list allows every address.
 func filterAllowed(addrs []netip.Addr, networks []string) ([]netip.Addr, error) {
-	if len(networks) == 0 {
-		return addrs, nil
-	}
-	prefixes := make([]netip.Prefix, 0, len(networks))
-	for _, n := range networks {
-		p, err := netip.ParsePrefix(n)
-		if err != nil {
-			return nil, apperr.New("invalid_setting",
-				fmt.Sprintf("target.allowed_networks contains %q, which is not a network in CIDR notation.", n),
-				"Correct the setting, for example 10.0.0.0/8.")
-		}
-		prefixes = append(prefixes, p)
+	guard, err := probe.NetworkGuard(networks)
+	if err != nil {
+		return nil, err
 	}
 	var out []netip.Addr
 	for _, a := range addrs {
-		plain := a.WithZone("").Unmap()
-		for _, p := range prefixes {
-			if p.Contains(plain) {
-				out = append(out, a)
-				break
-			}
+		if guard(a) == nil {
+			out = append(out, a)
 		}
 	}
 	return out, nil

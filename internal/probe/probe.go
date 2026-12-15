@@ -33,12 +33,51 @@ type Options struct {
 	// ReceiveBufferBytes is the size asked for the receive buffer of the ping socket; it applies when the
 	// socket is opened. Zero keeps the system default.
 	ReceiveBufferBytes int
+
+	// Port is the TCP port of a TCP check.
+	Port int
+	// HTTP describes the request of an HTTP check; nil for the other kinds.
+	HTTP *HTTPRequest
+	// DNS describes the query of a DNS check; nil for the other kinds.
+	DNS *DNSQuery
+	// Guard applies target.allowed_networks to every connection of the TCP, HTTP and DNS checks; nil allows all.
+	Guard Guard
+}
+
+// HTTPRequest is what an HTTP check sends and what it accepts as an answer.
+type HTTPRequest struct {
+	Scheme            string // "http" or "https"
+	Port              int
+	Path              string
+	Method            string
+	Body              string
+	Headers           []string // "Name: value", plain
+	ServerName        string   // Host header and TLS name when the address is an IP address
+	OKStatus          []StatusRange
+	ExpectText        string // must occur in the first MaxBodyBytes of the answer; empty skips the body
+	FollowRedirects   int
+	VerifyCertificate bool
+	MaxBodyBytes      int
+	UserAgent         string
+}
+
+// DNSQuery is what a DNS check asks.
+type DNSQuery struct {
+	Name     string // empty asks for the address of the host
+	Type     string // A, AAAA, MX, ...
+	Server   string // the server to ask; empty uses the address of the host if it is an IP, then Resolver, then the system
+	Expect   string // must occur in an answer; empty accepts any answer
+	Resolver string // the resolver for hosts that are named
 }
 
 // Result is the outcome of one round. Lost packets are Sent minus len(RTTs). The values are not sorted.
 type Result struct {
 	Sent int
 	RTTs []time.Duration
+	// Note is the readable reason of the latest lost packet or request of the round; empty when nothing was lost.
+	Note string
+	// CertExpires is when the certificate of an HTTPS endpoint ends; zero for everything else.
+	CertExpires time.Time
 }
 
 // Probe runs one measurement round against an address.

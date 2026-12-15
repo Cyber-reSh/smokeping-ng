@@ -7,6 +7,9 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/brightcolor/smokeping-ng/internal/apperr"
+	"github.com/brightcolor/smokeping-ng/internal/probe"
 )
 
 // ruleError is the result of a failed setting-specific rule.
@@ -176,8 +179,9 @@ func rulePortList(value string) *ruleError {
 
 // ruleStatusList checks a list of status codes and ranges such as "200-399, 401".
 func ruleStatusList(value string) *ruleError {
-	if strings.TrimSpace(value) == "" {
-		return &ruleError{"the list is empty.", "Use codes and ranges such as 200-399, 401."}
+	if _, err := probe.ParseStatusList(value); err != nil {
+		e := err.(*apperr.Error)
+		return &ruleError{e.Message, e.Hint}
 	}
 	return nil
 }

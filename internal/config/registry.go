@@ -132,7 +132,7 @@ func Registry() []Setting {
 			Help: "How long an HTTP check waits for the answer header in milliseconds before the request counts as lost.",
 		},
 		{
-			Key: "probe.http.ok_status", Default: "200-399", Kind: KindString,
+			Key: "probe.http.ok_status", Default: "200-399", Kind: KindString, rule: ruleStatusList,
 			Help: "Status codes that count as an answer, as codes and ranges, for example 200-399, 401. Every other status counts as a lost request. Single checks can override this.",
 		},
 		{

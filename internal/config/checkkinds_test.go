@@ -171,3 +171,17 @@ func TestCheckLabels(t *testing.T) {
 		}
 	}
 }
+
+func TestOkStatusSettingIsChecked(t *testing.T) {
+	if err := Validate("probe.http.ok_status", "200-399, 401"); err != nil {
+		t.Errorf("a valid list was refused: %v", err)
+	}
+	for _, bad := range []string{"abc", "99", "300-200", "200,,300"} {
+		if err := Validate("probe.http.ok_status", bad); err == nil {
+			t.Errorf("probe.http.ok_status %q must be refused", bad)
+		}
+	}
+	if _, err := NormalizeCheckSettings("http", map[string]any{"okStatus": "abc"}); err == nil || !strings.Contains(err.Error(), "200-399, 401") {
+		t.Errorf("a check with okStatus abc must be refused with the form, got %v", err)
+	}
+}
