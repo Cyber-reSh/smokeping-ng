@@ -31,6 +31,8 @@ were not measured at all (the machine slept, the server was stopped) are gaps an
 - Turning a rule off, deleting it or removing the endpoint ends its alarms. The history then says why.
 - Changing the limits of a rule starts the count of rounds again.
 - The history keeps the names of the rule and the endpoint as they were, even after they are deleted.
+- When an alarm starts, Smokeping-ng measures the path to the host. The history links the trace with **Show path**
+  (see [traceroute.md](traceroute.md)).
 
 ## Settings
 
