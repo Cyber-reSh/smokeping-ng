@@ -173,3 +173,11 @@ func rulePortList(value string) *ruleError {
 	}
 	return nil
 }
+
+// ruleStatusList checks a list of status codes and ranges such as "200-399, 401".
+func ruleStatusList(value string) *ruleError {
+	if strings.TrimSpace(value) == "" {
+		return &ruleError{"the list is empty.", "Use codes and ranges such as 200-399, 401."}
+	}
+	return nil
+}

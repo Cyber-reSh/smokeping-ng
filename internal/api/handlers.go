@@ -260,7 +260,12 @@ func (s *server) patchCheck(w http.ResponseWriter, r *http.Request, _ auth.User)
 		update.StepSeconds = &step
 	}
 	if req.Settings != nil {
-		own, err := config.NormalizeCheckSettings(*req.Settings)
+		existing, err := s.Store.GetCheck(r.Context(), id)
+		if err != nil {
+			writeError(w, r, err)
+			return
+		}
+		own, err := config.NormalizeCheckSettings(existing.Kind, *req.Settings)
 		if err != nil {
 			writeError(w, r, err)
 			return
