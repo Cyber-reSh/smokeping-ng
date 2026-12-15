@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/preact'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from './App'
 import { Traces } from './components/Traces'
@@ -98,8 +98,12 @@ describe('traces of a host', () => {
     finish()
     await screen.findByRole('button', { name: 'Trace the path now' })
     await screen.findByRole('table', { name: 'Hops of the trace' })
-    const items = within(screen.getByRole('list', { name: 'Recent traces' })).getAllByRole('listitem')
-    expect(items[0]!.textContent).toContain('Manual')
+    // The list is loaded again after the measurement; the new trace comes first.
+    await waitFor(() => {
+      const items = within(screen.getByRole('list', { name: 'Recent traces' })).getAllByRole('listitem')
+      expect(items).toHaveLength(2)
+      expect(items[0]!.textContent).toContain('Manual')
+    })
   })
 
   it('explains a missing right with the hint of the server', async () => {
