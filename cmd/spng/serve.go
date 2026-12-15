@@ -21,6 +21,7 @@ import (
 	"github.com/brightcolor/smokeping-ng/internal/notify"
 	"github.com/brightcolor/smokeping-ng/internal/probe"
 	"github.com/brightcolor/smokeping-ng/internal/scheduler"
+	"github.com/brightcolor/smokeping-ng/internal/secret"
 	"github.com/brightcolor/smokeping-ng/internal/settings"
 	"github.com/brightcolor/smokeping-ng/internal/store"
 	"github.com/brightcolor/smokeping-ng/internal/svc"
@@ -112,7 +113,7 @@ func serveUntil(ctx context.Context, configFile string, out io.Writer) int {
 		return fail(out, err)
 	}
 	sched.SetObserver(alarms)
-	sealer, err := notify.LoadOrCreateKey(vals.String("security.key_file"), vals.String("data.dir"))
+	sealer, err := secret.LoadOrCreateKey(vals.String("security.key_file"), vals.String("data.dir"))
 	if err != nil {
 		return fail(out, err)
 	}

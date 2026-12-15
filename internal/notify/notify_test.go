@@ -11,6 +11,7 @@ import (
 
 	"github.com/brightcolor/smokeping-ng/internal/apperr"
 	"github.com/brightcolor/smokeping-ng/internal/config"
+	"github.com/brightcolor/smokeping-ng/internal/secret"
 	"github.com/brightcolor/smokeping-ng/internal/store"
 )
 
@@ -65,7 +66,7 @@ func newFixture(t *testing.T, kv map[string]string) *fixture {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	c, err := LoadOrCreateKey("secret.key", t.TempDir())
+	c, err := secret.LoadOrCreateKey("secret.key", t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,59 +87,6 @@ func (f *fixture) channel(name, url string) store.Channel {
 }
 
 var raised = store.AlertEvent{At: time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC), Kind: store.EventRaised, RuleName: "Host is down", TargetName: "Core / router", Message: `Loss on "Core / router" is 100 %.`}
-
-func TestCipherSealsAndOpensAndNeverRepeats(t *testing.T) {
-	c, err := LoadOrCreateKey("secret.key", t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	a, _ := c.Seal("ntfy://ntfy.sh/topic")
-	b, _ := c.Seal("ntfy://ntfy.sh/topic")
-	if a == b || strings.Contains(a, "ntfy") {
-		t.Errorf("sealed text %q must differ per call and hide the content", a)
-	}
-	if got, err := c.Open(a); err != nil || got != "ntfy://ntfy.sh/topic" {
-		t.Errorf("Open = %q, %v", got, err)
-	}
-	if _, err := c.Open("not base64 !"); err == nil {
-		t.Error("damaged text must be refused")
-	}
-}
-
-func TestKeyFileIsCreatedOnceAndReused(t *testing.T) {
-	dir := t.TempDir()
-	c1, err := LoadOrCreateKey("my.key", dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	sealed, _ := c1.Seal("secret")
-	c2, err := LoadOrCreateKey("my.key", dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got, err := c2.Open(sealed); err != nil || got != "secret" {
-		t.Errorf("a second load must read the same key: %q, %v", got, err)
-	}
-	other, _ := LoadOrCreateKey("other.key", dir)
-	if _, err := other.Open(sealed); err == nil {
-		t.Error("another key must not open the text, and the message must say so")
-	}
-}
-
-func TestDamagedKeyFileIsExplained(t *testing.T) {
-	dir := t.TempDir()
-	if _, err := LoadOrCreateKey("k", dir); err != nil {
-		t.Fatal(err)
-	}
-	if err := writeFile(filepath.Join(dir, "k"), "zz"); err != nil {
-		t.Fatal(err)
-	}
-	_, err := LoadOrCreateKey("k", dir)
-	var ae *apperr.Error
-	if !errors.As(err, &ae) || ae.Code != "key_file_damaged" || ae.Hint == "" {
-		t.Errorf("err = %v, want key_file_damaged with a hint", err)
-	}
-}
 
 func TestSavedAddressIsSealedAndHiddenInTheView(t *testing.T) {
 	f := newFixture(t, nil)
