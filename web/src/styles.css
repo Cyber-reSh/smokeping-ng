@@ -296,3 +296,20 @@ a.button[aria-current='page'] { border-color: var(--accent); color: var(--accent
 .ping-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 0 1rem; margin-bottom: 0.8rem; }
 .ping-grid label { margin-top: 0.4rem; }
 .ping-grid label span { display: block; font-weight: 400; margin-top: 0.15rem; }
+
+/* Path to a host */
+.traces { margin-top: 2rem; max-width: 60rem; }
+.traces-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.traces-head h2 { margin: 0; }
+.traces h3 { margin: 1.4rem 0 0.4rem; font-size: 1rem; }
+.trace-open { margin-top: 0.8rem; }
+table.hops td, table.hops th { text-align: left; }
+table.hops td:nth-child(n+3), table.hops th:nth-child(n+3) { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+table.hops tr.hop-notable { background: var(--bad-soft); }
+table.hops tr.hop-notable td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
+.hop-notable .hop-note { color: var(--bad); font-weight: 600; }
+.trace-list { list-style: none; margin: 0; padding: 0; }
+.trace-list li { margin: 0.15rem 0; }
+button.link { background: none; border: 0; padding: 0.15rem 0; color: var(--accent); cursor: pointer; font: inherit; text-align: left; }
+button.link:hover, button.link.on { text-decoration: underline; }
+button.link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

@@ -128,6 +128,58 @@ func Registry() []Setting {
 			Help: "How many entries of the alarm history the alarms page and the API show at once.",
 		},
 		{
+			Key: "trace.enabled", Default: "on", Kind: KindString, Options: []string{"on", "off"},
+			Help: "Switches the path trace on or off. A trace measures the route to a host hop by hop, when an alarm starts and when the button on the host page is pressed.",
+		},
+		{
+			Key: "trace.on_alarm", Default: "on", Kind: KindString, Options: []string{"on", "off"},
+			Help: "Measures the path to a host automatically when an alarm starts and adds it to the notification. The button on the host page works either way.",
+		},
+		{
+			Key: "trace.max_hops", Default: "30", Kind: KindInt, Min: bound(1), Max: bound(64),
+			Help: "The highest number of routers a trace follows before it stops.",
+		},
+		{
+			Key: "trace.probes_per_hop", Default: "3", Kind: KindInt, Min: bound(1), Max: bound(10),
+			Help: "How many test packets a trace sends to every router on the path. More packets show loss more reliably.",
+		},
+		{
+			Key: "trace.timeout_ms", Default: "1000", Kind: KindInt, Unit: "ms", Min: bound(100), Max: bound(10000),
+			Help: "How long a trace waits for the answers of one hop before the packets count as lost.",
+		},
+		{
+			Key: "trace.give_up_after_silent_hops", Default: "5", Kind: KindInt, Min: bound(1), Max: bound(30),
+			Help: "A trace stops when this many routers in a row do not answer, for example behind a firewall that drops the test packets.",
+		},
+		{
+			Key: "trace.resolve_names", Default: "on", Kind: KindString, Options: []string{"on", "off"},
+			Help: "Looks up the host name of every router on the path. Turn it off when the name server is slow.",
+		},
+		{
+			Key: "trace.min_interval_seconds", Default: "300", Kind: KindInt, Unit: "s", Min: bound(0), Max: bound(86400),
+			Help: "The least time between two automatic traces of the same host, so that an alarm that flaps does not trace again and again. 0 traces at every alarm start. The button on the host page ignores this limit.",
+		},
+		{
+			Key: "trace.max_concurrent", Default: "2", Kind: KindInt, Min: bound(1), Max: bound(16),
+			Help: "How many traces run at the same moment. More alarms wait for a free place. When all places are taken, the button on the host page asks to try again.",
+		},
+		{
+			Key: "trace.keep_days", Default: "30", Kind: KindInt, Unit: "d", Min: bound(1), Max: bound(3650),
+			Help: "How long saved traces are kept.",
+		},
+		{
+			Key: "trace.notification_wait_seconds", Default: "10", Kind: KindInt, Unit: "s", Min: bound(0), Max: bound(120),
+			Help: "How long a notification about a started alarm waits for the trace of that alarm. When the trace is not ready in this time, the notification goes out without the path. 0 does not wait.",
+		},
+		{
+			Key: "trace.highlight_loss_percent", Default: "30", Kind: KindInt, Min: bound(1), Max: bound(100),
+			Help: "A router counts as a problem when at least this share of the test packets is lost there and the routers after it do not answer better.",
+		},
+		{
+			Key: "trace.highlight_jump_ms", Default: "50", Kind: KindInt, Unit: "ms", Min: bound(1), Max: bound(5000),
+			Help: "A router counts as a problem when its average round trip is this many milliseconds longer than that of the router before it.",
+		},
+		{
 			Key: "notify.send_timeout_seconds", Default: "15", Kind: KindInt, Unit: "s", Min: bound(1), Max: bound(300),
 			Help: "How long one attempt to deliver a notification may take before it counts as failed.",
 		},

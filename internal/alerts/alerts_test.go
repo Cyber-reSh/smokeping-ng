@@ -401,3 +401,46 @@ func TestSinkHearsEveryStartAndEndAfterItIsSaved(t *testing.T) {
 		t.Fatalf("heard = %+v, want the ending by removal announced as well", heard)
 	}
 }
+
+func TestSinkReceivesTheNumberOfTheHistoryEntry(t *testing.T) {
+	f := newFixture(t)
+	var heard []store.AlertEvent
+	f.e.SetSink(func(ev store.AlertEvent) { heard = append(heard, ev) })
+	_, c := f.host(0, "router")
+	r := f.rule(store.AlertRule{Name: "Loss rule", Metric: store.MetricLoss, RaiseAbove: 20, RaiseRounds: 1, ClearBelow: 5, ClearRounds: 1})
+	f.observe(lossy(c.ID, 9))
+	f.observe(lossy(c.ID, 0))
+	f.observe(lossy(c.ID, 9)) // ends below when the rule is removed
+	if err := f.st.DeleteAlertRule(context.Background(), r.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.e.Reload(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	history := f.events()
+	if len(heard) != 4 || len(history) != 4 {
+		t.Fatalf("heard %d and saved %d entries, want 4 each", len(heard), len(history))
+	}
+	byID := map[int64]store.AlertEvent{}
+	for _, h := range history {
+		byID[h.ID] = h
+	}
+	for _, ev := range heard {
+		saved, ok := byID[ev.ID]
+		if ev.ID == 0 || !ok || saved.Kind != ev.Kind || saved.Message != ev.Message {
+			t.Errorf("the event handed to the sink must carry the number of its history entry: %+v", ev)
+		}
+	}
+}
+
+func TestMaintainersRunWithMaintain(t *testing.T) {
+	f := newFixture(t)
+	var calls []time.Time
+	f.e.AddMaintainer(func(_ context.Context, now time.Time) { calls = append(calls, now) })
+	f.e.AddMaintainer(func(context.Context, time.Time) { calls = append(calls, time.Time{}) })
+	when := f.clock.Add(time.Hour)
+	f.e.Maintain(context.Background(), when)
+	if len(calls) != 2 || !calls[0].Equal(when) {
+		t.Fatalf("both maintainers run, in order, with the time of the call: %v", calls)
+	}
+}

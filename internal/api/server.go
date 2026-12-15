@@ -54,6 +54,7 @@ type Deps struct {
 	Scheduler Scheduler
 	Alerts    Alerts          // nil when alarms are not wired, for example in tests
 	Notify    Notifier        // nil when notifications are not wired; the channel paths then answer with a readable error
+	Trace     Tracing         // nil when path traces are not wired; the trace paths then answer trace_disabled
 	Probe     probe.Probe     // used for the test pings when an endpoint is added
 	Resolver  detect.Resolver // nil means the system resolver
 	Web       fs.FS           // the built web interface (index.html and assets/); nil serves a plain notice
@@ -75,6 +76,8 @@ var knownPaths = []*regexp.Regexp{
 	regexp.MustCompile(`^/api/v1/notification-channels/[^/]+$`),
 	regexp.MustCompile(`^/api/v1/targets/[^/]+$`),
 	regexp.MustCompile(`^/api/v1/targets/[^/]+/series$`),
+	regexp.MustCompile(`^/api/v1/targets/[^/]+/traces$`),
+	regexp.MustCompile(`^/api/v1/traces/[^/]+$`),
 	regexp.MustCompile(`^/api/v1/settings/[^/]+$`),
 }
 
@@ -102,6 +105,9 @@ func NewServer(d Deps) http.Handler {
 	mux.HandleFunc("DELETE /api/v1/targets/{id}", s.authed(s.deleteTarget))
 	mux.HandleFunc("PATCH /api/v1/checks/{id}", s.authed(s.patchCheck))
 	mux.HandleFunc("GET /api/v1/targets/{id}/series", s.authed(s.series))
+	mux.HandleFunc("POST /api/v1/targets/{id}/traces", s.authed(s.traceTarget))
+	mux.HandleFunc("GET /api/v1/targets/{id}/traces", s.authed(s.listTraces))
+	mux.HandleFunc("GET /api/v1/traces/{id}", s.authed(s.getTrace))
 	mux.HandleFunc("POST /api/v1/detect", s.authed(s.detect))
 	mux.HandleFunc("POST /api/v1/imports/preview", s.authed(s.previewImport))
 	mux.HandleFunc("POST /api/v1/imports", s.authed(s.runImport))

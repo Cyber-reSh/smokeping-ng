@@ -66,3 +66,7 @@ export const COMPARE_COLORS = ['#3b82f6', '#f59e0b', '#10b981', '#ef4444', '#a85
 
 /** How long the upload of one file may take before the browser gives up. */
 export const UPLOAD_TIMEOUT_MS = 120_000
+
+/** How long the browser waits for a path trace: the answer comes when the trace is over. The server stops a trace
+ *  after (trace.max_hops + 1) times trace.timeout_ms, so this stays above the longest trace the settings allow by default. */
+export const TRACE_TIMEOUT_MS = 120_000

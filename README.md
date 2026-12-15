@@ -11,6 +11,7 @@ Current version: **0.1.0**. Status: stage 1 (core) is complete; the later stages
 - **Adding an endpoint takes seconds.** Paste a host name, an IP address or a URL. Smokeping-ng extracts the host, resolves it, tests it and proposes a check. One click confirms.
 - **Ping settings per host.** Pings per round, packet size, IP version, source address and step can be set for a single host. See [docs/ping-settings.md](docs/ping-settings.md).
 - **Bulk import.** Paste a list of hosts, load a file or paste the Targets section of a SmokePing configuration; folders and hosts are created in one go. The old measurements of SmokePing (RRD files) can be taken over, so the graphs keep their history. See [docs/import.md](docs/import.md).
+- **Path trace.** When an alarm starts, Smokeping-ng measures the route to the host hop by hop and adds the path to the notification; a button on the host page does the same on demand. See [docs/traceroute.md](docs/traceroute.md).
 - **ICMP ping checks** with 20 pings per round by default, rolled up for long ranges (3 hours up to 360 days).
 - **A web interface** with folders, dark mode, setup and sign-in, and a settings page for every behavior of the server.
 - **A REST API** under `/api/v1` for everything the interface does.
@@ -34,7 +35,7 @@ The full guide is in [docs/install.md](docs/install.md). The short version:
 ```sh
 # Docker
 docker run -d --name spng -p 8080:8080 -v spng-data:/data \
-  --sysctl net.ipv4.ping_group_range="0 2147483647" ghcr.io/brightcolor/smokeping-ng
+  --sysctl net.ipv4.ping_group_range="0 2147483647" --cap-add NET_RAW ghcr.io/brightcolor/smokeping-ng
 
 # Single file, installs itself as a service
 sudo ./spng install
