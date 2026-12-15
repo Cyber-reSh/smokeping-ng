@@ -87,7 +87,7 @@ describe('Tree', () => {
     { id: 3, parentId: 1, kind: 'host' as const, name: 'Switch', address: '10.0.0.2' },
   ]
   it('lists hosts inside their folder and marks the failing one', () => {
-    render(<Tree targets={targets} checks={[{ id: 9, targetId: 3, kind: 'icmp', stepSeconds: 0, enabled: true, lastError: 'no permission' }]} selected={2} />)
+    render(<Tree targets={targets} checks={[{ id: 9, targetId: 3, kind: 'icmp', stepSeconds: 0, enabled: true, label: 'Ping', lastError: 'no permission' }]} selected={2} />)
     expect(screen.getByRole('link', { name: /Router/ }).getAttribute('aria-current')).toBe('page')
     expect(screen.getByRole('link', { name: /Switch/ }).querySelector('[aria-label="Check reports a problem"]')).toBeTruthy()
   })

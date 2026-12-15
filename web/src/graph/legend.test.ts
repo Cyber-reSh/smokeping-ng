@@ -13,6 +13,10 @@ describe('legendRows', () => {
     expect(rows[0]?.items.map((i) => [i.name, i.value])).toEqual([['average', '20.0 ms'], ['highest', '30.0 ms'], ['lowest', '10.0 ms'], ['now', '20.0 ms'], ['standard deviation', '8.16 ms']])
     expect(rows[1]?.items.map((i) => [i.name, i.value])).toEqual([['average', '3.33 %'], ['highest', '10 %'], ['lowest', '0 %'], ['now', '0 %']])
   })
+  it('speaks of response time and failed attempts for the other kinds', () => {
+    const rows = legendRows(computeStats([pt(0, [10], 0)]), id, 'http')
+    expect(rows.map((r) => r.label)).toEqual(['Median response time', 'Failed attempts'])
+  })
   it('shows dashes without data', () => {
     const rows = legendRows(computeStats([]), id)
     expect(rows.every((r) => r.items.every((i) => i.value === '–'))).toBe(true)
@@ -34,6 +38,9 @@ describe('probeText and lossLegend', () => {
   it('describes what is measured and how often', () => {
     expect(probeText({ kind: 'icmp', count: 20, stepSeconds: 30 }, fill)).toBe('20 ICMP echo pings every 30 s')
     expect(probeText({ kind: 'http', count: 1, stepSeconds: 60 }, fill)).toBe('http check every 60 s')
+    expect(probeText({ kind: 'tcp', count: 5, stepSeconds: 30, label: 'TCP 22' }, fill)).toBe('TCP 22: 5 connections every 30 s')
+    expect(probeText({ kind: 'http', count: 3, stepSeconds: 60, label: 'HTTPS /health' }, fill)).toBe('HTTPS /health: 3 requests every 60 s')
+    expect(probeText({ kind: 'dns', count: 5, stepSeconds: 30, label: 'DNS A example.org' }, fill)).toBe('DNS A example.org: 5 queries every 30 s')
     expect(probeText({ kind: 'icmp', count: 20, stepSeconds: 30, packetSize: 56, ipVersion: 'auto', sourceAddress: '' }, fill)).toBe('20 ICMP echo pings every 30 s, 56 bytes each')
     expect(probeText({ kind: 'icmp', count: 5, stepSeconds: 30, packetSize: 1400, ipVersion: '4', sourceAddress: '192.0.2.7' }, fill)).toBe('5 ICMP echo pings every 30 s, 1400 bytes each, IPv4 only, from 192.0.2.7')
     expect(probeText(undefined, fill)).toBe('')
