@@ -353,10 +353,25 @@ func (s *server) series(w http.ResponseWriter, r *http.Request, _ auth.User) {
 		return
 	}
 	var chosen *store.Check
+	if raw := r.URL.Query().Get("check"); raw != "" {
+		want, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || want < 1 {
+			writeError(w, r, apperr.New("invalid_check", fmt.Sprintf("The value %q for check is not the number of a check.", raw), "Pass the number of a check of this host."))
+			return
+		}
+		for i := range checks {
+			if checks[i].ID == want && checks[i].TargetID == id {
+				chosen = &checks[i]
+			}
+		}
+		if chosen == nil {
+			writeError(w, r, apperr.New("check_not_found", fmt.Sprintf("The host %q has no check with the number %d.", t.Name, want), "Open the host again to see its checks."))
+			return
+		}
+	}
 	for i := range checks {
-		if checks[i].TargetID == id && checks[i].Enabled {
+		if chosen == nil && checks[i].TargetID == id && checks[i].Enabled {
 			chosen = &checks[i]
-			break
 		}
 	}
 	if chosen == nil {
@@ -409,12 +424,26 @@ func (s *server) series(w http.ResponseWriter, r *http.Request, _ auth.User) {
 		"targetId": id, "checkId": chosen.ID, "bucketSeconds": series.BucketSeconds,
 		"from": from, "to": to, "points": series.Points, "lastError": lastErr,
 		// What the check measures, for the legend under the graph: "20 ICMP echo pings every 30 s".
-		"probe": probeView(*chosen, vals, step),
+		"probe": probeView(*chosen, vals, step, t.Address),
 	})
 }
 
 // probeView describes what a check measures: its own settings where it has them, the global ones otherwise.
-func probeView(c store.Check, vals config.Values, step int) map[string]any {
+func probeView(c store.Check, vals config.Values, step int, address string) map[string]any {
+	if c.Kind != "icmp" {
+		count := 0
+		switch c.Kind {
+		case "tcp":
+			count = config.ResolveTCP(c.Settings, vals).Count
+		case "http":
+			count = config.ResolveHTTP(c.Settings, vals).Count
+		case "dns":
+			count = config.ResolveDNS(c.Settings, vals).Count
+		}
+		return map[string]any{
+			"kind": c.Kind, "count": count, "stepSeconds": step, "label": config.CheckLabel(c.Kind, c.Settings, address),
+		}
+	}
 	eff := config.ParseCheckSettings(c.Settings).Resolve(vals)
 	version := "auto"
 	if eff.IPVersion != 0 {

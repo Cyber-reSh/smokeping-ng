@@ -31,6 +31,7 @@ var statusByCode = map[string]int{
 	"network_not_allowed":    http.StatusForbidden,
 	"invalid_json":           http.StatusBadRequest,
 	"invalid_port":           http.StatusBadRequest,
+	"invalid_check":          http.StatusBadRequest,
 	"invalid_dns_name":       http.StatusBadRequest,
 	"invalid_header":         http.StatusBadRequest,
 	"header_value_missing":   http.StatusBadRequest,
