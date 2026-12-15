@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -261,6 +262,67 @@ func TestImportSettingsValidation(t *testing.T) {
 	for _, bad := range []string{"", "FPing,,x", "9Ping", "F Ping", "FPing;DNS"} {
 		if err := Validate("import.smokeping_ping_probes", bad); err == nil {
 			t.Errorf("probe list %q must be rejected", bad)
+		}
+	}
+}
+
+func TestTraceSettingsRegistered(t *testing.T) {
+	ints := []struct {
+		key      string
+		def      string
+		min, max int
+		unit     string
+	}{
+		{"trace.max_hops", "30", 1, 64, ""},
+		{"trace.probes_per_hop", "3", 1, 10, ""},
+		{"trace.timeout_ms", "1000", 100, 10000, "ms"},
+		{"trace.give_up_after_silent_hops", "5", 1, 30, ""},
+		{"trace.min_interval_seconds", "300", 0, 86400, "s"},
+		{"trace.max_concurrent", "2", 1, 16, ""},
+		{"trace.keep_days", "30", 1, 3650, "d"},
+		{"trace.notification_wait_seconds", "10", 0, 120, "s"},
+		{"trace.highlight_loss_percent", "30", 1, 100, ""},
+		{"trace.highlight_jump_ms", "50", 1, 5000, "ms"},
+	}
+	for _, c := range ints {
+		s, ok := byKey[c.key]
+		if !ok {
+			t.Errorf("%s is not registered", c.key)
+			continue
+		}
+		if s.Default != c.def || s.Unit != c.unit {
+			t.Errorf("%s: default %q unit %q, want %q %q", c.key, s.Default, s.Unit, c.def, c.unit)
+		}
+		if s.Min == nil || s.Max == nil || int(*s.Min) != c.min || int(*s.Max) != c.max {
+			t.Errorf("%s: bounds are not %d to %d", c.key, c.min, c.max)
+		}
+		if err := Validate(c.key, strconv.Itoa(c.min)); err != nil {
+			t.Errorf("%s: lower bound must be valid: %v", c.key, err)
+		}
+		if err := Validate(c.key, strconv.Itoa(c.max)); err != nil {
+			t.Errorf("%s: upper bound must be valid: %v", c.key, err)
+		}
+		for _, bad := range []int{c.min - 1, c.max + 1} {
+			err := Validate(c.key, strconv.Itoa(bad))
+			if err == nil || !strings.Contains(err.Error(), c.key) {
+				t.Errorf("%s: %d must be rejected with a message that names the setting, got %v", c.key, bad, err)
+			}
+		}
+	}
+	for _, key := range []string{"trace.enabled", "trace.on_alarm", "trace.resolve_names"} {
+		s, ok := byKey[key]
+		if !ok {
+			t.Errorf("%s is not registered", key)
+			continue
+		}
+		if s.Default != "on" || len(s.Options) != 2 {
+			t.Errorf("%s: want default on with the options on and off, got %q %v", key, s.Default, s.Options)
+		}
+		if err := Validate(key, "off"); err != nil {
+			t.Errorf("%s: off must be valid: %v", key, err)
+		}
+		if err := Validate(key, "maybe"); err == nil || !strings.Contains(err.Error(), key) {
+			t.Errorf("%s: maybe must be rejected with a message that names the setting, got %v", key, err)
 		}
 	}
 }
