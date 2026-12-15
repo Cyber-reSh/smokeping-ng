@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/brightcolor/smokeping-ng/internal/apperr"
+	"github.com/brightcolor/smokeping-ng/internal/probe"
 )
 
 // CheckKinds lists the kinds of checks in the order the interface offers them.
@@ -24,7 +25,7 @@ func ValidCheckKind(kind string) bool {
 }
 
 // DNSTypes lists the record types a DNS check can ask for.
-var DNSTypes = []string{"A", "AAAA", "MX", "TXT", "CNAME", "NS", "SOA", "SRV", "PTR"}
+var DNSTypes = probe.DNSTypes
 
 // The keys of Check.Settings that only some kinds know.
 const (
