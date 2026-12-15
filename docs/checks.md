@@ -1,0 +1,147 @@
+# Checks
+
+A check is anything that yields round-trip times and loss per round. Every check measures a few times per round,
+stores the sorted values and shows them in the smoke graph. Alarm rules, path traces, notifications and retention
+work the same way for every kind. A host can have any number of checks; its page shows one card per check.
+
+Kinds beyond ping exist since version @@VERSION@@.
+
+| Kind | What a round measures | What counts as lost |
+| --- | --- | --- |
+| `icmp` (Ping) | The time of every echo answer. | A ping without an answer. |
+| `tcp` | The time until the connection is open. The connection closes at once. | Port closed, timeout, network error. |
+| `http` (also HTTPS, API, MCP) | The time from the start of the request, including name lookup, connection and TLS, to the end of the answer header. | Error, timeout, a status outside the accepted list, expected text missing. |
+| `dns` | The duration of one query. | No answer, an error code, an empty answer, expected value missing. |
+
+The label of a check follows from its kind and settings: "Ping", "TCP 443", "HTTPS /health", "DNS A example.org".
+It appears on the card, in alarm messages and in the history.
+
+## Adding a check
+
+Open the host and press **Add check**. Pick the kind, fill in the fields of the kind and press **Test now** to
+measure one round without saving anything. The result reads "3 of 3 answered, median 12.4 ms", or it names the reason
+of a lost round, for example "Connection refused: nothing listens on port 22."
+
+Every field has a global setting that applies while the field stays empty. The hint under the field names its
+current value. **Edit** on a card opens the same form with the values of the check. The kind of an existing check
+stays as it is; add a second check for another kind.
+
+When you add a new endpoint, Smokeping-ng tries the ports of `detect.ports` and proposes a check for every open
+port: HTTPS for the ports of `detect.https_ports`, HTTP for `detect.http_ports`, TCP for the others, next to the
+ping. Every proposal comes with a tick; the endpoint receives the ticked ones. Hosts outside `target.allowed_networks`
+are refused as before.
+
+## Settings of a check
+
+An empty value follows the global setting. `stepSeconds` (5 to 3600) applies to every kind and follows
+`check.step_seconds`.
+
+| Kind | Keys in `settings` |
+| --- | --- |
+| all | `count`, `ipVersion` (`auto`, `4`, `6`), `sourceAddress` |
+| `icmp` | `packetSize` |
+| `tcp` | `port` (required, 1 to 65535) |
+| `http` | `scheme` (`http`, `https`), `port`, `path`, `method` (`GET`, `HEAD`, `POST`), `body`, `headers`, `serverName`, `okStatus`, `expectText`, `followRedirects`, `verifyCertificate` (`on`, `off`) |
+| `dns` | `name`, `type` (`A`, `AAAA`, `MX`, `TXT`, `CNAME`, `NS`, `SOA`, `SRV`, `PTR`), `server`, `expect` |
+
+- The host of an HTTP request is the address of the host. `serverName` sets the Host header and the TLS name when the
+  address is an IP address.
+- `okStatus` lists codes and ranges, for example `200-399, 401`.
+- `expectText` is searched in the first `probe.http.max_body_kb` kilobytes of the answer. Without it, the body is not
+  read and does not count toward the time.
+- `headers` is a list of `Name: value` texts (see below).
+- `name` of a DNS check defaults to the address of the host. `server` empty: when the address of the host is an IP
+  address, the check asks that server (monitoring a DNS server). When the address is a name, the check asks
+  `probe.dns.resolver`, or the resolver of the system when that is empty. `expect` is a part of the answer data, for
+  example an IP address. A query goes out over UDP and repeats over TCP when the answer is cut off.
+- Sizes: `path` up to 2000 characters, `body` up to 64 KiB, `expectText` up to 1000 characters, up to 30 headers.
+
+## Global settings
+
+All settings can be changed under **Settings**, in the configuration file or with `SPNG_` environment variables.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `probe.tcp.count` | 5 | Connections per round. |
+| `probe.tcp.interval_ms` | 200 | Pause between two connections. |
+| `probe.tcp.timeout_ms` | 2000 | Time a connection may take. |
+| `probe.tcp.ip_version` | `auto` | IP version of TCP checks. |
+| `probe.tcp.source_address` | empty | Source address of TCP checks. |
+| `probe.http.count` | 3 | Requests per round. |
+| `probe.http.interval_ms` | 1000 | Pause between two requests. |
+| `probe.http.timeout_ms` | 5000 | Time a request may take until the end of the header. |
+| `probe.http.ok_status` | `200-399` | Accepted status codes. |
+| `probe.http.follow_redirects` | 3 | Redirects to follow; 0 judges the redirect itself. |
+| `probe.http.verify_certificate` | `on` | Check the certificate of HTTPS endpoints; an invalid one counts as a lost request with the reason. |
+| `probe.http.max_body_kb` | 64 | Kilobytes of the answer that are read for `expectText`. |
+| `probe.http.user_agent` | `Smokeping-ng/{version}` | The User-Agent of the requests. |
+| `probe.http.cert_warn_days` | 14 | Days before expiry from which the card marks the certificate. |
+| `probe.http.ip_version` | `auto` | IP version of HTTP checks. |
+| `probe.http.source_address` | empty | Source address of HTTP checks. |
+| `probe.dns.count` | 5 | Queries per round. |
+| `probe.dns.interval_ms` | 200 | Pause between two queries. |
+| `probe.dns.timeout_ms` | 2000 | Time a query may take. |
+| `probe.dns.resolver` | empty | The DNS server for checks on a host name; empty is the system resolver. |
+| `probe.dns.ip_version` | `auto` | IP version used to reach the server. |
+| `probe.dns.source_address` | empty | Source address of DNS checks. |
+| `detect.ports` | `22, 80, 443` | Ports tried when an endpoint is added. |
+| `detect.https_ports` | `443, 8443` | Open ports proposed as HTTPS checks. |
+| `detect.http_ports` | `80, 8080` | Open ports proposed as HTTP checks. |
+| `detect.port_timeout_ms` | 500 | Time a port may take to answer while an endpoint is added. |
+| `alerts.default_check_kind` | empty | The kind new alert rules apply to; empty is every kind. |
+
+The ping settings are described in [ping-settings.md](ping-settings.md).
+
+## Presets
+
+The form offers three starting points for web checks. Each fills the fields; change them before you save.
+
+| Preset | Fields |
+| --- | --- |
+| Website | `GET`, scheme `https`, the global defaults. |
+| API endpoint | `GET`, scheme `https`, `okStatus` `200`. |
+| MCP server | `POST`, headers `Content-Type: application/json` and `Accept: application/json, text/event-stream`, `okStatus` `200`, `expectText` `"result"` and the body below. |
+
+The body of the MCP preset is the `initialize` request of JSON-RPC. An MCP server that answers it with a result is up:
+
+```json
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"smokeping-ng","version":"1"}}}
+```
+
+## Credentials in headers
+
+Header values may carry credentials, for example `Authorization: Bearer ...`. Smokeping-ng encrypts the headers with
+the key file named by `security.key_file` (default `secret.key` in the data folder) before it saves them, the same
+way it protects the addresses of notification channels. The interface and the API show the value as `••••••`. A
+saved value stays as it is until you type a new one; sending the masked line back keeps the saved value.
+
+Back up `secret.key` together with the database. A lost key makes the saved headers unreadable; the check then says
+so and you enter the headers again.
+
+## Protection of targets
+
+`target.allowed_networks` applies to every connection of the TCP, HTTP and DNS checks: to the first one, to every
+redirect and to every new name lookup, always on the address that is actually used. A redirect to a network outside
+the list ends with a readable message. The test button follows the same rule.
+
+## Alarms
+
+Alert rules have a kind: empty for every check, or `icmp`, `tcp`, `http`, `dns`. Rules that existed before the update
+keep looking at ping checks only, so no existing rule fires on a new check until you set it up. The message of a
+rule names the check for every kind except ping, for example `Loss on "router / HTTPS /health" is 100 %.` See
+[alerts.md](alerts.md).
+
+The expiry date of a certificate is shown on the card and does not raise an alarm.
+
+## API
+
+| Method and path | What it does |
+| --- | --- |
+| `POST /api/v1/targets/{id}/checks` | Add a check: `{"kind": "tcp", "stepSeconds": 0, "settings": {"port": 22}}`. |
+| `PATCH /api/v1/checks/{id}` | Change `stepSeconds`, `enabled` or `settings`; `settings` replaces all own settings. |
+| `DELETE /api/v1/checks/{id}` | Delete a check with its measurements. |
+| `POST /api/v1/checks/test` | Measure one round without saving: `{"targetId": 2, "kind": "tcp", "settings": {"port": 22}}`. Add `checkId` to keep the saved headers of a check. The answer holds `sent`, `rtts`, `lossPercent`, `note` and `certExpires`. |
+| `GET /api/v1/targets/{id}/series?check=` | The values of one check; without `check` the first active check answers. |
+
+`GET /api/v1/targets` lists `label`, `note` (the reason of the latest lost request) and `certExpires` per check.
+Errors name the key and the next step, for example "Use a port from 1 to 65535."
