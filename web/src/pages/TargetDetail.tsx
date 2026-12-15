@@ -3,6 +3,7 @@ import { api, type SeriesResponse, type Target } from '../api'
 import { Alert } from '../components/Alert'
 import { GraphToolbar } from '../components/GraphToolbar'
 import { PingSettings } from '../components/PingSettings'
+import { Traces } from '../components/Traces'
 import { COMPARE_MAX_HOSTS } from '../defaults'
 import { SmokeGraph } from '../components/SmokeGraph'
 import { hostsBelow } from '../graph/compare'
@@ -133,6 +134,7 @@ function HostView({ target }: { target: Target }) {
         onPan={gv.pan}
         onReset={gv.reset}
       />
+      <Traces targetId={target.id} />
     </section>
   )
 }

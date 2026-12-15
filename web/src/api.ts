@@ -1,7 +1,7 @@
 // Typed access to the Smokeping-ng API. Every failure becomes an ApiError with a message people can act on,
 // including answers that are not JSON at all (proxy error pages, timeouts, a stopped server).
 import type { Point } from './graph/math'
-import { REQUEST_TIMEOUT_MS, UPLOAD_TIMEOUT_MS } from './defaults'
+import { REQUEST_TIMEOUT_MS, TRACE_TIMEOUT_MS, UPLOAD_TIMEOUT_MS } from './defaults'
 
 export class ApiError extends Error {
   code: string
@@ -172,6 +172,34 @@ export interface AlertEvent {
   targetName: string
   value: number
   message: string
+  /** Number of the path trace that started with this alarm; 0 when there is none. */
+  traceId: number
+}
+export interface TraceHop {
+  ttl: number
+  address: string
+  name: string
+  sent: number
+  received: number
+  lossPercent: number
+  minMs: number
+  avgMs: number
+  maxMs: number
+  notable?: boolean
+  /** Explanation of a hop that matters; the server leaves it out when there is none. */
+  note?: string
+}
+export interface TraceRecord {
+  id: number
+  targetId: number
+  alertEventId: number
+  at: string
+  source: 'alarm' | 'manual'
+  address: string
+  status: 'done' | 'failed'
+  error: string
+  reached: boolean
+  hops: TraceHop[]
 }
 export interface AlertRuleDefaults {
   raiseRounds: number
@@ -253,11 +281,11 @@ export function onUnauthenticated(fn: Listener): () => void {
   return () => unauthenticatedListeners.delete(fn)
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function request<T>(method: string, path: string, body?: unknown, timeoutMs?: number): Promise<T> {
   const controller = new AbortController()
   // A file is sent as it is; everything else is JSON.
   const upload = typeof Blob !== 'undefined' && body instanceof Blob
-  const timer = setTimeout(() => controller.abort(), upload ? UPLOAD_TIMEOUT_MS : REQUEST_TIMEOUT_MS)
+  const timer = setTimeout(() => controller.abort(), timeoutMs ?? (upload ? UPLOAD_TIMEOUT_MS : REQUEST_TIMEOUT_MS))
   let resp: Response
   try {
     resp = await fetch(path, {
@@ -338,7 +366,17 @@ export const api = {
   alerts: async (limit?: number) => {
     const r = await request<{ active: ActiveAlert[] | null; events: AlertEvent[] | null }>('GET', `${base}/alerts${limit ? `?limit=${limit}` : ''}`)
     // An empty list may arrive as null from an older server.
-    return { active: r.active ?? [], events: r.events ?? [] }
+    return { active: r.active ?? [], events: (r.events ?? []).map((e) => ({ ...e, traceId: e.traceId ?? 0 })) }
+  },
+  /** Measures the path to a host now. The answer comes when the trace is over. */
+  traceTarget: (targetId: number) => request<{ trace: TraceRecord }>('POST', `${base}/targets/${targetId}/traces`, undefined, TRACE_TIMEOUT_MS),
+  traces: async (targetId: number, limit?: number) => {
+    const r = await request<{ traces: TraceRecord[] | null }>('GET', `${base}/targets/${targetId}/traces${limit ? `?limit=${limit}` : ''}`)
+    return (r.traces ?? []).map((tr) => ({ ...tr, hops: tr.hops ?? [] }))
+  },
+  trace: async (id: number) => {
+    const r = await request<{ trace: TraceRecord }>('GET', `${base}/traces/${id}`)
+    return { trace: { ...r.trace, hops: r.trace.hops ?? [] } }
   },
   alertRules: async () => {
     const r = await request<{ rules: AlertRule[] | null; defaults: AlertRuleDefaults }>('GET', `${base}/alert-rules`)
