@@ -15,6 +15,12 @@ import (
 	"github.com/brightcolor/smokeping-ng/internal/store"
 )
 
+// PathSource tells what is known about the path to the host of an alarm. The trace service implements it.
+// Summary waits up to wait for a trace that is still running and returns the empty text when there is none.
+type PathSource interface {
+	Summary(ctx context.Context, eventID int64, wait time.Duration) string
+}
+
 // Service manages the channels and delivers alarms to them.
 type Service struct {
 	st     *store.Store
@@ -25,6 +31,7 @@ type Service struct {
 
 	mu    sync.Mutex
 	vals  config.Values
+	paths PathSource
 	queue chan store.AlertEvent
 }
 
@@ -41,6 +48,14 @@ func New(st *store.Store, sender Sender, c *Cipher, vals config.Values, now func
 func (s *Service) SetValues(v config.Values) {
 	s.mu.Lock()
 	s.vals = v
+	s.mu.Unlock()
+}
+
+// SetPaths sets the source of the path text that a message about a started alarm carries. Without one the
+// messages stay as they are.
+func (s *Service) SetPaths(p PathSource) {
+	s.mu.Lock()
+	s.paths = p
 	s.mu.Unlock()
 }
 
@@ -177,9 +192,19 @@ func Body(ev store.AlertEvent) string {
 	return fmt.Sprintf("%s\nRule: %s\nTime: %s", ev.Message, ev.RuleName, ev.At.UTC().Format(time.RFC3339))
 }
 
-// deliver sends one alarm to every enabled channel, the channels in parallel.
+// deliver sends one alarm to every enabled channel, the channels in parallel. A message about a started alarm
+// carries the path to the host when the trace of the alarm is ready within trace.notification_wait_seconds.
 func (s *Service) deliver(ctx context.Context, ev store.AlertEvent) {
-	s.fanOut(ctx, ev.Kind, Title(ev), Body(ev))
+	body := Body(ev)
+	s.mu.Lock()
+	paths, wait := s.paths, s.vals.Duration("trace.notification_wait_seconds")
+	s.mu.Unlock()
+	if paths != nil && ev.Kind == store.EventRaised {
+		if text := paths.Summary(ctx, ev.ID, wait); text != "" {
+			body += "\n" + text
+		}
+	}
+	s.fanOut(ctx, ev.Kind, Title(ev), body)
 }
 
 // fanOut sends a message to every enabled channel in parallel. Channels that do not want to hear about ended
