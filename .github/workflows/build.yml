@@ -56,3 +56,47 @@ jobs:
           tags: |
             ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.version }}
             ${{ steps.meta.outputs.image }}:latest
+
+  # The OPNsense plugin with the FreeBSD program file of this release, as a signed package source on GitHub Pages.
+  opnsense:
+    needs: files
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install cryptography
+      - name: Fetch the FreeBSD program file of the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          gh release download "$GITHUB_REF_NAME" -p "spng_${version}_freebsd_amd64.tar.gz" -p checksums.txt -D release
+          (cd release && sha256sum -c --ignore-missing checksums.txt)
+          tar -xzf "release/spng_${version}_freebsd_amd64.tar.gz" -C release spng
+      - name: Build the package source
+        env:
+          SPNG_REPO_KEY_B64: ${{ secrets.SPNG_REPO_KEY_B64 }}
+        run: |
+          if [ -z "$SPNG_REPO_KEY_B64" ]; then
+            echo "::error::The secret SPNG_REPO_KEY_B64 is missing: the OPNsense package source cannot be signed. Add it under Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          python packaging/opnsense/build.py --spng release/spng --version "${GITHUB_REF_NAME#v}" --out _site/opnsense
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  pages:
+    needs: opnsense
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

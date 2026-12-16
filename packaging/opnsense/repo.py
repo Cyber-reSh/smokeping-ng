@@ -147,7 +147,7 @@ CONF
 chmod 0644 "/usr/local/etc/pkg/keys/{name}.pub" "/usr/local/etc/pkg/repos/{name}.conf"
 
 log="$(mktemp)"
-if ! pkg update -f -r "{name}" >"$log" 2>&1 || grep -qi "invalid signature\|verification failure" "$log"; then
+if ! pkg update -f -r "{name}" >"$log" 2>&1 || grep -qi "invalid signature\\|verification failure" "$log"; then
     cat "$log" >&2
     rm -f "$log" "/usr/local/etc/pkg/repos/{name}.conf" "/usr/local/etc/pkg/keys/{name}.pub"
     echo "Stopped: the package source {url} could not be read or its signature does not fit the key." >&2

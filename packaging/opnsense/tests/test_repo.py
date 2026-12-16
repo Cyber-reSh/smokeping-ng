@@ -154,7 +154,7 @@ class RepoTest(unittest.TestCase):
         _, pem = new_key()
         script = repo.setup_script("testrepo", "https://other.example/x", "os-other", repo.public_key(pem), 9)
         for part in ("https://other.example/x", "testrepo", "os-other", "BEGIN PUBLIC KEY", "priority: 9",
-                     "System > Firmware > Plugins"):
+                     "System > Firmware > Plugins", 'grep -qi "invalid signature\\|verification failure"'):
             self.assertIn(part, script)
         if shutil.which("sh"):
             path = self.dir / "setup.sh"
