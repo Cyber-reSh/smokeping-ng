@@ -1,61 +1,127 @@
-# Smokeping-ng
+<p align="center">
+  <img src="docs/images/logo.svg" width="72" height="72" alt="">
+</p>
 
-Latency and availability monitoring with the smoke graph you know from SmokePing, rebuilt in Go.
-One binary (or one Docker image) brings the measuring engine, storage, web interface and REST API.
+<h1 align="center">Smokeping-ng</h1>
 
-Current version: **0.1.0**. Status: stage 1 (core) is complete; the later stages are the roadmap below.
+<p align="center">
+  <strong>Latency and packet loss monitoring with the smoke graph you know from SmokePing,<br>
+  rebuilt as one self-hosted program.</strong>
+</p>
 
-## What works today
+<p align="center">
+  <a href="https://github.com/brightcolor/smokeping-ng/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/brightcolor/smokeping-ng?sort=semver&label=release&color=2459d1"></a>
+  <a href="https://github.com/brightcolor/smokeping-ng/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/brightcolor/smokeping-ng/ci.yml?branch=main&label=CI"></a>
+  <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-2459d1"></a>
+  <a href="https://github.com/brightcolor/smokeping-ng/pkgs/container/smokeping-ng"><img alt="Container image on ghcr.io" src="https://img.shields.io/badge/container-ghcr.io-2459d1?logo=docker&logoColor=white"></a>
+  <img alt="Platforms: Linux, FreeBSD, macOS, Windows" src="https://img.shields.io/badge/platforms-Linux%20%C2%B7%20FreeBSD%20%C2%B7%20macOS%20%C2%B7%20Windows-5a616d">
+</p>
 
-- **The smoke graph.** A median line with shaded bands from the sorted pings of every round, line color by packet loss, gaps and outages visible. Zoom by dragging, custom ranges, logarithmic scale, SmokePing-style legend, PNG export and links that open the same view, hover for exact values, a table view for screen readers. Compare up to 8 hosts in one graph. See [docs/graph.md](docs/graph.md).
-- **Adding an endpoint takes seconds.** Paste a host name, an IP address or a URL. Smokeping-ng extracts the host, resolves it, tests it and proposes checks for the ping and for every open port (TCP, HTTP, HTTPS). One click confirms.
-- **Ping settings per host.** Pings per round, packet size, IP version, source address and step can be set for a single host. See [docs/ping-settings.md](docs/ping-settings.md).
-- **Bulk import.** Paste a list of hosts, load a file or paste the Targets section of a SmokePing configuration; folders and hosts are created in one go. The old measurements of SmokePing (RRD files) can be taken over, so the graphs keep their history. See [docs/import.md](docs/import.md).
-- **Path trace.** When an alarm starts, Smokeping-ng measures the route to the host hop by hop and adds the path to the notification; a button on the host page does the same on demand. See [docs/traceroute.md](docs/traceroute.md).
-- **Ping, TCP, HTTP and DNS checks** next to each other on one host. Every check gives round-trip times and loss per round and draws the same smoke graph; websites, APIs and MCP servers have presets, and a test button measures one round before you save. Ping rounds hold 20 pings by default. All rounds are rolled up for long ranges (3 hours up to 360 days). See [docs/checks.md](docs/checks.md).
-- **Paths.** One check can measure its host over several uplinks of the server at once, each from its own source address, with a line per path in one graph, alarms that name the path and one message per check. Path groups bundle uplinks. See [docs/paths.md](docs/paths.md).
-- **Agents.** The same program on another machine measures the checks of its path from there and delivers the rounds over HTTPS, so one graph shows the view from the server and from other places. It installs itself with `spng agent install`, runs as a container or as the OPNsense plugin os-spng-agent with its own page ([docs/opnsense.md](docs/opnsense.md)). See [docs/agents.md](docs/agents.md).
-- **States and overviews.** Every host shows whether it answers, is degraded or down, worked out from loss and round-trip time with limits you set. The start page lists the problems first; a folder page shows its hosts with small smoke graphs, the worst on top. See [docs/overview.md](docs/overview.md).
-- **Folders as host groups.** Create folders and subfolders in the interface and order folders and hosts by dragging them in the sidebar. Checks and paths set on a folder reach every host inside, also in subfolders; a host keeps its own checks and can switch an inherited one off. See [docs/folders.md](docs/folders.md).
-- **Cloning.** A host can be cloned with its checks and alert rules, and a check can be copied to another host. See [docs/checks.md](docs/checks.md#cloning).
-- **A web interface** with folders, dark mode, setup and sign-in, and a settings page for every behavior of the server.
-- **A REST API** under `/api/v1` for everything the interface does.
-- **Small and fast.** A static binary, SQLite storage, no Perl, no RRDtool, no extra services.
-- **Easy to run.** A Docker image, or one file that installs itself as a service with `spng install`.
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="docs/install.md">Install guide</a> ·
+  <a href="#documentation">Documentation</a> ·
+  <a href="https://github.com/brightcolor/smokeping-ng/releases">Releases</a>
+</p>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshot-dark.png">
+  <img alt="The host page of Smokeping-ng: a 30-hour smoke graph with the median as a line, the spread of every round as grey smoke, a level shift and one short outage" src="docs/images/screenshot-light.png">
+</picture>
+<p align="center"><sub>A host page with demo data: 30 hours of pings, one rerouting and one short outage.</sub></p>
+
+An average hides the interesting part. Smokeping-ng sends a round of pings, sorts the answers and draws all of them:
+the median as a line, the spread as smoke around it, packet loss as the color of the line. Jitter, evening congestion
+and a link that drops one packet in twenty become visible at a glance.
+
+Around that graph Smokeping-ng brings what a monitoring tool needs today: a web interface, storage, alerts and a REST
+API in one program. It runs as a container or as a single file that installs itself as a service.
+
+## What you get
+
+- **The smoke graph, interactive.** Zoom by dragging, compare up to eight hosts in one graph, switch to a logarithmic
+  scale, export a PNG or share a link to the exact view. A table view gives the same numbers to screen readers.
+- **More than ping.** TCP, HTTP(S) and DNS checks draw the same graph, so a slow website and a slow line can sit next
+  to each other on one host.
+- **Endpoints in seconds.** Paste a host name, an address or a URL. Smokeping-ng resolves it, tests it and proposes
+  checks for the ping and every open port.
+- **The view from several places.** Measure a host over several uplinks of the server, or from agents in an office,
+  at a customer or on an OPNsense firewall. Each place gets its own line in the same graph.
+- **Alerts that explain themselves.** Rules for loss and round-trip time per check. When an alarm starts,
+  Smokeping-ng traces the route hop by hop and adds it to the message. Messages go out by ntfy, Telegram, Mattermost,
+  email, Gotify, webhooks and the other services of [Shoutrrr](https://nicholas-fedor.github.io/shoutrrr/).
+- **Order for many hosts.** Folders hand their checks down to every host inside. The overview lists the problems
+  first, and each folder shows its hosts with small graphs, the worst on top.
+
+## Quick start
+
+**Docker**
+
+```sh
+docker run -d --name spng --restart unless-stopped -p 8080:8080 -v spng-data:/data \
+  --sysctl net.ipv4.ping_group_range="0 2147483647" --cap-add NET_RAW \
+  ghcr.io/brightcolor/smokeping-ng
+```
+
+A ready Compose file is [docker-compose.yml](docker-compose.yml).
+
+**Single file as a service** (Linux, FreeBSD, macOS, Windows; amd64 and arm64)
+
+Download the file for your system from the [releases page](https://github.com/brightcolor/smokeping-ng/releases),
+then:
+
+```sh
+sudo ./spng install --dry-run   # shows every step and changes nothing
+sudo ./spng install             # installs and starts the service
+```
+
+**First start**
+
+Open `http://<machine>:8080`. Until an administrator exists, every page leads to the setup. Enter the setup code,
+which the server prints in its log and `spng setup-code` shows again, then choose your user name and password.
+
+**Agents at other places**
+
+Under **Paths**, add a path of the kind "Agent at another place". The page shows the command for the remote machine:
+
+```sh
+sudo spng agent install --server https://spng.example.org --token spng_…
+```
+
+Agents also run as a container. On an OPNsense firewall the plugin **os-spng-agent** brings everything along and
+gets its own page under **Services**. See [Agents](docs/agents.md) and [Agent on OPNsense](docs/opnsense.md).
+
+## Coming from SmokePing
+
+Paste the Targets section of your SmokePing configuration, and Smokeping-ng creates the folders and hosts in one go.
+It can also take over the RRD files, so your graphs keep their history. See [Importing many hosts](docs/import.md).
+
+## Documentation
+
+| Topic | Covers |
+| --- | --- |
+| [Installing](docs/install.md) | Docker, service install, first start, configuration, sizing |
+| [The smoke graph](docs/graph.md) | Reading the graph, zoom, compare, export |
+| [Checks](docs/checks.md) and [ping settings](docs/ping-settings.md) | Ping, TCP, HTTP and DNS, presets, cloning |
+| [Folders](docs/folders.md) and [overview](docs/overview.md) | Host groups, inherited checks, states |
+| [Alerts](docs/alerts.md) and [notifications](docs/notifications.md) | Rules, channels, grouped messages |
+| [Path trace](docs/traceroute.md) | The route hop by hop, on alarm and on demand |
+| [Paths](docs/paths.md), [agents](docs/agents.md) and [OPNsense](docs/opnsense.md) | Several uplinks and remote places |
+| [Import](docs/import.md) | Host lists, SmokePing configuration and RRD history |
+
+The REST API lives under `/api/v1` and covers everything the interface does; each page above lists its calls.
 
 ## Roadmap
 
-1. Core (done): ICMP, smoke graph, interface, API, service install.
-2. More checks: DNS, HTTP(S) with certificate expiry, TCP, API with response assertions, MCP servers.
-3. Discovery and alerts: alert rules for every kind of check (see [docs/alerts.md](docs/alerts.md)) and notifications by
-   ntfy, Telegram, Mattermost, email, webhook and more (see [docs/notifications.md](docs/notifications.md)) are done;
-   watching DNS zones and name lists with an inbox for new hosts comes next.
-4. API tokens, OpenAPI description and the built-in MCP server (read-only by default).
-5. Remote agents (done, see [docs/agents.md](docs/agents.md)), Prometheus export.
+Next on the list: watching DNS zones and name lists with an inbox for new hosts, API tokens with an OpenAPI
+description, a built-in MCP server (read-only by default) and a Prometheus export. The
+[issues](https://github.com/brightcolor/smokeping-ng/issues) show what is in progress.
 
-## Install
+## Contributing and security
 
-The full guide is in [docs/install.md](docs/install.md). The short version:
+Bug reports, ideas and pull requests are welcome; [CONTRIBUTING.md](CONTRIBUTING.md) explains the workflow.
+Please report security problems privately as described in [SECURITY.md](SECURITY.md).
 
-```sh
-# Docker
-docker run -d --name spng -p 8080:8080 -v spng-data:/data \
-  --sysctl net.ipv4.ping_group_range="0 2147483647" --cap-add NET_RAW ghcr.io/brightcolor/smokeping-ng
+## License
 
-# Single file, installs itself as a service
-sudo ./spng install
-```
-
-On first start Smokeping-ng asks you to create the first administrator. The setup code is printed in the log
-and by `spng setup-code`.
-
-## Contributing
-
-See [CONTRIBUTING.md](CONTRIBUTING.md). Smokeping-ng is licensed under the [GNU AGPL-3.0](LICENSE).
-
-## Version and tag
-
-Pull requests carry exactly one label: `major` for breaking changes, `minor` for new features, `patch` for fixes
-(`patch` is the default). On merge, CI computes the next version, writes it into `VERSION` and into this README
-(the placeholder `0.1.0` above), commits with `[skip ci]` and sets the annotated tag `vX.Y.Z`. Pull requests never
-change `VERSION` or create tags by hand.
+Smokeping-ng is free software under the [GNU Affero General Public License v3.0](LICENSE).

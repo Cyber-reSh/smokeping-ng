@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security problem
+    url: https://github.com/brightcolor/smokeping-ng/security/advisories/new
+    about: Please report vulnerabilities privately, as described in SECURITY.md.
+  - name: Documentation
+    url: https://github.com/brightcolor/smokeping-ng/tree/main/docs
+    about: Installation, checks, alerts, agents and the OPNsense plugin.
