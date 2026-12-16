@@ -298,3 +298,66 @@ func TestTheAllowListLeavesDNSChecksToTheResolver(t *testing.T) {
 		t.Errorf("round = %+v after %d probes, want the probe to decide", r, f.Calls())
 	}
 }
+
+func TestTheAgentRefusesTracesOutsideItsAllowedNetworks(t *testing.T) {
+	srv := &fakeServer{jobs: agenthub.Jobs{PollSeconds: 15, PushSeconds: 10, Traces: []agenthub.TraceJob{{ID: 4, Address: "10.0.0.1", Options: trace.Options{MaxHops: 5}}}}}
+	clock := scheduler.NewFakeClock(t0)
+	tr := &trace.Fake{Result: trace.Result{Address: "10.0.0.1", Reached: true}}
+	local, err := probe.NetworkGuard([]string{"192.0.2.0/24"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := NewRunner(srv, map[string]probe.Probe{}, tr, local, clock, "0.16.0")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go r.Run(ctx)
+	waitFor(t, "the trace answered", func() bool { srv.mu.Lock(); defer srv.mu.Unlock(); return len(srv.traces) == 1 })
+	if tr.CallCount() != 0 {
+		t.Errorf("the agent traced %s although its allow list holds only 192.0.2.0/24", tr.LastAddress())
+	}
+	if got := srv.traces[0]; got.ID != 4 || got.Result.Reached || !strings.Contains(got.Problem, "10.0.0.1") {
+		t.Errorf("answer = %+v, want a problem naming the refused address", got)
+	}
+}
+
+func TestTheAgentRefusesTracesOutsideTheServersAllowedNetworks(t *testing.T) {
+	srv := &fakeServer{jobs: agenthub.Jobs{PollSeconds: 15, PushSeconds: 10, AllowedNetworks: []string{"192.0.2.0/24"}, Traces: []agenthub.TraceJob{{ID: 5, Address: "198.51.100.7"}}}}
+	clock := scheduler.NewFakeClock(t0)
+	tr := &trace.Fake{}
+	r := NewRunner(srv, map[string]probe.Probe{}, tr, nil, clock, "0.16.0")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go r.Run(ctx)
+	waitFor(t, "the trace answered", func() bool { srv.mu.Lock(); defer srv.mu.Unlock(); return len(srv.traces) == 1 })
+	if tr.CallCount() != 0 || srv.traces[0].Problem == "" {
+		t.Errorf("calls = %d, answer = %+v, want a refusal", tr.CallCount(), srv.traces[0])
+	}
+}
+
+func TestTheAgentBoundsTheTraceOptionsOfTheServer(t *testing.T) {
+	huge := trace.Options{MaxHops: 1000, ProbesPerHop: 500, Timeout: time.Hour, GiveUpAfterSilentHops: 999}
+	srv := &fakeServer{jobs: agenthub.Jobs{PollSeconds: 15, PushSeconds: 10, Traces: []agenthub.TraceJob{{ID: 6, Address: "192.0.2.1", Options: huge}}}}
+	clock := scheduler.NewFakeClock(t0)
+	tr := &trace.Fake{Result: trace.Result{Address: "192.0.2.1", Reached: true}}
+	r := NewRunner(srv, map[string]probe.Probe{}, tr, nil, clock, "0.16.0")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go r.Run(ctx)
+	waitFor(t, "the trace answered", func() bool { srv.mu.Lock(); defer srv.mu.Unlock(); return len(srv.traces) == 1 })
+	got := tr.LastOptions()
+	if got.MaxHops != 64 || got.ProbesPerHop != 10 || got.Timeout != 10*time.Second || got.GiveUpAfterSilentHops != 30 {
+		t.Errorf("options = %+v, want the upper bounds of the trace settings (64 hops, 10 probes, 10 s, 30 silent hops)", got)
+	}
+}
+
+func TestBoundTraceFollowsTheRegistry(t *testing.T) {
+	limits := traceLimits{maxHops: 8, probesPerHop: 2, timeout: 300 * time.Millisecond, silentHops: 3}
+	got := limits.bound(trace.Options{MaxHops: 9, ProbesPerHop: 3, Timeout: time.Second, GiveUpAfterSilentHops: 4, SourceAddress: "192.0.2.9"})
+	want := trace.Options{MaxHops: 8, ProbesPerHop: 2, Timeout: 300 * time.Millisecond, GiveUpAfterSilentHops: 3, SourceAddress: "192.0.2.9"}
+	if got != want {
+		t.Errorf("bound = %+v, want %+v", got, want)
+	}
+	if got := limits.bound(trace.Options{MaxHops: 5}); got.MaxHops != 5 || got.ProbesPerHop != 0 {
+		t.Errorf("values inside the limits and zero values must stay: %+v", got)
+	}
+}
