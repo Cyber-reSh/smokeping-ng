@@ -375,3 +375,16 @@ label.inline select { width: auto; }
 .folder-checks { margin-top: 1.6rem; }
 .folder-checks > h2 { margin-bottom: 0.2rem; }
 .target-paths { max-width: 60rem; }
+
+/* Agents on the page Paths: the setup panel with its token and commands, and the state of an agent. */
+.agent-setup { border: 1px solid var(--accent); border-radius: var(--radius); padding: 0.8rem 1rem; margin: 1rem 0; }
+.agent-setup h2 { margin-top: 0; }
+.agent-setup h3 { font-size: 1rem; margin: 1rem 0 0.3rem; }
+.copy-block { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0.3rem 0; }
+.copy-block pre { flex: 1 1 100%; margin: 0; padding: 0.5rem 0.7rem; overflow-x: auto; white-space: pre-wrap; word-break: break-all; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius); }
+.agent-state { margin: 0.2rem 0; }
+.agent-state.warn { color: var(--warn); }
+.path-kind { border: 0; padding: 0; margin: 0 0 0.5rem; display: flex; flex-wrap: wrap; gap: 0.3rem 1.2rem; }
+.path-kind legend { font-weight: 600; padding: 0; margin-bottom: 0.3rem; }
+.path-kind label { display: inline-flex; align-items: center; gap: 0.4rem; font-weight: 400; margin: 0; }
+.path-kind input { width: auto; }

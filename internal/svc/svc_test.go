@@ -20,10 +20,11 @@ type fakeSystem struct {
 	calls      []call
 	failOn     string
 	written    map[string]string
+	modes      map[string]os.FileMode
 }
 
 func newFake() *fakeSystem {
-	return &fakeSystem{privileged: true, files: map[string]bool{}, users: map[string]bool{}, written: map[string]string{}}
+	return &fakeSystem{privileged: true, files: map[string]bool{}, users: map[string]bool{}, written: map[string]string{}, modes: map[string]os.FileMode{}}
 }
 
 func (f *fakeSystem) rec(op, arg string) error {
@@ -39,8 +40,10 @@ func (f *fakeSystem) UserExists(n string) bool             { return f.users[n] }
 func (f *fakeSystem) CopyExecutable(src, dst string) error { return f.rec("copy", src+" -> "+dst) }
 func (f *fakeSystem) MkdirAll(p, owner string) error       { return f.rec("mkdir", p+" owner="+owner) }
 func (f *fakeSystem) AddUser(n, home string) error         { f.users[n] = true; return f.rec("adduser", n) }
-func (f *fakeSystem) WriteFile(p string, data []byte, _ os.FileMode) error {
+func (f *fakeSystem) Chown(p, owner string) error          { return f.rec("chown", p+" owner="+owner) }
+func (f *fakeSystem) WriteFile(p string, data []byte, mode os.FileMode) error {
 	f.written[p] = string(data)
+	f.modes[p] = mode
 	f.files[p] = true
 	return f.rec("write", p)
 }
@@ -245,5 +248,39 @@ func TestSystemdScriptCarriesHardeningAndTheDataDir(t *testing.T) {
 		if !strings.Contains(s, want) {
 			t.Errorf("unit lacks %q", want)
 		}
+	}
+}
+
+func TestInstallPlanForAgent(t *testing.T) {
+	o := DefaultAgentOptions("linux", "/tmp/spng", "server = https://spng.example.org\ntoken = spng_x\n")
+	if o.Name != "spng-agent" || o.ConfigPath != "/etc/spng/agent.conf" || o.DataDir != "/var/lib/spng-agent" || o.User != "spng" {
+		t.Fatalf("defaults = %+v", o)
+	}
+	if got := strings.Join(o.Arguments(), " "); got != "agent run --config /etc/spng/agent.conf --service-name spng-agent" {
+		t.Errorf("arguments = %q", got)
+	}
+	steps, err := InstallPlan(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := newFake()
+	f.files[o.ConfigPath] = true // a configuration from an earlier install is replaced, so a new token arrives
+	if err := Execute(f, steps, nil); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"adduser", "mkdir", "mkdir", "copy", "write", "chown", "service-install", "service-start"}
+	if got := ops(f); strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("order = %v, want %v", got, want)
+	}
+	if !strings.Contains(f.written[o.ConfigPath], "token = spng_x") || f.modes[o.ConfigPath] != 0o600 {
+		t.Errorf("config %q with mode %o, want the token readable for the owner only", f.written[o.ConfigPath], f.modes[o.ConfigPath])
+	}
+	server := DefaultOptions("linux", "/tmp/spng")
+	if got := strings.Join(server.Arguments(), " "); got != "serve --config /etc/spng/spng.conf --service-name spng" {
+		t.Errorf("server arguments = %q", got)
+	}
+	w := DefaultAgentOptions("windows", `C:\dl\spng.exe`, "")
+	if !strings.HasSuffix(w.ConfigPath, `\Smokeping-ng\agent.conf`) || w.Name != "spng-agent" {
+		t.Errorf("windows = %+v", w)
 	}
 }

@@ -30,6 +30,29 @@ type Path struct {
 	Kind          string    `json:"kind"`
 	SourceAddress string    `json:"sourceAddress"`
 	CreatedAt     time.Time `json:"createdAt"`
+
+	// The fields below belong to agents. The hash of the token never leaves the store.
+	HasToken         bool      `json:"hasToken,omitempty"`
+	AllowCredentials bool      `json:"allowCredentials,omitempty"`
+	LastSeen         time.Time `json:"lastSeen,omitzero"`
+	AgentVersion     string    `json:"agentVersion,omitempty"`
+	AgentProblem     string    `json:"agentProblem,omitempty"`
+	Offline          bool      `json:"offline,omitempty"`
+}
+
+const pathColumns = "id, name, kind, source_address, created_at, token_hash <> '', allow_credentials, last_seen, agent_version, agent_problem, offline"
+
+func scanPath(row rowScanner) (Path, error) {
+	var p Path
+	var at, seen int64
+	if err := row.Scan(&p.ID, &p.Name, &p.Kind, &p.SourceAddress, &at, &p.HasToken, &p.AllowCredentials, &seen, &p.AgentVersion, &p.AgentProblem, &p.Offline); err != nil {
+		return Path{}, err
+	}
+	p.CreatedAt = time.UnixMilli(at).UTC()
+	if seen > 0 {
+		p.LastSeen = time.UnixMilli(seen).UTC()
+	}
+	return p, nil
 }
 
 // PathGroup bundles paths; a check that chooses the group measures over every member, new members included.
@@ -70,19 +93,17 @@ func orEmpty(ids []int64) []int64 {
 
 // ListPaths returns every path, the path Server first.
 func (s *Store) ListPaths(ctx context.Context) ([]Path, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT id, name, kind, source_address, created_at FROM paths ORDER BY id")
+	rows, err := s.db.QueryContext(ctx, "SELECT "+pathColumns+" FROM paths ORDER BY id")
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var out []Path
 	for rows.Next() {
-		var p Path
-		var at int64
-		if err := rows.Scan(&p.ID, &p.Name, &p.Kind, &p.SourceAddress, &at); err != nil {
+		p, err := scanPath(rows)
+		if err != nil {
 			return nil, err
 		}
-		p.CreatedAt = time.UnixMilli(at).UTC()
 		out = append(out, p)
 	}
 	return out, rows.Err()
@@ -90,14 +111,10 @@ func (s *Store) ListPaths(ctx context.Context) ([]Path, error) {
 
 // GetPath returns one path.
 func (s *Store) GetPath(ctx context.Context, id int64) (Path, error) {
-	var p Path
-	var at int64
-	err := s.db.QueryRowContext(ctx, "SELECT id, name, kind, source_address, created_at FROM paths WHERE id = ?", id).
-		Scan(&p.ID, &p.Name, &p.Kind, &p.SourceAddress, &at)
+	p, err := scanPath(s.db.QueryRowContext(ctx, "SELECT "+pathColumns+" FROM paths WHERE id = ?", id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Path{}, pathNotFound(id)
 	}
-	p.CreatedAt = time.UnixMilli(at).UTC()
 	return p, err
 }
 

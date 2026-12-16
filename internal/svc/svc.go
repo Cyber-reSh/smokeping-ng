@@ -28,6 +28,38 @@ type Options struct {
 	Listen     string // value of the setting server.listen
 	User       string // account the service runs as; empty means the system account (root, LocalSystem)
 	Exe        string // the running program file, which is copied
+
+	// Agent installs spng agent run in place of the server; AgentConfig is its configuration file, written on
+	// every installation (so that a new token arrives) and readable for the service account only.
+	Agent       bool
+	AgentConfig string
+}
+
+// DefaultAgentName is the service name of an agent when none is given.
+const DefaultAgentName = "spng-agent"
+
+// DefaultAgentOptions returns the usual layout of an agent on the given operating system.
+func DefaultAgentOptions(goos, exe, config string) Options {
+	o := DefaultOptions(goos, exe)
+	o.Name, o.Agent, o.AgentConfig, o.Listen = DefaultAgentName, true, config, ""
+	switch goos {
+	case "windows":
+		data := firstNonEmpty(os.Getenv("ProgramData"), `C:\ProgramData`)
+		o.ConfigPath, o.DataDir = data+`\Smokeping-ng\agent.conf`, data+`\Smokeping-ng\agent`
+	case "darwin":
+		o.ConfigPath, o.DataDir = "/usr/local/etc/spng/agent.conf", "/usr/local/var/spng-agent"
+	default:
+		o.ConfigPath, o.DataDir = "/etc/spng/agent.conf", "/var/lib/spng-agent"
+	}
+	return o
+}
+
+// Arguments are the command line the service manager starts the program with.
+func (o Options) Arguments() []string {
+	if o.Agent {
+		return []string{"agent", "run", "--config", o.ConfigPath, "--service-name", o.Name}
+	}
+	return []string{"serve", "--config", o.ConfigPath, "--service-name", o.Name}
 }
 
 // DefaultOptions returns the usual layout of the given operating system.
@@ -88,6 +120,9 @@ func (o Options) Validate() error {
 			return bad(fmt.Sprintf("The %s %q is not an absolute path.", label, p), "Write the complete path, starting at the root of the drive or the file system.")
 		}
 	}
+	if o.Agent {
+		return nil
+	}
 	if err := config.Validate("server.listen", o.Listen); err != nil {
 		return bad(fmt.Sprintf("The listen address %q is not valid (setting server.listen).", o.Listen), "Use host:port such as 0.0.0.0:8080 or :8080.")
 	}
@@ -128,6 +163,7 @@ type System interface {
 	UserExists(name string) bool
 	AddUser(name, home string) error
 	MkdirAll(path, owner string) error
+	Chown(path, owner string) error
 	CopyExecutable(src, dst string) error
 	WriteFile(path string, data []byte, mode os.FileMode) error
 	// Service runs one of install, start, stop, uninstall.
@@ -162,12 +198,24 @@ func InstallPlan(o Options) ([]Step, error) {
 			return s.MkdirAll(parentDir(o.GOOS, o.ConfigPath), "")
 		}},
 		Step{fmt.Sprintf("Copy the program file to %s", o.InstalledExe()), func(s System) error { return s.CopyExecutable(o.Exe, o.InstalledExe()) }},
-		Step{fmt.Sprintf("Write the configuration file %s (kept if it exists)", o.ConfigPath), func(s System) error {
+	)
+	if o.Agent {
+		reader := firstNonEmpty(o.User, "the system account")
+		steps = append(steps,
+			Step{fmt.Sprintf("Write the agent configuration %s with the server and the token, readable for %s only", o.ConfigPath, reader), func(s System) error {
+				return s.WriteFile(o.ConfigPath, []byte(o.AgentConfig), 0o600)
+			}},
+			Step{fmt.Sprintf("Give the agent configuration to %s", reader), func(s System) error { return s.Chown(o.ConfigPath, o.User) }},
+		)
+	} else {
+		steps = append(steps, Step{fmt.Sprintf("Write the configuration file %s (kept if it exists)", o.ConfigPath), func(s System) error {
 			if s.FileExists(o.ConfigPath) {
 				return nil
 			}
 			return s.WriteFile(o.ConfigPath, []byte(o.ConfigContent()), 0o644)
-		}},
+		}})
+	}
+	steps = append(steps,
 		Step{fmt.Sprintf("Register the service %q", o.Name), func(s System) error { return s.Service("install", o) }},
 		Step{fmt.Sprintf("Start the service %q", o.Name), func(s System) error { return s.Service("start", o) }},
 	)

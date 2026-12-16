@@ -20,6 +20,7 @@ func (r *recSystem) FileExists(string) bool     { return false }
 func (r *recSystem) UserExists(string) bool     { return false }
 func (r *recSystem) AddUser(n, _ string) error  { r.calls = append(r.calls, "adduser "+n); return nil }
 func (r *recSystem) MkdirAll(p, _ string) error { r.calls = append(r.calls, "mkdir "+p); return nil }
+func (r *recSystem) Chown(p, _ string) error    { r.calls = append(r.calls, "chown "+p); return nil }
 func (r *recSystem) CopyExecutable(_, d string) error {
 	r.calls = append(r.calls, "copy "+d)
 	return nil

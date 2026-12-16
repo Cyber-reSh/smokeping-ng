@@ -396,6 +396,31 @@ func (s *Scheduler) loop(ctx context.Context, id int64, sp spec) {
 	}
 }
 
+// JobOptions builds the options of a round that an agent measures: kind, address and settings come from the check.
+// The source address and the guard stay empty: the agent leaves from its own address and builds the guard itself
+// from target.allowed_networks and its own list of allowed networks.
+func (s *Scheduler) JobOptions(kind, address string, settings map[string]any) (probe.Options, error) {
+	o, err := s.kindOptions(kind, address, settings)
+	o.SourceAddress, o.Guard = "", nil
+	return o, err
+}
+
+// StepOf returns the step of a check: its own, else the setting check.step_seconds.
+func StepOf(c store.Check, vals config.Values) time.Duration { return stepFor(c, vals) }
+
+// OffsetFor, LatestSlot and NextSlot place the rounds of a check on the timeline, for the server and the agents alike.
+func OffsetFor(id int64, step time.Duration) time.Duration { return offsetFor(id, step) }
+
+// LatestSlot returns the newest slot of a check at or before now.
+func LatestSlot(now time.Time, step, offset time.Duration) time.Time {
+	return latestSlot(now, step, offset)
+}
+
+// NextSlot returns the first slot of a check strictly after now.
+func NextSlot(now time.Time, step, offset time.Duration) time.Time {
+	return nextSlot(now, step, offset)
+}
+
 // options builds the options of one round. A non-empty source replaces the source address of every kind: it is the
 // source address of the path the round measures over.
 func (s *Scheduler) options(kind, address string, settings map[string]any, source string) (probe.Options, error) {

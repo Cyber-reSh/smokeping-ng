@@ -115,6 +115,18 @@ the host, because its own network has none of these addresses. Replace `ports:` 
 
 The interface then listens on port 8080 of the host (setting `server.listen`).
 
+## Agents at other places
+
+An agent is the same program on another machine and measures from there for this server. Add it on the page
+**Paths**, which shows the command for the agent machine, for example:
+
+```sh
+sudo spng agent install --server https://spng.example.org --token spng_…
+```
+
+The agent only connects out to the server over HTTPS, so behind a reverse proxy the paths under `/api/v1/agent/` must
+reach the server like the rest of `/api`. See [agents](agents.md).
+
 ## Reverse proxy
 
 Run Smokeping-ng behind a proxy such as nginx or Caddy for HTTPS. The proxy should send `X-Forwarded-Proto: https`;

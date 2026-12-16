@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/brightcolor/smokeping-ng/internal/agenthub"
 	"github.com/brightcolor/smokeping-ng/internal/alerts"
 	"github.com/brightcolor/smokeping-ng/internal/api"
 	"github.com/brightcolor/smokeping-ng/internal/apperr"
@@ -125,16 +126,21 @@ func serveUntil(ctx context.Context, configFile string, out io.Writer) int {
 	notifier.SetPaths(tracer)
 	alarms.AddMaintainer(tracer.Maintain)
 	alarms.SetSink(alarmSink(tracer, notifier))
+	agents := agenthub.New(st, sched, vals, time.Now)
+	agents.SetObserver(alarms)
+	agents.SetSink(notifier.Event) // an agent that goes offline has no host to trace
+	tracer.SetAgentTracers(agents.Tracer)
 	mgr.OnChange(func(v config.Values) {
 		authSvc.SetValues(v)
 		sched.SetValues(v)
 		alarms.SetValues(v)
 		notifier.SetValues(v)
 		tracer.SetValues(v)
+		agents.SetValues(v)
 	})
 
 	handler := api.NewServer(api.Deps{
-		Store: st, Auth: authSvc, Settings: mgr, Scheduler: sched, Alerts: alarms, Notify: notifier, Trace: tracer, Sealer: sealer, Probe: icmp, Web: web.FS(), Version: version,
+		Store: st, Auth: authSvc, Settings: mgr, Scheduler: sched, Alerts: alarms, Notify: notifier, Trace: tracer, Agents: agents, Sealer: sealer, Probe: icmp, Web: web.FS(), Version: version,
 	})
 
 	listen := vals.String("server.listen")
@@ -157,6 +163,7 @@ func serveUntil(ctx context.Context, configFile string, out io.Writer) int {
 	errc := make(chan error, 2)
 	go func() { errc <- sched.Run(ctx) }()
 	go notifier.Run(ctx)
+	go agents.Watch(ctx)
 	go func() {
 		if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
 			errc <- err

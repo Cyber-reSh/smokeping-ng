@@ -41,7 +41,7 @@ type Options struct {
 	// DNS describes the query of a DNS check; nil for the other kinds.
 	DNS *DNSQuery
 	// Guard applies target.allowed_networks to every connection of the TCP, HTTP and DNS checks; nil allows all.
-	Guard Guard
+	Guard Guard `json:"-"`
 }
 
 // HTTPRequest is what an HTTP check sends and what it accepts as an answer.
