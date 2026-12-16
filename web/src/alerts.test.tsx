@@ -49,7 +49,7 @@ describe('alarm notice and tree', () => {
     serve()
     render(<App />)
     const notice = await screen.findByText('1 alarm is active.')
-    expect(notice.closest('.alert')?.textContent).toContain('Core / Router')
+    expect(notice.closest('[role="status"]')?.textContent).toContain('Core / Router')
     expect(screen.getByRole('link', { name: 'Open alarms' }).getAttribute('href')).toBe('/alerts')
     expect(screen.getByRole('link', { name: /Alarms/ }).textContent).toContain('1')
   })

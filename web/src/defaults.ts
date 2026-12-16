@@ -129,3 +129,9 @@ export const TOAST_SECONDS = 5
 
 /** Most entries the command palette lists per group. */
 export const PALETTE_RESULTS = 8
+
+/** Key in the browser storage that remembers which folders of the tree are folded. */
+export const TREE_CLOSED_KEY = 'spng-tree-closed'
+
+/** Key in the browser storage that remembers the chosen theme: light, dark or empty for the system. */
+export const THEME_KEY = 'spng-theme'

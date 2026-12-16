@@ -35,7 +35,7 @@ describe('the check cards of a host', () => {
     const c = await card('TCP 22')
     expect(within(c).getByText('Connection refused: nothing listens on port 22.')).toBeTruthy()
     expect(within(c).getByText('Cannot measure')).toBeTruthy()
-    expect(c.querySelector('.dot-error')).toBeTruthy()
+    expect(c.querySelector('[data-state="error"]')).toBeTruthy()
   })
 
   it('shows an alarm of the check', async () => {

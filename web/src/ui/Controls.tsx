@@ -15,8 +15,8 @@ export const TONE_DOT: Record<Tone, string> = { ok: 'bg-ok-dot', warn: 'bg-warn-
 export const TONE_TEXT: Record<Tone, string> = { ok: 'text-ok', warn: 'text-warn', bad: 'text-bad', none: 'text-none', neutral: 'text-muted-foreground' }
 
 /** A state dot. It always comes with text next to it or a label, so colour never carries the state alone. */
-export function Dot({ tone, label, class: cls }: { tone: Tone; label?: string; class?: string }) {
-  return <span class={cn('inline-block size-2 shrink-0 rounded-full', TONE_DOT[tone], cls)} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true} />
+export function Dot({ tone, label, class: cls, state }: { tone: Tone; label?: string; class?: string; state?: string }) {
+  return <span data-state={state} class={cn('inline-block size-2 shrink-0 rounded-full', TONE_DOT[tone], cls)} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true} />
 }
 
 /** A pill with a state dot and text. */

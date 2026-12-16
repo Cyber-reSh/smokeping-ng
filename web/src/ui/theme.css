@@ -1,8 +1,11 @@
 /* Smokeping-ng interface on Tailwind 4 in the shadcn/ui style. Every colour is a custom property below, so light
    and dark switch by variables and the classes stay the same. Zinc greys for the frame, one blue for links, focus
    and selection, green, amber and red only for state. The graph reads the --graph-* properties. */
+/* The old stylesheet sits in the lowest layer until every page is rebuilt, so the new classes win. */
+@layer legacy;
 @import 'tailwindcss';
 @import '@fontsource-variable/inter';
+@import '../styles.css' layer(legacy);
 
 @custom-variant dark {
   &:where([data-theme='dark'], [data-theme='dark'] *) {
