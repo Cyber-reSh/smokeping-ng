@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'preact/hooks'
+import { useCallback, useEffect, useRef, useState } from 'preact/hooks'
 import { api, type SeriesResponse, type Target } from '../api'
 import { Alert } from '../components/Alert'
 import { GraphToolbar } from '../components/GraphToolbar'
@@ -16,6 +16,9 @@ import { t } from '../i18n'
 import { linkClick, navigate } from '../router'
 import { CloneHost } from '../components/CloneHost'
 import { TargetPaths } from '../components/TargetPaths'
+import { FolderCard, HostLines } from '../components/Overview'
+import { StateDot } from '../components/Tree'
+import { hostLabel, summarize } from '../status'
 import { pathOf, useApp } from '../state'
 
 export function TargetDetail({ id }: { id: number }) {
@@ -29,18 +32,7 @@ function Actions({ target }: { target: Target }) {
   const app = useApp()
   const [error, setError] = useState<unknown>(null)
   const [cloning, setCloning] = useState(false)
-  const rename = async () => {
-    const name = prompt(t('New name'), target.name)
-    if (!name || name === target.name) return
-    try { await api.patchTarget(target.id, { name }); await app.reload() } catch (e) { setError(e) }
-  }
-  const move = async () => {
-    const options = app.targets.filter((x) => x.kind === 'folder' && x.id !== target.id)
-    const list = [t('0 = top level'), ...options.map((f) => `${f.id} = ${pathOf(app.targets, f.id)}`)].join('\n')
-    const answer = prompt(`${t('Move into which folder? Enter its number.')}\n${list}`, String(target.parentId))
-    if (answer === null) return
-    try { await api.patchTarget(target.id, { parentId: Number(answer) }); await app.reload() } catch (e) { setError(e) }
-  }
+  const [editing, setEditing] = useState<'rename' | 'move' | null>(null)
   const remove = async () => {
     const what = target.kind === 'folder' ? t('the folder "{name}" with everything inside', { name: target.name }) : t('"{name}" with all its measurements', { name: target.name })
     if (!confirm(t('Delete {what}? This cannot be undone.', { what }))) return
@@ -49,12 +41,13 @@ function Actions({ target }: { target: Target }) {
   return (
     <>
       <div class="actions">
-        <button type="button" onClick={rename}>{t('Rename')}</button>
-        <button type="button" onClick={move}>{t('Move')}</button>
+        <button type="button" onClick={() => setEditing('rename')}>{t('Rename')}</button>
+        <button type="button" onClick={() => setEditing('move')}>{t('Move')}</button>
         {target.kind === 'host' && <button type="button" onClick={() => setCloning(true)}>{t('Clone host')}</button>}
         <button type="button" class="danger" onClick={remove}>{t('Delete')}</button>
       </div>
       {cloning && <CloneHost source={target} onClose={() => setCloning(false)} />}
+      {editing && <EditTarget target={target} mode={editing} onClose={() => setEditing(null)} />}
       <Alert error={error} />
     </>
   )
@@ -63,9 +56,11 @@ function Actions({ target }: { target: Target }) {
 function FolderView({ target }: { target: Target }) {
   const app = useApp()
   const kids = app.targets.filter((x) => x.parentId === target.id)
+  const folders = kids.filter((x) => x.kind === 'folder')
+  const hosts = kids.filter((x) => x.kind === 'host')
   const below = hostsBelow(app.targets, target.id)
   return (
-    <section class="page">
+    <section class="page page-wide">
       <header class="page-head">
         <div><p class="crumb">{pathOf(app.targets, target.parentId) || t('Top level')}</p><h1>{target.name}</h1></div>
         <Actions target={target} />
@@ -75,11 +70,9 @@ function FolderView({ target }: { target: Target }) {
         <a class="button" href={`/import?folder=${target.id}`} onClick={linkClick}>{t('Import hosts here')}</a>
         {below.length > 1 && <a class="button" href={`/compare?hosts=${below.slice(0, COMPARE_MAX_HOSTS).join(',')}`} onClick={linkClick}>{t('Compare the hosts in this folder')}</a>}
       </div>
-      {kids.length === 0 ? <p class="muted">{t('This folder is empty.')}</p> : (
-        <ul class="cards">
-          {kids.map((k) => <li key={k.id}><a href={`/targets/${k.id}`} onClick={linkClick}>{k.name}<span class="muted small">{k.kind === 'folder' ? t('Folder') : k.address}</span></a></li>)}
-        </ul>
-      )}
+      {kids.length === 0 && <p class="muted">{t('This folder is empty.')}</p>}
+      {folders.length > 0 && <ul class="folder-cards">{folders.map((f) => <FolderCard key={f.id} folder={f} />)}</ul>}
+      {hosts.length > 0 && <HostLines hosts={hosts} label={t('Hosts in {name}', { name: target.name })} />}
       <section class="folder-checks" aria-label={t('Checks for every host in this folder')}>
         <h2>{t('Checks for every host in this folder')}</h2>
         <p class="muted small">{t('Every host in this folder and its subfolders measures these checks with its own address. A host keeps its own check of the same kind and name.')}</p>
@@ -87,6 +80,67 @@ function FolderView({ target }: { target: Target }) {
         <TargetPaths target={target} />
       </section>
     </section>
+  )
+}
+
+/** Rename a host or folder, or move it into another folder. */
+function EditTarget({ target, mode, onClose }: { target: Target; mode: 'rename' | 'move'; onClose: () => void }) {
+  const app = useApp()
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [name, setName] = useState(target.name)
+  const [parent, setParent] = useState(target.parentId)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<unknown>(null)
+  useEffect(() => {
+    const d = dialog.current
+    if (d && !d.open) d.showModal()
+  }, [])
+  // A folder cannot move into itself or one of its own subfolders.
+  const inside = (id: number): boolean => {
+    for (let cur = app.targets.find((x) => x.id === id); cur; cur = app.targets.find((x) => x.id === cur!.parentId)) if (cur.id === target.id) return true
+    return false
+  }
+  const folders = app.targets.filter((x) => x.kind === 'folder' && !inside(x.id))
+  const save = async (e: Event) => {
+    e.preventDefault()
+    const patch = mode === 'rename' ? { name: name.trim() } : { parentId: parent }
+    if (mode === 'rename' && (!patch.name || patch.name === target.name)) return onClose()
+    if (mode === 'move' && parent === target.parentId) return onClose()
+    setBusy(true)
+    setError(null)
+    try {
+      await api.patchTarget(target.id, patch)
+      await app.reload()
+      onClose()
+    } catch (err) {
+      setError(err)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const title = mode === 'rename' ? t('Rename {name}', { name: target.name }) : t('Move {name}', { name: target.name })
+  return (
+    <dialog ref={dialog} class="dialog" onClose={onClose} aria-labelledby="edit-title">
+      <form onSubmit={save} class="stack">
+        <h2 id="edit-title">{title}</h2>
+        {mode === 'rename' ? (
+          <label>{t('Name')}<input value={name} onInput={(e) => setName(e.currentTarget.value)} autofocus required /></label>
+        ) : (
+          <label>
+            {t('Folder')}
+            <select value={parent} onChange={(e) => setParent(Number(e.currentTarget.value))} autofocus>
+              <option value={0}>{t('Top level')}</option>
+              {folders.map((f) => <option key={f.id} value={f.id}>{pathOf(app.targets, f.id)}</option>)}
+            </select>
+          </label>
+        )}
+        <Alert error={error} />
+        <div class="dialog-actions">
+          <button type="button" onClick={onClose}>{t('Cancel')}</button>
+          <button type="submit" class="primary" disabled={busy}>{busy ? t('Saving…') : mode === 'rename' ? t('Rename') : t('Move')}</button>
+        </div>
+      </form>
+    </dialog>
   )
 }
 
@@ -100,6 +154,7 @@ function HostView({ target }: { target: Target }) {
   const [hidden, setHidden] = useState<number[]>([])
   const [error, setError] = useState<unknown>(null)
   const hostChecks = app.checks.filter((c) => c.targetId === target.id)
+  const summary = summarize(app.checks, target.id)
   // the check named in the address, else the first active one, else any
   const named = Number(gv.params.get('check'))
   const check = hostChecks.find((c) => c.id === named) ?? hostChecks.find((c) => c.enabled) ?? hostChecks[0]
@@ -152,10 +207,12 @@ function HostView({ target }: { target: Target }) {
           <h1>{target.name}</h1>
           <p class="muted">{target.address} · <span>{check?.enabled ? t('{label} every {n} s', { label: labelOf(check), n: data?.probe?.stepSeconds ?? (check.stepSeconds || stepSeconds) }) : t('No active check')}</span></p>
         </div>
-        <Actions target={target} />
+        <div class="head-actions">
+          <a class="button" href={`/compare?hosts=${target.id}`} onClick={linkClick}>{t('Compare with other hosts')}</a>
+          <Actions target={target} />
+        </div>
       </header>
-      <Checks target={target} selectedId={check?.id} from={bounds.from} to={bounds.to} onSelect={(id) => gv.show(gv.view, { extra: { check: String(id) } })} />
-      <TargetPaths target={target} />
+      <p class={`host-state state-${summary.state}`}><StateDot state={summary.state} />{hostLabel(summary, check?.stepSeconds || app.stepSeconds)}</p>
       <GraphToolbar gv={gv} smokeSwitch={!all}>
         {measured.length > 1 && (
           <label class="inline">{t('Path')}
@@ -165,7 +222,6 @@ function HostView({ target }: { target: Target }) {
             </select>
           </label>
         )}
-        <a class="button" href={`/compare?hosts=${target.id}`} onClick={linkClick}>{t('Compare with other hosts')}</a>
       </GraphToolbar>
       {data?.lastError && <Alert error={t('The last measurement could not run: {reason}', { reason: data.lastError })} kind="warning" />}
       <Alert error={error} />
@@ -200,6 +256,9 @@ function HostView({ target }: { target: Target }) {
         onPan={gv.pan}
         onReset={gv.reset}
       />}
+      <h2 class="section-title">{t('Checks')}</h2>
+      <Checks target={target} selectedId={check?.id} from={bounds.from} to={bounds.to} onSelect={(id) => gv.show(gv.view, { extra: { check: String(id) } })} />
+      <TargetPaths target={target} />
       <Traces targetId={target.id} />
     </section>
   )

@@ -5,10 +5,11 @@ import { AddEndpoint } from './components/AddEndpoint'
 import { Alert } from './components/Alert'
 import { AlarmNotice } from './components/AlarmNotice'
 import { MeasuringNotice } from './components/MeasuringNotice'
-import { Tree } from './components/Tree'
-import { FALLBACK_LOSS_STEPS, TARGETS_REFRESH_SECONDS } from './defaults'
+import { HostLines, FolderCard } from './components/Overview'
+import { StateLegend, Tree } from './components/Tree'
+import { FALLBACK_LOSS_STEPS, FALLBACK_OVERVIEW_HOURS, FALLBACK_STEP_SECONDS, OVERVIEW_PROBLEMS_MAX, TARGETS_REFRESH_SECONDS } from './defaults'
 import { parseLossSteps } from './graph/math'
-import { setLanguage, t } from './i18n'
+import { setLanguage, t, tn } from './i18n'
 import { Alerts } from './pages/Alerts'
 import { Login, Setup } from './pages/Auth'
 import { Compare } from './pages/Compare'
@@ -18,7 +19,8 @@ import { Paths } from './pages/Paths'
 import { Settings } from './pages/Settings'
 import { TargetDetail } from './pages/TargetDetail'
 import { linkClick, navigate, usePath } from './router'
-import { AppContext } from './state'
+import { AppContext, useApp } from './state'
+import { summarize } from './status'
 
 type Phase = 'loading' | 'setup' | 'login' | 'ready' | 'down'
 
@@ -51,12 +53,14 @@ export function App() {
   const [phase, setPhase] = useState<Phase>('loading')
   const [user, setUser] = useState<User | null>(null)
   const [version, setVersion] = useState('')
+  const [minPassword, setMinPassword] = useState(0)
   const [bootError, setBootError] = useState<unknown>(null)
 
   const boot = useCallback(async () => {
     try {
       const status = await api.status()
       setVersion(status.version)
+      setMinPassword(status.passwordMinLength ?? 0)
       setLanguage(status.language)
       if (status.setupRequired) return setPhase('setup')
       try {
@@ -76,7 +80,7 @@ export function App() {
 
   if (phase === 'loading') return <p class="boot" role="status">{t('Loading…')}</p>
   if (phase === 'down') return <main class="auth"><div class="auth-card"><Alert error={bootError} /><button class="primary" onClick={() => location.reload()}>{t('Reload')}</button></div></main>
-  if (phase === 'setup') return <Setup onDone={() => { navigate('/', true); void boot() }} />
+  if (phase === 'setup') return <Setup minPassword={minPassword} onDone={() => { navigate('/', true); void boot() }} />
   if (phase === 'login' || !user) return <Login onDone={() => void boot()} />
   return <Signed user={user} version={version} onSignOut={async () => { try { await api.logout() } finally { setPhase('login') } }} />
 }
@@ -86,6 +90,8 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
   const [targets, setTargets] = useState<Target[]>([])
   const [checks, setChecks] = useState<Check[]>([])
   const [lossSteps, setLossSteps] = useState(parseLossSteps(FALLBACK_LOSS_STEPS))
+  const [stepSeconds, setStepSeconds] = useState(FALLBACK_STEP_SECONDS)
+  const [overviewHours, setOverviewHours] = useState(FALLBACK_OVERVIEW_HOURS)
   const [error, setError] = useState<unknown>(null)
   const [problems, setProblems] = useState<string[]>([])
   const [alarms, setAlarms] = useState<ActiveAlert[]>([])
@@ -109,8 +115,13 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
   useEffect(() => {
     void reload()
     api.settings().then((r) => {
-      const steps = parseLossSteps(r.settings.find((s) => s.key === 'graph.loss_color_steps')?.value ?? '')
+      const value = (key: string) => r.settings.find((s) => s.key === key)?.value ?? ''
+      const steps = parseLossSteps(value('graph.loss_color_steps'))
       if (steps.length) setLossSteps(steps)
+      const step = Number(value('check.step_seconds'))
+      if (step > 0) setStepSeconds(step)
+      const hours = Number(value('graph.default_range_hours'))
+      if (hours > 0) setOverviewHours(hours)
     }).catch(() => undefined)
     if (TARGETS_REFRESH_SECONDS <= 0) return
     const timer = setInterval(reload, TARGETS_REFRESH_SECONDS * 1000)
@@ -120,12 +131,22 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
 
   const match = /^\/targets\/(\d+)\/?$/.exec(path)
   const selected = match ? Number(match[1]) : 0
+  const isDark = () => document.documentElement.getAttribute('data-theme') === 'dark' || (!document.documentElement.getAttribute('data-theme') && matchMedia('(prefers-color-scheme: dark)').matches)
+  const [dark, setDark] = useState(isDark)
   const toggleTheme = () => {
-    const dark = document.documentElement.getAttribute('data-theme') === 'dark' || (!document.documentElement.getAttribute('data-theme') && matchMedia('(prefers-color-scheme: dark)').matches)
-    const next = dark ? 'light' : 'dark'
+    const next = isDark() ? 'light' : 'dark'
     localStorage.setItem('spng-theme', next)
     applyTheme(next)
+    setDark(next === 'dark')
   }
+  const nav = (
+    <>
+      <a href="/compare" onClick={linkClick} aria-current={path === '/compare' ? 'page' : undefined}>{t('Compare')}</a>
+      <a href="/paths" onClick={linkClick} aria-current={path === '/paths' ? 'page' : undefined}>{t('Paths')}</a>
+      <a href="/alerts" onClick={linkClick} aria-current={path === '/alerts' ? 'page' : undefined}>{t('Alarms')}{alarms.length > 0 && <span class="badge badge-bad count" aria-label={t('{count} active', { count: alarms.length })}>{alarms.length}</span>}</a>
+      <a href="/settings" onClick={linkClick} aria-current={path === '/settings' ? 'page' : undefined}>{t('Settings')}</a>
+    </>
+  )
 
   let page
   if (path === '/settings') page = <Settings />
@@ -138,26 +159,26 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
   else page = <Home />
 
   return (
-    <AppContext.Provider value={{ user, targets, checks, alarms, lossSteps, reload, openAdd: (parentId = 0) => setAdd({ parentId }), signOut: onSignOut }}>
+    <AppContext.Provider value={{ user, targets, checks, alarms, lossSteps, stepSeconds, overviewHours, reload, openAdd: (parentId = 0) => setAdd({ parentId }), signOut: onSignOut }}>
       <a class="skip" href="#main">{t('Skip to content')}</a>
-      <header class="topbar">
-        <button type="button" class="menu-btn" aria-expanded={menu} aria-controls="sidebar" onClick={() => setMenu(!menu)}>{t('Menu')}</button>
+      <header class={`topbar${menu ? ' open' : ''}`}>
+        <button type="button" class="menu-btn" aria-expanded={menu} aria-controls="sidebar topnav" onClick={() => setMenu(!menu)}>{t('Menu')}</button>
         <a href="/" class="brand" onClick={linkClick}><span class="brand-mark" aria-hidden="true" />Smokeping-ng</a>
         <span class="spacer" />
-        <a href="/compare" onClick={linkClick} aria-current={path === '/compare' ? 'page' : undefined}>{t('Compare')}</a>
-        <a href="/paths" onClick={linkClick} aria-current={path === '/paths' ? 'page' : undefined}>{t('Paths')}</a>
-        <a href="/alerts" onClick={linkClick} aria-current={path === '/alerts' ? 'page' : undefined}>{t('Alarms')}{alarms.length > 0 && <span class="badge badge-bad count" aria-label={t('{count} active', { count: alarms.length })}>{alarms.length}</span>}</a>
-        <a href="/settings" onClick={linkClick} aria-current={path === '/settings' ? 'page' : undefined}>{t('Settings')}</a>
-        <button type="button" onClick={toggleTheme}>{t('Light / dark')}</button>
-        <span class="muted small user">{user.name}</span>
-        <button type="button" onClick={onSignOut}>{t('Sign out')}</button>
+        <nav id="topnav" class="topnav" aria-label={t('Pages')}>{nav}</nav>
+        <span class="topbar-tools">
+          <button type="button" class="theme-btn" aria-pressed={dark} onClick={toggleTheme}>{t('Dark mode')}</button>
+          <span class="muted small user">{user.name}</span>
+          <button type="button" class="signout" onClick={onSignOut}>{t('Sign out')}</button>
+        </span>
       </header>
       <div class="layout">
         <aside id="sidebar" class={menu ? 'open' : ''}>
           <button type="button" class="primary wide" onClick={() => setAdd({ parentId: selected && targets.find((x) => x.id === selected)?.kind === 'folder' ? selected : 0 })}>{t('Add endpoint')}</button>
           <a class="button wide" href="/import" onClick={linkClick} aria-current={path === '/import' || path === '/import/measurements' ? 'page' : undefined}>{t('Import many hosts')}</a>
           <Alert error={error} />
-          <Tree targets={targets} checks={checks} alarms={alarms} selected={selected} />
+          <Tree targets={targets} checks={checks} alarms={alarms} selected={selected} stepSeconds={stepSeconds} />
+          {targets.length > 0 && <StateLegend />}
           <p class="muted small version">Smokeping-ng {version}</p>
         </aside>
         <main id="main" tabIndex={-1}>
@@ -172,27 +193,55 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
 }
 
 function Home() {
+  const app = useApp()
+  if (app.targets.length === 0) {
+    return (
+      <section class="page">
+        <header class="page-head"><div><h1>{t('Welcome')}</h1><p class="muted">{t('Every endpoint you add gets a smoke graph: the median round trip time as a line, the spread of all pings as smoke around it.')}</p></div></header>
+        <div class="empty">
+          <h2>{t('Add your first endpoint')}</h2>
+          <p>{t('Paste a host name, an IP address or a URL. Smokeping-ng resolves it, tests it and starts measuring.')}</p>
+          <div class="actions center">
+            <button type="button" class="primary" onClick={() => app.openAdd(0)}>{t('Add endpoint')}</button>
+            <a class="button" href="/import" onClick={linkClick}>{t('Import many hosts')}</a>
+          </div>
+        </div>
+      </section>
+    )
+  }
+  const hosts = app.targets.filter((x) => x.kind === 'host')
+  const alarmed = new Set(app.alarms.map((a) => a.targetId))
+  const problems = hosts.filter((h) => alarmed.has(h.id) || ['down', 'error', 'degraded'].includes(summarize(app.checks, h.id).state))
+  const shown = problems.slice(0, OVERVIEW_PROBLEMS_MAX)
+  const quiet = hosts.filter((h) => summarize(app.checks, h.id).state === 'nodata').length
+  const folders = app.targets.filter((x) => x.kind === 'folder' && x.parentId === 0)
+  const top = app.targets.filter((x) => x.kind === 'host' && x.parentId === 0)
   return (
-    <AppContext.Consumer>
-      {(app) => app && (
-        <section class="page">
-          <header class="page-head"><div><h1>{t('Welcome')}</h1><p class="muted">{t('Every endpoint you add gets a smoke graph: the median round trip time as a line, the spread of all pings as smoke around it.')}</p></div></header>
-          {app.targets.length === 0 ? (
-            <div class="empty">
-              <h2>{t('Add your first endpoint')}</h2>
-              <p>{t('Paste a host name, an IP address or a URL. Smokeping-ng resolves it, tests it and starts measuring.')}</p>
-              <div class="actions center">
-                <button type="button" class="primary" onClick={() => app.openAdd(0)}>{t('Add endpoint')}</button>
-                <a class="button" href="/import" onClick={linkClick}>{t('Import many hosts')}</a>
-              </div>
-            </div>
-          ) : (
-            <ul class="cards">
-              {app.targets.filter((x) => x.parentId === 0).map((x) => <li key={x.id}><a href={`/targets/${x.id}`} onClick={linkClick}>{x.name}<span class="muted small">{x.kind === 'folder' ? t('Folder') : x.address}</span></a></li>)}
-            </ul>
-          )}
+    <section class="page page-wide">
+      <header class="page-head"><div><h1>{t('Overview')}</h1><p class="muted">{tn(hosts.length, '{n} host is monitored. Its state comes from the newest rounds of each check.', '{n} hosts are monitored. The state comes from the newest rounds of each check.', { n: hosts.length })}</p></div></header>
+      <section class="overview-block" aria-labelledby="problems-title">
+        <h2 id="problems-title">{t('Problems now')}</h2>
+        {problems.length === 0 ? (
+          <p class="all-good"><span class="dot dot-ok" aria-hidden="true" />{t('Every host answers within the limits.')}{quiet > 0 && ' ' + tn(quiet, '{n} host has no recent measurements.', '{n} hosts have no recent measurements.', { n: quiet })}</p>
+        ) : (
+          <>
+            <HostLines hosts={shown} label={t('Problems now')} showPath />
+            {problems.length > shown.length && <p class="muted small">{t('{n} more hosts have problems. The folders below show them.', { n: problems.length - shown.length })}</p>}
+          </>
+        )}
+      </section>
+      {folders.length > 0 && (
+        <section class="overview-block" aria-labelledby="folders-title">
+          <h2 id="folders-title">{t('Folders')}</h2>
+          <ul class="folder-cards">{folders.map((f) => <FolderCard key={f.id} folder={f} />)}</ul>
         </section>
       )}
-    </AppContext.Consumer>
+      {top.length > 0 && (
+        <section class="overview-block" aria-labelledby="top-title">
+          <h2 id="top-title">{t('Hosts at the top level')}</h2>
+          <HostLines hosts={top} label={t('Hosts at the top level')} />
+        </section>
+      )}
+    </section>
   )
 }

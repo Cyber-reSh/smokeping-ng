@@ -8,6 +8,10 @@ export interface AppState {
   checks: Check[]
   alarms: ActiveAlert[]
   lossSteps: Array<[number, string]>
+  /** Seconds between two rounds of a check without its own step (setting check.step_seconds). */
+  stepSeconds: number
+  /** Hours the small graphs of the overviews show (setting graph.default_range_hours). */
+  overviewHours: number
   reload: () => Promise<void>
   openAdd: (parentId?: number) => void
   signOut: () => void

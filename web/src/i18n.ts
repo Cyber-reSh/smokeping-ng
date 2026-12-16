@@ -12,6 +12,11 @@ export function setLanguage(code: string): void {
 }
 
 /** Returns the text in the current language; `{name}` placeholders are replaced from `vars`. */
+/** Picks the text for one or for many, then fills it in like t(): tn(n, '{n} host', '{n} hosts', { n }). */
+export function tn(count: number, one: string, many: string, vars?: Record<string, string | number>): string {
+  return t(count === 1 ? one : many, vars)
+}
+
 export function t(text: string, vars?: Record<string, string | number>): string {
   const base = dictionaries[language]?.[text] ?? text
   if (!vars) return base

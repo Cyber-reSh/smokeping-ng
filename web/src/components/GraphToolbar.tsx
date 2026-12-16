@@ -3,6 +3,7 @@ import { MAX_SPAN_HOURS, MIN_SPAN_SECONDS, PAN_BUTTON_SHARE, RANGES, ZOOM_FACTOR
 import type { GraphView } from '../graph/useGraphView'
 import { DEFAULT_RANGE } from '../graph/useGraphView'
 import { t } from '../i18n'
+import { Icon } from './Icon'
 
 /** The value of an <input type="datetime-local"> for a time: local time without seconds. */
 function localInput(ms: number): string {
@@ -42,21 +43,21 @@ export function GraphToolbar({ gv, smokeSwitch = true, children }: { gv: GraphVi
   return (
     <>
       <div class="graph-tools">
-        <div class="ranges" role="group" aria-label={t('Time range')}>
+        <div class="ranges segmented" role="group" aria-label={t('Time range')}>
           {RANGES.map((r) => (
             <button key={r.id} type="button" aria-pressed={'preset' in view && view.preset === r.id} onClick={() => show({ preset: r.id })}>{t(r.label)}</button>
           ))}
           <button type="button" aria-pressed={custom || !live} onClick={() => setCustom(!custom)}>{t('Custom range')}</button>
         </div>
         <div class="tool-group" role="group" aria-label={t('Move and zoom')}>
-          <button type="button" onClick={() => gv.pan(-PAN_BUTTON_SHARE)}>{t('◀ Earlier')}</button>
-          <button type="button" onClick={() => gv.pan(PAN_BUTTON_SHARE)} disabled={live || bounds.to >= Date.now()}>{t('Later ▶')}</button>
-          <button type="button" onClick={() => gv.zoomBy(1 / ZOOM_FACTOR, 0.5)} disabled={bounds.to - bounds.from <= minMs}>{t('Zoom in')}</button>
-          <button type="button" onClick={() => gv.zoomBy(ZOOM_FACTOR, 0.5)} disabled={bounds.to - bounds.from >= maxMs}>{t('Zoom out')}</button>
+          <button type="button" class="icon" aria-label={t('Earlier')} title={t('Earlier (arrow left on the graph)')} onClick={() => gv.pan(-PAN_BUTTON_SHARE)}><Icon name="earlier" /></button>
+          <button type="button" class="icon" aria-label={t('Later')} title={t('Later (arrow right on the graph)')} onClick={() => gv.pan(PAN_BUTTON_SHARE)} disabled={live || bounds.to >= Date.now()}><Icon name="later" /></button>
+          <button type="button" class="icon" aria-label={t('Zoom in')} title={t('Zoom in (+ on the graph)')} onClick={() => gv.zoomBy(1 / ZOOM_FACTOR, 0.5)} disabled={bounds.to - bounds.from <= minMs}><Icon name="plus" /></button>
+          <button type="button" class="icon" aria-label={t('Zoom out')} title={t('Zoom out (− on the graph)')} onClick={() => gv.zoomBy(ZOOM_FACTOR, 0.5)} disabled={bounds.to - bounds.from >= maxMs}><Icon name="minus" /></button>
           {!live && <button type="button" onClick={() => show({ preset: DEFAULT_RANGE })}>{t('Back to live')}</button>}
         </div>
         <div class="tool-group" role="group" aria-label={t('Display')}>
-          <button type="button" aria-pressed={log} onClick={() => show(view, { log: !log }, true)}>{t('Logarithmic scale')}</button>
+          <button type="button" aria-pressed={log} title={t('Logarithmic scale')} onClick={() => show(view, { log: !log }, true)}>{t('Logarithmic scale')}</button>
           {smokeSwitch && <button type="button" aria-pressed={smoke} onClick={() => show(view, { smoke: !smoke }, true)}>{t('Smoke')}</button>}
           {children}
           <button type="button" onClick={copyLink}>{t('Copy link')}</button>

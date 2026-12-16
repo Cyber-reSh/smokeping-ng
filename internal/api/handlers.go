@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"github.com/brightcolor/smokeping-ng/internal/auth"
 	"github.com/brightcolor/smokeping-ng/internal/config"
 	"github.com/brightcolor/smokeping-ng/internal/detect"
+	"github.com/brightcolor/smokeping-ng/internal/status"
 	"github.com/brightcolor/smokeping-ng/internal/store"
 )
 
@@ -91,11 +93,40 @@ func (s *server) checkViews(r *http.Request) ([]checkView, error) {
 	if err != nil {
 		return nil, err
 	}
+	vals := s.Settings.Current()
+	limits, now := status.LimitsFrom(vals), s.Now()
+	defaultStep := vals.Duration("check.step_seconds")
+	// stateOf reads the newest rounds of one row; a failed read leaves the state out rather than failing the list.
+	stateOf := func(rowID int64, enabled bool, stepSeconds int) *status.Status {
+		step := defaultStep
+		if stepSeconds > 0 {
+			step = time.Duration(stepSeconds) * time.Second
+		}
+		rounds, err := s.Store.LatestRounds(r.Context(), rowID, limits.Rounds)
+		if err != nil {
+			slog.Error("the newest rounds of a check could not be read", "check", rowID, "problem", err.Error())
+			return nil
+		}
+		st := status.Of(rounds, enabled, now, step, limits)
+		return &st
+	}
 	out := make([]checkView, 0, len(checks))
 	for _, c := range checks {
-		if c.ParentID == 0 { // a path row shows inside its check
-			out = append(out, s.viewIn(c, address[c.TargetID], pc))
+		if c.ParentID != 0 { // a path row shows inside its check
+			continue
 		}
+		v := s.viewIn(c, address[c.TargetID], pc)
+		if c.TargetID != 0 && pc.targets[c.TargetID].Kind == store.KindHost {
+			v.Status = stateOf(c.ID, c.Enabled, c.StepSeconds)
+			for i := range v.Paths {
+				if v.Paths[i].CheckID == c.ID {
+					v.Paths[i].Status = v.Status
+				} else {
+					v.Paths[i].Status = stateOf(v.Paths[i].CheckID, v.Paths[i].Enabled, c.StepSeconds)
+				}
+			}
+		}
+		out = append(out, v)
 	}
 	return out, nil
 }

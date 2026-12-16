@@ -46,7 +46,7 @@ export function Login({ onDone }: { onDone: () => void }) {
   )
 }
 
-export function Setup({ onDone }: { onDone: () => void }) {
+export function Setup({ onDone, minPassword = 0 }: { onDone: () => void; minPassword?: number }) {
   const [code, setCode] = useState('')
   const [name, setName] = useState('admin')
   const [pass, setPass] = useState('')
@@ -73,7 +73,8 @@ export function Setup({ onDone }: { onDone: () => void }) {
       <form onSubmit={submit}>
         <label>{t('Setup code')}<input value={code} onInput={(e) => setCode(e.currentTarget.value)} placeholder="ABCD-EFGH-IJKL-MNOP" autocomplete="off" spellcheck={false} required autofocus /></label>
         <label>{t('User name')}<input value={name} onInput={(e) => setName(e.currentTarget.value)} autocomplete="username" required /></label>
-        <label>{t('Password')}<input type="password" value={pass} onInput={(e) => setPass(e.currentTarget.value)} autocomplete="new-password" required /></label>
+        <label>{t('Password')}<input type="password" value={pass} onInput={(e) => setPass(e.currentTarget.value)} autocomplete="new-password" required minLength={minPassword || undefined} aria-describedby={minPassword ? 'password-rule' : undefined} /></label>
+        {minPassword > 0 && <p id="password-rule" class="muted small">{t('At least {n} characters. A sentence of a few words is easy to remember.', { n: minPassword })}</p>}
         <Alert error={error} />
         <button class="primary" disabled={busy}>{busy ? t('Creating account…') : t('Create account')}</button>
       </form>

@@ -109,11 +109,11 @@ describe('graph tools write into the address', () => {
     await waitFor(() => expect(location.search).toContain('from='))
     await waitFor(() => expect(Math.round(rangeOf(seriesCalls(urls).at(-1) as string) / 60e3)).toBe(90)) // 3 hours halved
     const first = new URLSearchParams(location.search)
-    fireEvent.click(screen.getByRole('button', { name: '◀ Earlier' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Earlier' }))
     await waitFor(() => expect(new URLSearchParams(location.search).get('to')).not.toBe(first.get('to')))
     const earlier = new URLSearchParams(location.search)
     expect(Date.parse(earlier.get('to') as string) - Date.parse(earlier.get('from') as string)).toBe(Date.parse(first.get('to') as string) - Date.parse(first.get('from') as string))
-    fireEvent.click(screen.getByRole('button', { name: 'Later ▶' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Later' }))
     await waitFor(() => expect(new URLSearchParams(location.search).get('to')).toBe(first.get('to')))
     fireEvent.click(screen.getByRole('button', { name: 'Back to live' }))
     await waitFor(() => expect(location.search).toBe(''))
