@@ -4,6 +4,7 @@ import { api, ApiError, onUnauthenticated, type ActiveAlert, type Check, type Ta
 import { AddEndpoint } from './components/AddEndpoint'
 import { Alert } from './components/Alert'
 import { AlarmNotice } from './components/AlarmNotice'
+import { BrandMark, Icon, type IconName } from './components/Icon'
 import { MeasuringNotice } from './components/MeasuringNotice'
 import { HostLines, FolderCard } from './components/Overview'
 import { StateLegend, Tree } from './components/Tree'
@@ -97,6 +98,7 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
   const [alarms, setAlarms] = useState<ActiveAlert[]>([])
   const [add, setAdd] = useState<{ parentId: number } | null>(null)
   const [menu, setMenu] = useState(false)
+  const [loaded, setLoaded] = useState(false)
 
   const reload = useCallback(async () => {
     try {
@@ -107,6 +109,7 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
     } catch (e) {
       setError(e)
     }
+    setLoaded(true)
     // A failed health request must not hide the endpoints; the notice simply stays as it was.
     api.health().then((h) => setProblems(h.problems)).catch(() => undefined)
     api.alerts(1).then((a) => setAlarms(a.active)).catch(() => undefined)
@@ -139,12 +142,17 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
     applyTheme(next)
     setDark(next === 'dark')
   }
+  const page_ = (href: string, icon: IconName, label: string, extra?: preact.ComponentChildren) => (
+    <a href={href} onClick={linkClick} aria-current={path === href ? 'page' : undefined}><Icon name={icon} />{label}{extra}</a>
+  )
+  const alarmCount = alarms.length > 0 && <span class="badge badge-bad" aria-label={t('{count} active', { count: alarms.length })}>{alarms.length}</span>
   const nav = (
     <>
-      <a href="/compare" onClick={linkClick} aria-current={path === '/compare' ? 'page' : undefined}>{t('Compare')}</a>
-      <a href="/paths" onClick={linkClick} aria-current={path === '/paths' ? 'page' : undefined}>{t('Paths')}</a>
-      <a href="/alerts" onClick={linkClick} aria-current={path === '/alerts' ? 'page' : undefined}>{t('Alarms')}{alarms.length > 0 && <span class="badge badge-bad count" aria-label={t('{count} active', { count: alarms.length })}>{alarms.length}</span>}</a>
-      <a href="/settings" onClick={linkClick} aria-current={path === '/settings' ? 'page' : undefined}>{t('Settings')}</a>
+      {page_('/', 'overview', t('Overview'))}
+      {page_('/compare', 'compare', t('Compare'))}
+      {page_('/paths', 'paths', t('Paths'))}
+      {page_('/alerts', 'alarms', t('Alarms'), alarmCount)}
+      {page_('/settings', 'settings', t('Settings'))}
     </>
   )
 
@@ -159,28 +167,39 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
   else page = <Home />
 
   return (
-    <AppContext.Provider value={{ user, targets, checks, alarms, lossSteps, stepSeconds, overviewHours, reload, openAdd: (parentId = 0) => setAdd({ parentId }), signOut: onSignOut }}>
+    <AppContext.Provider value={{ user, targets, checks, alarms, lossSteps, stepSeconds, overviewHours, loaded, reload, openAdd: (parentId = 0) => setAdd({ parentId }), signOut: onSignOut }}>
       <a class="skip" href="#main">{t('Skip to content')}</a>
-      <header class={`topbar${menu ? ' open' : ''}`}>
-        <button type="button" class="menu-btn" aria-expanded={menu} aria-controls="sidebar topnav" onClick={() => setMenu(!menu)}>{t('Menu')}</button>
-        <a href="/" class="brand" onClick={linkClick}><span class="brand-mark" aria-hidden="true" />Smokeping-ng</a>
-        <span class="spacer" />
-        <nav id="topnav" class="topnav" aria-label={t('Pages')}>{nav}</nav>
-        <span class="topbar-tools">
-          <button type="button" class="theme-btn" aria-pressed={dark} onClick={toggleTheme}>{t('Dark mode')}</button>
-          <span class="muted small user">{user.name}</span>
-          <button type="button" class="signout" onClick={onSignOut}>{t('Sign out')}</button>
-        </span>
-      </header>
-      <div class="layout">
-        <aside id="sidebar" class={menu ? 'open' : ''}>
-          <button type="button" class="primary wide" onClick={() => setAdd({ parentId: selected && targets.find((x) => x.id === selected)?.kind === 'folder' ? selected : 0 })}>{t('Add endpoint')}</button>
-          <a class="button wide" href="/import" onClick={linkClick} aria-current={path === '/import' || path === '/import/measurements' ? 'page' : undefined}>{t('Import many hosts')}</a>
+      <div class="app">
+        <header class="mobilebar">
+          <button type="button" class="menu-btn icon" aria-expanded={menu} aria-controls="sidebar" onClick={() => setMenu(!menu)}><Icon name="menu" /><span class="sr-only">{t('Menu')}</span></button>
+          <a href="/" class="brand" onClick={linkClick}><BrandMark />Smokeping-ng</a>
+          {alarms.length > 0 && <a href="/alerts" class="mobile-alarms" onClick={linkClick} aria-label={tn(alarms.length, '{n} alarm active', '{n} alarms active', { n: alarms.length })}><Icon name="alarms" /><span class="badge badge-bad" aria-hidden="true">{alarms.length}</span></a>}
+        </header>
+        <aside id="sidebar" class={`sidebar${menu ? ' open' : ''}`}>
+          <a href="/" class="brand" onClick={linkClick}><BrandMark />Smokeping-ng</a>
+          <nav id="topnav" class="nav" aria-label={t('Pages')}>{nav}</nav>
+          <div class="sidebar-actions">
+            <button type="button" class="primary wide" onClick={() => setAdd({ parentId: selected && targets.find((x) => x.id === selected)?.kind === 'folder' ? selected : 0 })}><Icon name="plus" />{t('Add endpoint')}</button>
+            <a class="button wide" href="/import" onClick={linkClick} aria-current={path === '/import' || path === '/import/measurements' ? 'page' : undefined}><Icon name="import" />{t('Import many hosts')}</a>
+          </div>
           <Alert error={error} />
-          <Tree targets={targets} checks={checks} alarms={alarms} selected={selected} stepSeconds={stepSeconds} />
-          {targets.length > 0 && <StateLegend />}
-          <p class="muted small version">Smokeping-ng {version}</p>
+          <div class="sidebar-section">
+            {targets.length > 0 && <p class="sidebar-title" aria-hidden="true">{t('Endpoints')}</p>}
+            {loaded && <Tree targets={targets} checks={checks} alarms={alarms} selected={selected} stepSeconds={stepSeconds} />}
+            {targets.length > 0 && <StateLegend />}
+          </div>
+          <div class="sidebar-foot">
+            <div class="sidebar-user">
+              <span class="user" title={user.name}>{user.name}</span>
+              <span class="tools">
+                <button type="button" class="theme-btn icon" aria-pressed={dark} onClick={toggleTheme} title={t('Dark mode')}><Icon name={dark ? 'sun' : 'moon'} /><span class="sr-only">{t('Dark mode')}</span></button>
+                <button type="button" class="signout" onClick={onSignOut}>{t('Sign out')}</button>
+              </span>
+            </div>
+            <p class="muted small version">Smokeping-ng {version}</p>
+          </div>
         </aside>
+        {menu && <button type="button" class="scrim open" aria-label={t('Close the menu')} onClick={() => setMenu(false)} />}
         <main id="main" tabIndex={-1}>
           <AlarmNotice alarms={alarms} />
           <MeasuringNotice problems={problems} />
@@ -194,6 +213,7 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
 
 function Home() {
   const app = useApp()
+  if (!app.loaded) return <section class="page page-wide" aria-busy="true"><header class="page-head"><div><h1>{t('Overview')}</h1></div></header></section>
   if (app.targets.length === 0) {
     return (
       <section class="page">

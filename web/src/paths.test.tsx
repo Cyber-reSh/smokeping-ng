@@ -127,8 +127,8 @@ describe('paths of a check', () => {
     servePaths([multi])
     render(<App />)
     const card = await screen.findByRole('article', { name: 'Ping' })
-    const lines = within(card).getAllByRole('listitem').map((li) => li.textContent)
-    expect(lines).toEqual(['Server: Running', 'Uplink B: The network is unreachable.'])
+    const lines = within(card).getAllByRole('listitem').map((li) => within(li as HTMLElement).getAllByText(/./).map((e) => e.textContent).join(' | '))
+    expect(lines).toEqual(['Server | Answers | Running', 'Uplink B | Cannot measure | The network is unreachable.'])
   })
 
   it('draws every path in one graph and opens one path on request', async () => {

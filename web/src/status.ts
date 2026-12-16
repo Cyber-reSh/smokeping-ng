@@ -110,7 +110,18 @@ export function numbersOf(status?: RowStatus): string {
   return parts.join(', ')
 }
 
-/** The state of a row in a sentence, for a card or an overview line. */
+/** The numbers or reason next to a state badge, without the state word the badge already says. */
+export function detailOf(state: HostState, row: Row, stepSeconds: number): string {
+  const numbers = numbersOf(row.status)
+  switch (state) {
+    case 'ok': return numbers || t('Running')
+    case 'degraded': return numbers
+    case 'down': return row.status?.medianMs === undefined ? t('no answers') : numbers
+    default: return describeRow(state, row, stepSeconds)
+  }
+}
+
+/** The state of a row in a sentence, for a tooltip or a label read out by screen readers. */
 export function describeRow(state: HostState, row: Row, stepSeconds: number): string {
   const numbers = numbersOf(row.status)
   switch (state) {

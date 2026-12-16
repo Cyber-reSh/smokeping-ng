@@ -10,7 +10,7 @@ others.
 
 ## Adding a path
 
-Open **Paths** in the top bar. The steps below add an uplink of this server; **Agent at another place** adds an agent,
+Open **Paths** in the sidebar. The steps below add an uplink of this server; **Agent at another place** adds an agent,
 see [agents](agents.md).
 
 1. Enter a **Name**, for example `Uplink B`.
@@ -47,7 +47,7 @@ in a group changes it at once for every check that chose it. Deleting a group ke
 
 ## The graph
 
-The card of a check shows one line per path with its state, for example `Uplink B: The network is unreachable.`.
+The row of a check shows one line per path with the name, a state badge and the reason, for example `Uplink B`, **Cannot measure**, `The network is unreachable.`.
 On the host page a check over two or more paths gets a **Path** choice above the graph:
 
 - **All paths** draws the median of every path as its own line in one graph, with the legend table of the comparison.

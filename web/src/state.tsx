@@ -12,6 +12,8 @@ export interface AppState {
   stepSeconds: number
   /** Hours the small graphs of the overviews show (setting graph.default_range_hours). */
   overviewHours: number
+  /** The first list of endpoints has arrived; before that, empty lists mean nothing yet. */
+  loaded: boolean
   reload: () => Promise<void>
   openAdd: (parentId?: number) => void
   signOut: () => void

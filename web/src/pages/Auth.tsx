@@ -1,13 +1,14 @@
 import { useState } from 'preact/hooks'
 import { api } from '../api'
 import { Alert } from '../components/Alert'
+import { BrandMark } from '../components/Icon'
 import { t } from '../i18n'
 
 function AuthFrame({ title, intro, children }: { title: string; intro: string; children: preact.ComponentChildren }) {
   return (
     <main class="auth">
       <div class="auth-card">
-        <h1 class="brand"><span class="brand-mark" aria-hidden="true" />Smokeping-ng</h1>
+        <h1 class="brand"><BrandMark />Smokeping-ng</h1>
         <h2>{title}</h2>
         <p class="muted">{intro}</p>
         {children}

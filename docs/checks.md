@@ -14,7 +14,7 @@ Kinds beyond ping exist since version @@VERSION@@.
 | `dns` | The duration of one query. | No answer, an error code, an empty answer, expected value missing. |
 
 The label of a check follows from its kind and settings: "Ping", "TCP 443", "HTTPS /health", "DNS A example.org".
-It appears on the card, in alarm messages and in the history.
+It appears in the row of the check, in alarm messages and in the history.
 
 ## Adding a check
 
@@ -77,7 +77,7 @@ All settings can be changed under **Settings**, in the configuration file or wit
 | `probe.http.verify_certificate` | `on` | Check the certificate of HTTPS endpoints; an invalid one counts as a lost request with the reason. |
 | `probe.http.max_body_kb` | 64 | Kilobytes of the answer that are read for `expectText`. |
 | `probe.http.user_agent` | `Smokeping-ng/{version}` | The User-Agent of the requests. |
-| `probe.http.cert_warn_days` | 14 | Days before expiry from which the card marks the certificate. |
+| `probe.http.cert_warn_days` | 14 | Days before expiry from which the row of the check marks the certificate. |
 | `probe.http.ip_version` | `auto` | IP version of HTTP checks. |
 | `probe.http.source_address` | empty | Source address of HTTP checks. |
 | `probe.dns.count` | 5 | Queries per round. |
@@ -136,7 +136,7 @@ becomes the address. Measurements, active alarms, the alarm history and path tra
 A DNS check whose own name equals the address of the source, and an HTTP check whose server name equals it, ask for
 the new address in the copy. Every other value stays as it is.
 
-**Clone** on the card of a check opens the form with the values of that check. Choose the host the copy belongs to,
+**Clone** in the menu **…** of a check opens the form with the values of that check. Choose the host the copy belongs to,
 change what differs and save. Saved header values stay masked; the server takes them from the source when it saves
 the copy, and the test button uses them too.
 
@@ -153,7 +153,7 @@ keep looking at ping checks only, so no existing rule fires on a new check until
 rule names the check for every kind except ping, for example `Loss on "router / HTTPS /health" is 100 %.` See
 [alerts.md](alerts.md).
 
-The expiry date of a certificate is shown on the card and does not raise an alarm.
+The expiry date of a certificate is shown in the row of the check and does not raise an alarm.
 
 ## API
 

@@ -67,10 +67,9 @@ export function Compare() {
   const full = ids.length >= COMPARE_MAX_HOSTS
 
   return (
-    <section class="page">
+    <section class="page page-wide">
       <header class="page-head">
         <div>
-          <p class="crumb">{t('Graphs')}</p>
           <h1>{t('Compare hosts')}</h1>
           <p class="muted">{t('Several hosts in one graph: the median round trip time of each as a line in its own color.')}</p>
         </div>
