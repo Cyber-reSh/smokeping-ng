@@ -1,0 +1,142 @@
+# Agents
+
+Agents exist since version @@VERSION@@.
+
+An agent is the same program `spng` on another machine: in an office, at a customer, in a second data centre. It
+measures the checks of its [path](paths.md) from where it stands and delivers the rounds to the server. The graph of a
+host then shows a line from the server and a line from the agent next to each other, so you see at a glance whether a
+problem lies at the host or on the way from one place.
+
+The agent only talks to the server: every `agent.poll_seconds` it asks over HTTPS for its checks, and every
+`agent.push_seconds` it delivers its rounds. It needs no open port, no database and no web interface.
+
+## Adding an agent
+
+1. Open **Paths** in the top bar.
+2. Choose **Agent at another place**, enter a **Name**, for example `Office`, and press **Add path**.
+3. The server shows the token of the agent and two commands that set it up. **The token is shown only now**; the
+   server keeps a fingerprint of it. Copy one of the commands.
+4. Choose the path on the checks the agent should measure, as with every path, or on a folder so that every host in
+   it is measured from the agent (see [folders](folders.md)).
+
+The path shows **Has not called in yet.** until the agent asks for its checks for the first time. After that it shows
+the last contact, the version of the agent and its latest problem.
+
+### As a service
+
+Copy the program file `spng` of the same version to the machine and run the install command from the page:
+
+```sh
+sudo spng agent install --server https://spng.example.org --token spng_…
+```
+
+The command first asks the server for the checks of the agent, so a wrong address or token stops it before anything
+changes. It sends one test ping, says whether the machine allows pings and then shows its plan:
+
+- a service account `spng`,
+- the program file in `/usr/local/bin`,
+- the configuration `/etc/spng/agent.conf` with the server and the token, readable for the service account only,
+- the service `spng-agent` (systemd on Linux, launchd on macOS, the service manager on Windows).
+
+Add `--dry-run` to see the plan without changing anything, `--yes` to skip the question, and `--allow` to limit the
+networks the agent may measure (see below). A second install writes a new configuration, so a new token arrives the
+same way.
+
+| Command | What it does |
+|---|---|
+| `spng agent install` | Installs and starts the service, as above. |
+| `spng agent status` | Says whether the service is installed and running. |
+| `spng agent uninstall` | Stops and removes the service. The program file and the configuration stay; delete the configuration, it holds the token. |
+| `spng agent run` | Runs the agent in the foreground, for a test or a container. |
+
+### As a container
+
+```sh
+docker run -d --name spng-agent --restart unless-stopped --no-healthcheck \
+  --sysctl net.ipv4.ping_group_range="0 2147483647" --cap-add NET_RAW \
+  -e SPNG_AGENT_SERVER=https://spng.example.org -e SPNG_AGENT_TOKEN=spng_… \
+  ghcr.io/brightcolor/smokeping-ng:<version> agent run
+```
+
+`--sysctl` and `--cap-add` allow the pings, `--no-healthcheck` switches off the health check of the image, which asks
+the web interface of a server.
+
+### Configuration of the agent
+
+`spng agent run` reads the configuration file of `--config`, then the environment, then its flags; a later source
+wins.
+
+| File key | Variable | Flag | What it does |
+|---|---|---|---|
+| `server` | `SPNG_AGENT_SERVER` | `--server` | Address of the server, `https://…` (or `http://` on a trusted network). |
+| `token` | `SPNG_AGENT_TOKEN` | `--token` | The token from the page Paths. It starts with `spng_`. |
+| `allow` | `SPNG_AGENT_ALLOW` | `--allow` | Networks the agent may measure, in CIDR notation and separated by commas, for example `192.0.2.0/24, 2001:db8::/32`. Empty allows what the server allows. |
+
+## What the agent measures
+
+The agent measures ping, TCP, HTTP and DNS checks with the settings of the check, at the same slots of the step as the
+server would. A check of the agent leaves from the agent's own address, so a source address of the check does not
+apply there.
+
+- **Allowed networks.** Every check of the agent stays inside the server setting `target.allowed_networks` and, when
+  set, inside the `allow` list of the agent. A check outside gets a gap and a note that names the address and the setting.
+- **Checks with credentials.** An HTTP check with headers or a body can carry passwords or tokens. The agent skips
+  such checks and the card says why, until **May run checks with credentials** is switched on at the path.
+- **Path traces.** When an alarm starts on a row of the agent, the server asks the agent to trace the route, so the
+  notification shows the way from the agent's place.
+- **Clock.** The server refuses a delivery when the clock of the agent differs by more than
+  `agent.max_clock_skew_seconds` and shows that at the path. Run NTP on the machine of the agent.
+
+## When the server is away
+
+The agent keeps its rounds in memory and delivers them when the server answers again. They arrive marked as late: they
+fill the graph and raise no alarms after the fact. Rounds older than `agent.buffer_hours` are dropped; a restart of
+the agent drops what it holds.
+
+When the server hears nothing from an agent for `agent.offline_after_seconds`, the path shows **Offline** and the
+notification channels get one message, `Path Office is offline`, and another when the agent is back. An agent that
+never called in raises no message.
+
+## Tokens
+
+- **Issue a new token** at the path replaces the token. The old one stops working at once; the agent needs the new
+  one, for example with a second `spng agent install`.
+- **Revoke token** stops the agent. The path then shows **No token: no agent can measure this path.**
+- A wrong or revoked token is answered with `401`. The agent logs that and keeps asking, so a new token in its
+  configuration takes effect after a restart of the service.
+
+## Settings
+
+| Setting | Default | What it does |
+|---|---|---|
+| `agent.offline_after_seconds` | 180 | Silence after which an agent counts as offline. 60 to 3600 s. |
+| `agent.poll_seconds` | 15 | How often an agent asks for its checks and traces. 5 to 300 s. |
+| `agent.push_seconds` | 10 | How often an agent delivers its rounds. 1 to 300 s. |
+| `agent.buffer_hours` | 24 | How long an agent keeps rounds the server could not take. 0 to 168 h; 0 keeps none. |
+| `agent.max_clock_skew_seconds` | 30 | Largest difference between the clocks of agent and server. 5 to 600 s. |
+
+The agent takes the intervals from the server with every answer.
+
+## API
+
+The interface uses these endpoints with a signed-in session:
+
+| Method and path | What it does |
+|---|---|
+| `POST /api/v1/paths` | `{"name": "Office", "kind": "agent"}` adds an agent and answers with `path`, `token` and `setup` (`install`, `docker`). |
+| `PATCH /api/v1/paths/{id}` | Also takes `allowCredentials`. |
+| `POST /api/v1/paths/{id}/token` | Issues a new token; answers like adding. |
+| `DELETE /api/v1/paths/{id}/token` | Revokes the token. |
+
+An agent path in `GET /api/v1/paths` also carries `hasToken`, `allowCredentials`, `lastSeen`, `agentVersion`,
+`agentProblem` and `offline`.
+
+The agent itself sends `Authorization: Bearer <token>`:
+
+| Method and path | What it does |
+|---|---|
+| `GET /api/v1/agent/jobs` | The checks and traces of the agent, its allowed networks and the intervals. |
+| `POST /api/v1/agent/results` | Delivers rounds: `{"version", "sentAt", "rounds": [{"checkId", "at", "sent", "rtts", "problem", "late"}]}`. |
+| `POST /api/v1/agent/traces` | Delivers the result of a trace. |
+
+Error codes: `agent_unauthorized` (401), `not_an_agent` (409, a token for a server path), `clock_skew` (422).

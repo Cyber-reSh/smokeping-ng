@@ -4,13 +4,14 @@ Paths exist since version @@VERSION@@.
 
 A path is one way a check measures its host. Every check measures over the path **Server** by default: from the
 server, with the source address the operating system chooses. Further paths let the same check measure the same host
-at the same time over a second uplink of the server, and later from an agent at another place. Each path keeps its
+at the same time over a second uplink of the server, or from an [agent](agents.md) at another place. Each path keeps its
 own measurements, its own line in the graph and its own alarms, so a problem on one uplink stands out next to the
 others.
 
 ## Adding a path
 
-Open **Paths** in the top bar.
+Open **Paths** in the top bar. The steps below add an uplink of this server; **Agent at another place** adds an agent,
+see [agents](agents.md).
 
 1. Enter a **Name**, for example `Uplink B`.
 2. Enter the **Source address**: an IP address of this machine that belongs to the uplink. Empty means the operating
@@ -94,7 +95,7 @@ All paths need a signed-in session.
 | Method and path | What it does |
 |---|---|
 | `GET /api/v1/paths` | `{"paths": [...], "groups": [...]}`. Every path has `id`, `name`, `kind` (`server` or `agent`), `sourceAddress` and `usage` (the checks that measure over it). |
-| `POST /api/v1/paths` | Add a path: `{"name": "Uplink B", "sourceAddress": "192.0.2.7"}`. |
+| `POST /api/v1/paths` | Add a path: `{"name": "Uplink B", "sourceAddress": "192.0.2.7"}`. `"kind": "agent"` adds an agent, see [agents](agents.md#api). |
 | `PATCH /api/v1/paths/{id}` | Change `name` or `sourceAddress`. |
 | `DELETE /api/v1/paths/{id}` | Delete a path. A path in use answers `409` with code `path_in_use`; send `?confirm=true` to delete it with its measurements. The path Server answers `409` with code `path_builtin`. |
 | `POST /api/v1/paths/test` | One ping round from `sourceAddress` to `address` (default: the setting `paths.test_address`). Answers `{"result": {"address", "sent", "rtts", "lossPercent", "note"}}`. |
