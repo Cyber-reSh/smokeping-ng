@@ -18,8 +18,8 @@ interface Props {
   onToggle: (id: number) => void
   /** Removes a line from the comparison; without it the legend has no remove column. */
   onRemove?: (id: number) => void
-  /** The heading of the name column of the legend. */
-  nameHeading?: string
+  /** The lines are paths of one check: the legend and the help text speak of paths. */
+  paths?: boolean
   onZoom?: (from: number, to: number) => void
   onZoomBy?: (factor: number, anchor: number) => void
   onPan?: (share: number) => void
@@ -29,7 +29,7 @@ interface Props {
 const fmtTime = (ms: number) => new Date(ms).toLocaleString()
 
 /** Several hosts in one graph: a median line per host, a legend table with numbers and switches per host. */
-export function CompareGraph({ series, from, to, logScale, rangeText, onToggle, onRemove, nameHeading, onZoom, onZoomBy, onPan, onReset }: Props) {
+export function CompareGraph({ series, from, to, logScale, rangeText, onToggle, onRemove, paths, onZoom, onZoomBy, onPan, onReset }: Props) {
   const [hoverMs, setHoverMs] = useState<number | null>(null)
   const gc = useGraphCanvas({
     from, to, onZoom, onZoomBy, onPan, onReset,
@@ -108,7 +108,7 @@ export function CompareGraph({ series, from, to, logScale, rangeText, onToggle, 
           <caption class="sr-only">{t('Hosts in this comparison')}</caption>
           <thead>
             <tr>
-              <th scope="col">{nameHeading ?? t('Host')}</th>
+              <th scope="col">{paths ? t('Path') : t('Host')}</th>
               <th scope="col">{t('average')}</th>
               <th scope="col">{t('highest')}</th>
               <th scope="col">{t('lowest')}</th>
@@ -126,7 +126,7 @@ export function CompareGraph({ series, from, to, logScale, rangeText, onToggle, 
                     <label class="compare-host">
                       <input type="checkbox" checked={s.visible} onChange={() => onToggle(s.id)} aria-label={t('Show {name} in the graph', { name: s.name })} />
                       <i class="swatch swatch-line" style={{ background: s.color }} aria-hidden="true" />
-                      <a href={`/targets/${s.id}`} onClick={linkClick}>{s.name}</a>
+                      <a href={s.href ?? `/targets/${s.id}`} onClick={linkClick}>{s.name}</a>
                     </label>
                   </th>
                   <td>{fmtMs(st?.avg ?? null)}</td>
@@ -142,7 +142,9 @@ export function CompareGraph({ series, from, to, logScale, rangeText, onToggle, 
         </table>
       </div>
       <p class="graph-help">
-        {t('The lines show the median round trip time of every host. A short mark in the lowest lane of the graph is a round with lost packets, a hollow ring on a line the same.')}{' '}
+        {paths
+          ? t('The lines show the median round trip time of every path. A short mark in the lowest lane of the graph is a round with lost packets, a hollow ring on a line the same.')
+          : t('The lines show the median round trip time of every host. A short mark in the lowest lane of the graph is a round with lost packets, a hollow ring on a line the same.')}{' '}
         {onZoom ? t('Drag across the graph to zoom in. Ctrl and the mouse wheel zoom around the pointer; with the graph selected the arrow keys move it, plus and minus zoom, 0 resets.') + ' ' : ''}
         <button type="button" class="link" onClick={saveImage}>{t('Save as image')}</button>
       </p>

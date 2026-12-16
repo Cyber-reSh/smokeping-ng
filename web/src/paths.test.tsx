@@ -139,6 +139,8 @@ describe('paths of a check', () => {
       expect(wanted.some((c) => c.url.includes('check=21'))).toBe(true)
     })
     expect(await screen.findByRole('checkbox', { name: 'Show Uplink B in the graph' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Uplink B' }).getAttribute('href')).toBe('/targets/2?check=7&path=21')
+    expect(screen.getByText(/The lines show the median round trip time of every path\./)).toBeTruthy()
     fireEvent.change(choice, { target: { value: '21' } })
     await waitFor(() => expect(new URLSearchParams(location.search).get('path')).toBe('21'))
     expect(screen.queryByRole('checkbox', { name: 'Show Uplink B in the graph' })).toBeNull()

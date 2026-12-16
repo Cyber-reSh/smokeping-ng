@@ -130,6 +130,7 @@ function HostView({ target }: { target: Target }) {
       id: p.checkId, name: p.name, color: colorAt(i, COMPARE_COLORS), points,
       stepMs: estimateStepSeconds(points, many[p.checkId]?.bucketSeconds || check?.stepSeconds || 30) * 1000,
       visible: !hidden.includes(p.checkId),
+      href: `${here}?check=${check?.id ?? ''}&path=${p.checkId}`,
     }
   }) : []
   const choosePath = (value: string) => gv.show(gv.view, { extra: { check: String(check?.id ?? ''), ...(value === 'all' ? {} : { path: value }) } })
@@ -168,7 +169,7 @@ function HostView({ target }: { target: Target }) {
           to={bounds.to}
           logScale={log}
           rangeText={heading}
-          nameHeading={t('Path')}
+          paths
           onToggle={(id) => setHidden(hidden.includes(id) ? hidden.filter((x) => x !== id) : [...hidden, id])}
           onZoom={(from, to) => show({ from, to })}
           onZoomBy={gv.zoomBy}
