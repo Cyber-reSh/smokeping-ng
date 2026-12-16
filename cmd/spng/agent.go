@@ -152,6 +152,9 @@ func runAgent(ctx context.Context, cfg agent.Config, out io.Writer) int {
 	probes := map[string]probe.Probe{"icmp": icmp, "tcp": probe.NewTCP(), "http": probe.NewHTTP(), "dns": probe.NewDNS()}
 	client := agent.NewClient(cfg, version, agentRequestTimeout)
 	runner := agent.NewRunner(client, probes, trace.NewRaw(), local, scheduler.RealClock{}, version)
+	if cfg.Status != "" {
+		runner.SetStatusFile(cfg.Status)
+	}
 	slog.Info("The Smokeping-ng agent is running", "version", version, "server", cfg.Server)
 	if err := runner.Run(ctx); err != nil {
 		slog.Error("The agent stopped because of a problem", "problem", err.Error())

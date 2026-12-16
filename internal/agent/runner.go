@@ -42,6 +42,12 @@ type Runner struct {
 	server  probe.Guard
 	jobs    map[int64]*running
 	problem string
+
+	statusPath   string
+	statusErr    string
+	connected    bool
+	lastContact  *time.Time
+	lastDelivery *time.Time
 }
 
 // NewRunner builds a runner. local is the guard of the allowed networks of the agent; nil allows what the server
@@ -68,6 +74,10 @@ func (r *Runner) setProblem(err error) {
 	r.mu.Lock()
 	changed := msg != r.problem
 	r.problem = msg
+	r.connected = err == nil
+	if err == nil {
+		r.lastContact = timePtr(r.clock.Now())
+	}
 	r.mu.Unlock()
 	switch {
 	case changed && msg != "":
@@ -118,6 +128,7 @@ func (r *Runner) refresh(ctx context.Context, wg *sync.WaitGroup) {
 	if ctx.Err() != nil {
 		return
 	}
+	defer r.writeStatus()
 	if err != nil {
 		r.setProblem(err)
 		return
@@ -213,6 +224,7 @@ func (r *Runner) pushLoop(ctx context.Context) {
 // deliver sends the buffer in parts no larger than the server takes. When a part fails, it and the rest go back,
 // marked late, and wait for the next try.
 func (r *Runner) deliver(ctx context.Context) {
+	defer r.writeStatus()
 	r.mu.Lock()
 	keep, most := r.keep, r.most
 	r.mu.Unlock()
@@ -229,6 +241,9 @@ func (r *Runner) deliver(ctx context.Context) {
 			return
 		}
 		r.setProblem(nil)
+		r.mu.Lock()
+		r.lastDelivery = timePtr(r.clock.Now())
+		r.mu.Unlock()
 	}
 }
 
