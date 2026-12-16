@@ -224,6 +224,26 @@ func Registry() []Setting {
 			Help: "How long a started or ended alarm waits for the other paths of its check, so that one message names every path.",
 		},
 		{
+			Key: "agent.offline_after_seconds", Default: "180", Kind: KindInt, Unit: "s", Min: bound(60), Max: bound(3600),
+			Help: "How long an agent may stay silent before Smokeping-ng sends one message that its path is offline.",
+		},
+		{
+			Key: "agent.poll_seconds", Default: "15", Kind: KindInt, Unit: "s", Min: bound(5), Max: bound(300),
+			Help: "How often an agent asks the server for its checks. Changes reach the agent at its next question.",
+		},
+		{
+			Key: "agent.push_seconds", Default: "10", Kind: KindInt, Unit: "s", Min: bound(1), Max: bound(300),
+			Help: "How often an agent delivers the rounds it measured.",
+		},
+		{
+			Key: "agent.buffer_hours", Default: "24", Kind: KindInt, Unit: "h", Min: bound(0), Max: bound(168),
+			Help: "How long an agent keeps rounds it could not deliver, for example while the server is down. Older rounds are dropped; 0 keeps none.",
+		},
+		{
+			Key: "agent.max_clock_skew_seconds", Default: "30", Kind: KindInt, Unit: "s", Min: bound(5), Max: bound(600),
+			Help: "How far the clock of an agent may differ from the server. Rounds of an agent beyond it are refused, and its path shows why.",
+		},
+		{
 			Key: "paths.test_address", Default: "1.1.1.1", Kind: KindString, rule: ruleHostOrIP,
 			Help: "The address the test button of a path measures when no other is given.",
 		},

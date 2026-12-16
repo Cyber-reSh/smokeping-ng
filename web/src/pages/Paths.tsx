@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'preact/hooks'
-import { api, type CheckTestResult, type Path, type PathGroup } from '../api'
+import { api, type CheckTestResult, type IssuedToken, type Path, type PathGroup } from '../api'
 import { Alert } from '../components/Alert'
 import { resultText } from '../checks'
 import { fmtMs } from '../graph/legend'
@@ -11,9 +11,48 @@ function testText(source: string, r: CheckTestResult & { address: string }): str
   return t('From {source} to {address}: {result}', { source: source || t('the server'), address: r.address, result: resultText(r, fmtMs) })
 }
 
-/** The form that adds a path: a name and the source address of its uplink, with a test round before saving. */
-function AddPath({ onAdded }: { onAdded: () => Promise<void> }) {
+/** A text to copy with its button; without a clipboard the browser shows the text to copy by hand. */
+function CopyBlock({ text, label }: { text: string; label: string }) {
+  const [note, setNote] = useState('')
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text)
+      setNote(t('Copied.'))
+    } catch {
+      prompt(label, text)
+    }
+  }
+  return (
+    <div class="copy-block">
+      <pre><code>{text}</code></pre>
+      <button type="button" onClick={() => void copy()}>{label}</button>
+      {note && <span class="muted small" role="status">{note}</span>}
+    </div>
+  )
+}
+
+/** Shows the token of an agent once, with the commands that set the agent up. */
+function AgentSetupPanel({ issued, onDone }: { issued: IssuedToken; onDone: () => void }) {
+  const name = issued.path.name
+  return (
+    <section class="agent-setup" aria-label={t('Set up the agent {name}', { name })}>
+      <h2>{t('Set up the agent {name}', { name })}</h2>
+      <p>{t('The token is shown only now. Copy it or one of the commands; the server keeps only a fingerprint of it.')}</p>
+      <CopyBlock text={issued.token} label={t('Copy the token')} />
+      <h3>{t('As a service of a Linux, macOS or Windows machine')}</h3>
+      <p class="muted small">{t('Copy the program file spng to the machine, then run:')}</p>
+      <CopyBlock text={issued.setup.install} label={t('Copy the install command')} />
+      <h3>{t('As a container')}</h3>
+      <CopyBlock text={issued.setup.docker} label={t('Copy the container command')} />
+      <div class="actions"><button type="button" class="primary" onClick={onDone}>{t('Done')}</button></div>
+    </section>
+  )
+}
+
+/** The form that adds a path: an uplink of the server with its source address, or an agent at another place. */
+function AddPath({ onAdded, onIssued }: { onAdded: () => Promise<void>; onIssued: (issued: IssuedToken) => void }) {
   const [name, setName] = useState('')
+  const [kind, setKind] = useState<'server' | 'agent'>('server')
   const [source, setSource] = useState('')
   const [result, setResult] = useState<(CheckTestResult & { address: string }) | null>(null)
   const [error, setError] = useState<unknown>(null)
@@ -26,29 +65,37 @@ function AddPath({ onAdded }: { onAdded: () => Promise<void> }) {
   const save = (e: Event) => {
     e.preventDefault()
     void run(async () => {
-      await api.createPath({ name: name.trim(), sourceAddress: source.trim() })
+      const made = await api.createPath(kind === 'agent' ? { name: name.trim(), kind } : { name: name.trim(), sourceAddress: source.trim() })
       setName('')
       setSource('')
       setResult(null)
       await onAdded()
+      if (made.token && made.setup) onIssued({ path: made.path, token: made.token, setup: made.setup })
     })
   }
   const test = () => run(async () => { setResult(await api.testPath({ sourceAddress: source.trim() })) })
   return (
     <form class="path-form" aria-label={t('Add path')} onSubmit={save} noValidate>
       <h2>{t('Add path')}</h2>
-      <p class="muted small">{t('A path with a source address sends its packets from that address of this machine, so over the uplink that owns it. The operating system must route that address over the uplink; docs/paths.md shows how.')}</p>
+      <fieldset class="path-kind">
+        <legend>{t('Kind')}</legend>
+        <label><input type="radio" name="path-kind" checked={kind === 'server'} onChange={() => setKind('server')} />{t('Uplink of this server')}</label>
+        <label><input type="radio" name="path-kind" checked={kind === 'agent'} onChange={() => { setKind('agent'); setResult(null) }} />{t('Agent at another place')}</label>
+      </fieldset>
+      <p class="muted small">{kind === 'agent'
+        ? t('An agent is the same program spng on another machine. It asks this server for its checks over HTTPS, measures them from where it stands and delivers the rounds. After adding, the token and the commands that set the agent up are shown once.')
+        : t('A path with a source address sends its packets from that address of this machine, so over the uplink that owns it. The operating system must route that address over the uplink; docs/paths.md shows how.')}</p>
       <div class="check-grid">
-        <label>{t('Name')}<input type="text" value={name} placeholder={t('Uplink B')} onInput={(e) => setName(e.currentTarget.value)} /></label>
-        <div class="field">
+        <label>{t('Name')}<input type="text" value={name} placeholder={kind === 'agent' ? t('Office') : t('Uplink B')} onInput={(e) => setName(e.currentTarget.value)} /></label>
+        {kind === 'server' && <div class="field">
           <label for="path-source">{t('Source address')}</label>
           <input id="path-source" type="text" value={source} spellcheck={false} placeholder="192.0.2.10" aria-describedby="path-source-hint" onInput={(e) => { setSource(e.currentTarget.value); setResult(null) }} />
           <span id="path-source-hint" class="muted small">{t('empty: let the system choose')}</span>
-        </div>
+        </div>}
       </div>
       <div class="actions">
         <button type="submit" class="primary" disabled={busy}>{t('Add path')}</button>
-        <button type="button" disabled={busy} onClick={test}>{t('Test path')}</button>
+        {kind === 'server' && <button type="button" disabled={busy} onClick={test}>{t('Test path')}</button>}
       </div>
       {result && <p class={`test-result ${result.rtts.length ? 'ok' : 'bad'}`} role="status">{testText(source.trim(), result)}</p>}
       <Alert error={error} />
@@ -56,8 +103,23 @@ function AddPath({ onAdded }: { onAdded: () => Promise<void> }) {
   )
 }
 
-/** One path: its name and source address, with editing and deleting. The path Server cannot be deleted. */
-function PathRow({ path, onChanged }: { path: Path; onChanged: () => Promise<void> }) {
+/** What an agent last told the server: contact, version and its latest problem. */
+function AgentState({ path }: { path: Path }) {
+  if (!path.hasToken) return <p class="agent-state warn small">{t('No token: no agent can measure this path.')}</p>
+  if (!path.lastSeen) return <p class="agent-state muted small">{t('Has not called in yet.')}</p>
+  return (
+    <p class={`agent-state small${path.offline || path.agentProblem ? ' warn' : ' muted'}`}>
+      {path.offline && <><strong>{t('Offline')}</strong>{' · '}</>}
+      {t('Last contact {date}', { date: new Date(path.lastSeen).toLocaleString() })}
+      {path.agentVersion && <>{' · '}{t('Version {version}', { version: path.agentVersion })}</>}
+      {path.agentProblem && <><br />{path.agentProblem}</>}
+    </p>
+  )
+}
+
+/** One path: its name and source address, with editing and deleting. The path Server cannot be deleted. An agent
+ * also shows its state, the switch for checks with credentials and its token. */
+function PathRow({ path, onChanged, onIssued }: { path: Path; onChanged: () => Promise<void>; onIssued: (issued: IssuedToken) => void }) {
   const [editing, setEditing] = useState(false)
   const [name, setName] = useState(path.name)
   const [source, setSource] = useState(path.sourceAddress)
@@ -76,6 +138,14 @@ function PathRow({ path, onChanged }: { path: Path; onChanged: () => Promise<voi
       : t('Delete the path "{name}"?', { name: path.name })
     if (!confirm(question)) return
     void act(() => api.deletePath(path.id, path.usage > 0))
+  }
+  const issue = () => {
+    if (path.hasToken && !confirm(t('Issue a new token for "{name}"? The current token stops working, and the agent needs the new one.', { name: path.name }))) return
+    void act(async () => onIssued(await api.issueToken(path.id)))
+  }
+  const revoke = () => {
+    if (!confirm(t('Revoke the token of "{name}"? Its agent stops measuring until it gets a new token.', { name: path.name }))) return
+    void act(() => api.revokeToken(path.id))
   }
   return (
     <li class="path-row" aria-label={path.name}>
@@ -96,9 +166,18 @@ function PathRow({ path, onChanged }: { path: Path; onChanged: () => Promise<voi
               {path.kind === 'agent' ? t('Measured by an agent') : path.sourceAddress ? t('From {address}', { address: path.sourceAddress }) : t('From the own address of the server')}
               {' · '}{t('{count} checks', { count: path.usage })}
             </p>
+            {path.kind === 'agent' && <AgentState path={path} />}
+            {path.kind === 'agent' && (
+              <label class="small">
+                <input type="checkbox" checked={Boolean(path.allowCredentials)} onChange={() => void act(() => api.patchPath(path.id, { allowCredentials: !path.allowCredentials }))} />
+                {t('May run checks with credentials')}
+              </label>
+            )}
           </div>
           <div class="actions">
             <button type="button" onClick={() => setEditing(true)}>{t('Edit')}</button>
+            {path.kind === 'agent' && <button type="button" onClick={issue}>{t('Issue a new token')}</button>}
+            {path.kind === 'agent' && path.hasToken && <button type="button" onClick={revoke}>{t('Revoke token')}</button>}
             {path.id !== 1 && <button type="button" class="danger" onClick={remove}>{t('Delete')}</button>}
           </div>
         </>
@@ -171,6 +250,7 @@ export function Paths() {
   const [paths, setPaths] = useState<Path[]>([])
   const [groups, setGroups] = useState<PathGroup[]>([])
   const [error, setError] = useState<unknown>(null)
+  const [issued, setIssued] = useState<IssuedToken | null>(null)
   const load = useCallback(async () => {
     try {
       const r = await api.paths()
@@ -186,14 +266,15 @@ export function Paths() {
       <header class="page-head">
         <div>
           <h1>{t('Paths')}</h1>
-          <p class="muted">{t('A check can measure its host over several paths at once: from the server, over another uplink of the server, or later from an agent at another place. Each path gets its own line in the graph and its own alarms.')}</p>
+          <p class="muted">{t('A check can measure its host over several paths at once: from the server, over another uplink of the server, or from an agent at another place. Each path gets its own line in the graph and its own alarms.')}</p>
         </div>
       </header>
       <Alert error={error} />
       <ul class="path-list">
-        {paths.map((p) => <PathRow key={`${p.id}-${p.name}-${p.sourceAddress}-${p.usage}`} path={p} onChanged={changed} />)}
+        {paths.map((p) => <PathRow key={`${p.id}-${p.name}-${p.sourceAddress}-${p.usage}`} path={p} onChanged={changed} onIssued={setIssued} />)}
       </ul>
-      <AddPath onAdded={changed} />
+      {issued && <AgentSetupPanel issued={issued} onDone={() => setIssued(null)} />}
+      <AddPath onAdded={changed} onIssued={setIssued} />
       <h2>{t('Path groups')}</h2>
       <p class="muted">{t('A check that chooses a group measures over every path in it, also over paths added to the group later.')}</p>
       {groups.length === 0 && <p class="muted">{t('No group yet.')}</p>}

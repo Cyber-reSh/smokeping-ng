@@ -467,3 +467,37 @@ func TestMaintainPrunesAccordingToTheSetting(t *testing.T) {
 		t.Errorf("the recent trace stays: %v", err)
 	}
 }
+
+func TestAnAlarmOnAnAgentRowTracesFromTheAgent(t *testing.T) {
+	f := newSvcFixture(t, nil)
+	ctx := context.Background()
+	agent, err := f.st.CreatePath(ctx, store.Path{Name: "Office", Kind: store.PathAgent})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tg := f.host("shop", "192.0.2.1")
+	if _, err := f.st.CreateCheck(ctx, store.Check{TargetID: tg.ID, Kind: "icmp", Enabled: true, Selection: &store.PathSelection{Paths: []int64{agent.ID}}}); err != nil {
+		t.Fatal(err)
+	}
+	var row store.Check
+	all, _ := f.st.ListChecks(ctx)
+	for _, c := range all {
+		if c.PathID == agent.ID {
+			row = c
+		}
+	}
+	remote := &Fake{Result: Result{Address: "192.0.2.1", Reached: true, Hops: []Hop{{TTL: 1, Address: "198.51.100.1", Sent: 3, Received: 3}}}}
+	var asked int64
+	f.svc.SetAgentTracers(func(path int64) Tracer { asked = path; return remote })
+	ev := f.raised(tg)
+	ev.CheckID = row.ID
+	f.svc.OnAlarm(ev)
+	f.svc.Summary(ctx, ev.ID, 5*time.Second)
+	tr, ok, err := f.st.TraceForEvent(ctx, ev.ID)
+	if err != nil || !ok || tr.PathID != agent.ID || asked != agent.ID || remote.LastAddress() != "192.0.2.1" {
+		t.Fatalf("trace = %+v %v %v, asked path %d; want the trace of the agent", tr, ok, err, asked)
+	}
+	if f.fake.LastAddress() != "" {
+		t.Errorf("the server traced %q itself", f.fake.LastAddress())
+	}
+}

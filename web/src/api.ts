@@ -75,7 +75,20 @@ export interface Path {
   sourceAddress: string
   /** How many checks measure over the path. */
   usage: number
+  /** The fields below belong to agents. */
+  hasToken?: boolean
+  allowCredentials?: boolean
+  lastSeen?: string
+  agentVersion?: string
+  agentProblem?: string
+  offline?: boolean
 }
+/** The commands that set up an agent with its token; the server shows them once. */
+export interface AgentSetup {
+  install: string
+  docker: string
+}
+export interface IssuedToken { path: Path; token: string; setup: AgentSetup }
 export interface PathGroup {
   id: number
   name: string
@@ -479,8 +492,10 @@ export const api = {
     const r = await request<{ paths: Path[] | null; groups: PathGroup[] | null }>('GET', `${base}/paths`)
     return { paths: r.paths ?? [], groups: (r.groups ?? []).map((g) => ({ ...g, members: g.members ?? [] })) }
   },
-  createPath: (body: { name: string; sourceAddress: string }) => request<{ path: Path }>('POST', `${base}/paths`, body),
-  patchPath: (id: number, body: { name?: string; sourceAddress?: string }) => request<{ path: Path }>('PATCH', `${base}/paths/${id}`, body),
+  createPath: (body: { name: string; sourceAddress?: string; kind?: 'server' | 'agent' }) => request<{ path: Path; token?: string; setup?: AgentSetup }>('POST', `${base}/paths`, body),
+  patchPath: (id: number, body: { name?: string; sourceAddress?: string; allowCredentials?: boolean }) => request<{ path: Path }>('PATCH', `${base}/paths/${id}`, body),
+  issueToken: (id: number) => request<IssuedToken>('POST', `${base}/paths/${id}/token`),
+  revokeToken: (id: number) => request<void>('DELETE', `${base}/paths/${id}/token`),
   /** Deletes a path; confirm also deletes the measurements of the checks that measure over it. */
   deletePath: (id: number, confirm = false) => request<void>('DELETE', `${base}/paths/${id}${confirm ? '?confirm=true' : ''}`),
   /** Measures one ping round from a source address; without an address the server uses the setting paths.test_address. */
