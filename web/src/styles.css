@@ -367,3 +367,11 @@ label.inline { display: inline-flex; align-items: center; gap: 0.4rem; margin: 0
 label.inline select { width: auto; }
 .check-grid .field input { display: block; margin-top: 0.25rem; }
 .check-grid .field > span { display: block; font-weight: 400; margin-top: 0.15rem; }
+/* Folders as host groups */
+.path-picker .follow { display: inline-flex; align-items: center; gap: 0.5rem; margin: 0.2rem 0 0.3rem; font-weight: 600; }
+.path-picker .follow input { width: auto; }
+.tick-list label:has(input:disabled) { color: var(--ink-2); }
+.check-card .inherited { margin: 0.1rem 0 0.2rem; }
+.folder-checks { margin-top: 1.6rem; }
+.folder-checks > h2 { margin-bottom: 0.2rem; }
+.target-paths { max-width: 60rem; }

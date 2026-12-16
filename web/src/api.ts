@@ -21,6 +21,8 @@ export interface Target {
   kind: 'folder' | 'host'
   name: string
   address: string
+  /** The paths the checks of a host, or of every host in a folder, measure over; missing follows the folder above. */
+  selection?: PathSelection | null
 }
 export interface Check {
   id: number
@@ -38,10 +40,19 @@ export interface Check {
   note?: string
   /** When the certificate of an HTTPS check expires (ISO time). */
   certExpires?: string
-  /** The paths and groups the check measures over; an older server sends none. */
-  selection?: PathSelection
-  /** The paths the check measures over with the row of each, the path Server first. */
+  /** The own choice of paths and groups; missing follows the host and its folders. */
+  selection?: PathSelection | null
+  /** The paths and groups the check measures over, own or followed. */
+  effectiveSelection?: PathSelection
+  /** The paths the check measures over with the row of each, the path Server first. Empty on a folder. */
   paths?: PathState[]
+  /** The folder check this check of a host is inherited from. */
+  sourceId?: number
+  inheritedFrom?: { checkId: number; targetId: number; name: string }
+  /** The folder check is gone or the host left the folder: the check keeps its measurements and measures no more. */
+  inheritedEnded?: boolean
+  /** The host switched the inherited check off. */
+  optOut?: boolean
 }
 export interface PathSelection {
   paths: number[]
@@ -86,7 +97,7 @@ export interface CheckInput {
   settings?: CheckSettings
   /** A check whose saved header values fill in the masked ones of a copy. */
   copyFrom?: number
-  selection?: PathSelection
+  selection?: PathSelection | null
 }
 /** One trial round of a check that is not saved. */
 export interface CheckTestResult {
@@ -391,7 +402,7 @@ export const api = {
   },
   createTarget: (body: { parentId?: number; kind: string; name?: string; address?: string; checks?: CheckProposal[] }) =>
     request<{ target: Target; checks: Check[] }>('POST', `${base}/targets`, body),
-  patchTarget: (id: number, body: { name?: string; parentId?: number }) => request<{ target: Target }>('PATCH', `${base}/targets/${id}`, body),
+  patchTarget: (id: number, body: { name?: string; parentId?: number; selection?: PathSelection | null }) => request<{ target: Target }>('PATCH', `${base}/targets/${id}`, body),
   deleteTarget: (id: number) => request<void>('DELETE', `${base}/targets/${id}`),
   /** Creates a host from another one with copies of its checks and alert rules; measurements stay with the source. */
   cloneTarget: (id: number, body: { name?: string; address: string; parentId?: number }) =>
@@ -413,7 +424,7 @@ export const api = {
     const r = await request<RRDResult>('POST', `${base}/imports/rrd?target=${targetId}&file=${encodeURIComponent(file)}`, content)
     return { ...r, levels: r.levels ?? [] }
   },
-  patchCheck: (id: number, body: { stepSeconds?: number; enabled?: boolean; settings?: CheckSettings; selection?: PathSelection }) =>
+  patchCheck: (id: number, body: { stepSeconds?: number; enabled?: boolean; settings?: CheckSettings; selection?: PathSelection | null }) =>
     request<{ check: Check }>('PATCH', `${base}/checks/${id}`, body),
   createCheck: (targetId: number, body: CheckInput) => request<{ check: Check }>('POST', `${base}/targets/${targetId}/checks`, body),
   deleteCheck: (id: number) => request<void>('DELETE', `${base}/checks/${id}`),

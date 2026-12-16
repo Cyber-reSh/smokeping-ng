@@ -37,6 +37,19 @@ type checkView struct {
 	CertExpires *time.Time `json:"certExpires,omitempty"`
 	// Paths lists the paths the check measures over, with the row of each.
 	Paths []pathState `json:"paths"`
+	// EffectiveSelection is the selection the check measures over: its own, or the one it follows from host and
+	// folders, or the path Server.
+	EffectiveSelection *store.PathSelection `json:"effectiveSelection"`
+	// InheritedFrom names the folder check an inherited row copies; InheritedEnded says that the folder check is
+	// gone or the host left the folder, so the row keeps its measurements and measures no more.
+	InheritedFrom  *inheritedFrom `json:"inheritedFrom,omitempty"`
+	InheritedEnded bool           `json:"inheritedEnded,omitempty"`
+}
+
+type inheritedFrom struct {
+	CheckID  int64  `json:"checkId"`
+	TargetID int64  `json:"targetId"`
+	Name     string `json:"name"`
 }
 
 // view builds the answer for one check, reading the paths it needs.
@@ -63,8 +76,21 @@ func (s *server) viewIn(c store.Check, address string, pc pathContext) checkView
 		v.CertExpires = &end
 	}
 	v.Paths = s.statesOf(c, pc)
-	if v.Selection == nil {
-		v.Selection = &store.PathSelection{Paths: []int64{store.ServerPathID}, Groups: []int64{}}
+	eff, onHost := pc.effective[c.ID]
+	if !onHost {
+		eff = pc.folderSelection(c)
+	}
+	if eff == nil {
+		eff = &store.PathSelection{Paths: []int64{store.ServerPathID}, Groups: []int64{}}
+	}
+	v.EffectiveSelection = eff
+	if c.SourceID != 0 {
+		v.InheritedEnded = true
+		if source, ok := pc.checks[c.SourceID]; ok {
+			folder := pc.targets[source.TargetID]
+			v.InheritedFrom = &inheritedFrom{CheckID: source.ID, TargetID: folder.ID, Name: folder.Name}
+			v.InheritedEnded = !pc.within(c.TargetID, folder.ID)
+		}
 	}
 	return v
 }
@@ -256,7 +282,7 @@ func (s *server) addCheck(w http.ResponseWriter, r *http.Request, _ auth.User) {
 		writeError(w, r, err)
 		return
 	}
-	host, err := s.hostTarget(r.Context(), id)
+	host, err := s.Store.GetTarget(r.Context(), id) // a folder takes checks for every host inside
 	if err != nil {
 		writeError(w, r, err)
 		return

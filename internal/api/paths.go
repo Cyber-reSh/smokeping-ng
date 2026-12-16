@@ -30,11 +30,42 @@ type pathState struct {
 	Note    string `json:"note,omitempty"`
 }
 
-// pathContext holds what the views of checks need to name their paths.
+// pathContext holds what the views of checks need to name their paths and folders.
 type pathContext struct {
-	paths  map[int64]store.Path
-	groups []store.PathGroup
-	rows   map[int64][]store.Check // parent → path rows
+	paths     map[int64]store.Path
+	groups    []store.PathGroup
+	rows      map[int64][]store.Check // parent → path rows
+	checks    map[int64]store.Check
+	targets   map[int64]store.Target
+	effective map[int64]*store.PathSelection // check on a host → the selection it measures over
+}
+
+// within reports whether target id lies below the folder.
+func (pc pathContext) within(id, folder int64) bool {
+	seen := map[int64]bool{}
+	for cur := pc.targets[id].ParentID; cur != 0 && !seen[cur]; cur = pc.targets[cur].ParentID {
+		if cur == folder {
+			return true
+		}
+		seen[cur] = true
+	}
+	return false
+}
+
+// folderSelection is the selection a check on a folder hands down: its own, else the one of the folder or the
+// nearest folder above that has one.
+func (pc pathContext) folderSelection(c store.Check) *store.PathSelection {
+	if c.Selection != nil {
+		return c.Selection
+	}
+	seen := map[int64]bool{}
+	for cur := c.TargetID; cur != 0 && !seen[cur]; cur = pc.targets[cur].ParentID {
+		if sel := pc.targets[cur].Selection; sel != nil {
+			return sel
+		}
+		seen[cur] = true
+	}
+	return nil
 }
 
 func (s *server) loadPathContext(ctx context.Context, checks []store.Check) (pathContext, error) {
@@ -51,11 +82,20 @@ func (s *server) loadPathContext(ctx context.Context, checks []store.Check) (pat
 			return pathContext{}, err
 		}
 	}
-	pc := pathContext{paths: map[int64]store.Path{}, groups: groups, rows: map[int64][]store.Check{}}
+	targets, err := s.Store.ListTargets(ctx)
+	if err != nil {
+		return pathContext{}, err
+	}
+	pc := pathContext{paths: map[int64]store.Path{}, groups: groups, rows: map[int64][]store.Check{},
+		checks: map[int64]store.Check{}, targets: map[int64]store.Target{}, effective: store.EffectiveSelections(checks, targets)}
 	for _, p := range paths {
 		pc.paths[p.ID] = p
 	}
+	for _, t := range targets {
+		pc.targets[t.ID] = t
+	}
 	for _, c := range checks {
+		pc.checks[c.ID] = c
 		if c.ParentID != 0 {
 			pc.rows[c.ParentID] = append(pc.rows[c.ParentID], c)
 		}
@@ -67,7 +107,9 @@ func (s *server) loadPathContext(ctx context.Context, checks []store.Check) (pat
 // rows by the name of their path.
 func (s *server) statesOf(c store.Check, pc pathContext) []pathState {
 	out := []pathState{}
-	if store.ServerSelected(c.Selection, pc.groups) {
+	if sel, onHost := pc.effective[c.ID]; !onHost {
+		return out // a check on a folder measures nothing itself
+	} else if store.ServerSelected(sel, pc.groups) {
 		note, _ := s.Scheduler.LastError(c.ID)
 		out = append(out, pathState{PathID: store.ServerPathID, Name: pc.paths[store.ServerPathID].Name, CheckID: c.ID, Enabled: c.Enabled, Note: note})
 	}
