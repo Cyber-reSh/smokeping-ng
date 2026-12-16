@@ -556,6 +556,10 @@ func Registry() []Setting {
 			Help: "Upper limit for the number of points one graph request may return.",
 		},
 		{
+			Key: "api.max_tests_per_minute", Default: "30", Kind: KindInt, Min: bound(0), Max: bound(10000),
+			Help: "Most test rounds, traces, port searches, path tests and test notifications one account may start per minute. They send traffic at once, so the limit keeps a stolen session from using this machine against others. 0 switches the limit off.",
+		},
+		{
 			Key: "session.cookie_name", Default: "spng_session", Kind: KindString, rule: ruleCookieName,
 			Help: "Name of the session cookie.",
 		},

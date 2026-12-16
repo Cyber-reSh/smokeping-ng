@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 func codeAndMessage(out map[string]any) (string, string) {
@@ -66,5 +67,48 @@ func TestAllChecksStopAtTheSetting(t *testing.T) {
 	h.putSetting("check.max_checks", "0")
 	if resp, out := h.call("POST", "/api/v1/targets/"+itoa(src)+"/clone", map[string]any{"address": "192.0.2.53"}); resp.StatusCode != 201 {
 		t.Errorf("0 switches the limit off: %d %v", resp.StatusCode, out)
+	}
+}
+
+func TestTestsPerMinuteStopAtTheSetting(t *testing.T) {
+	h := newHarness(t)
+	h.setup()
+	h.putSetting("api.max_tests_per_minute", "2")
+	test := map[string]any{"targetId": h.hostAt("T", "192.0.2.60"), "kind": "tcp", "settings": map[string]any{"port": 22}}
+	if resp, out := h.call("POST", "/api/v1/checks/test", test); resp.StatusCode != 200 {
+		t.Fatalf("first test: %d %v", resp.StatusCode, out)
+	}
+	// the search for open ports counts into the same budget
+	if resp, out := h.call("POST", "/api/v1/detect", map[string]any{"address": "192.0.2.60"}); resp.StatusCode == 429 {
+		t.Fatalf("second action: %d %v", resp.StatusCode, out)
+	}
+	resp, out := h.call("POST", "/api/v1/checks/test", test)
+	code, text := codeAndMessage(out)
+	if resp.StatusCode != 429 || code != "too_many_tests" || !strings.Contains(text, "api.max_tests_per_minute") || resp.Header.Get("Retry-After") == "" {
+		t.Fatalf("third action: %d %v (Retry-After %q), want 429 too_many_tests with a wait", resp.StatusCode, out, resp.Header.Get("Retry-After"))
+	}
+	h.putSetting("api.max_tests_per_minute", "0")
+	if resp, out := h.call("POST", "/api/v1/checks/test", test); resp.StatusCode != 200 {
+		t.Errorf("0 switches the limit off: %d %v", resp.StatusCode, out)
+	}
+}
+
+func TestTheTestBudgetBelongsToTheAccount(t *testing.T) {
+	l := newActionLimiter()
+	now := time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC)
+	for i := 0; i < 3; i++ {
+		if _, ok := l.allow(1, 3, now); !ok {
+			t.Fatalf("action %d of 3 must pass", i)
+		}
+	}
+	wait, ok := l.allow(1, 3, now.Add(10*time.Second))
+	if ok || wait != 50*time.Second {
+		t.Errorf("fourth action = %v, %v; want refused with 50 s to wait", wait, ok)
+	}
+	if _, ok := l.allow(2, 3, now); !ok {
+		t.Error("another account has its own budget")
+	}
+	if _, ok := l.allow(1, 3, now.Add(61*time.Second)); !ok {
+		t.Error("a minute later the budget is back")
 	}
 }

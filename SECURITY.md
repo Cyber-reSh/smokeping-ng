@@ -21,3 +21,11 @@ prefer to stay unnamed.
 
 In scope are the server, the agent, the Docker image, the OPNsense plugin os-spng-agent and its package source.
 Problems in third-party services that Smokeping-ng sends notifications to belong to those services.
+
+## Hardening
+
+Smokeping-ng limits what its checks can reach and how much they send: networks that are never monitored, a budget
+per target address, limits on the number of checks and a budget of tests per account. The defaults keep checks away
+from the machine itself and from cloud metadata services. [docs/checks.md](docs/checks.md#protection-of-targets)
+describes every setting. On a server reachable from the internet, also set `target.allowed_networks` when only
+certain networks should be monitored.

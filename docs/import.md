@@ -65,6 +65,8 @@ failing check.
 | `import.max_entries` | 1000 | Most hosts one import may hold (1 to 100000). |
 | `import.smokeping_ping_probes` | `FPing,FPing6,FPingContinuous` | SmokePing probes whose hosts are imported as ping checks. |
 | `target.allowed_networks` | empty | Networks that may be monitored; applies to IP addresses in the list. |
+| `target.denied_networks` | loopback, `0.0.0.0/8`, link-local | Networks that are never monitored; IP addresses inside are listed as errors. |
+| `check.max_checks`, `check.max_checks_per_address` | 10000, 50 | A host beyond these limits is listed with the reason and left out. |
 
 ## API
 

@@ -29,6 +29,7 @@ var statusByCode = map[string]int{
 	"invalid_credentials":    http.StatusUnauthorized,
 	"account_locked":         http.StatusTooManyRequests,
 	"too_many_attempts":      http.StatusTooManyRequests,
+	"too_many_tests":         http.StatusTooManyRequests,
 	"bad_setup_code":         http.StatusForbidden,
 	"network_not_allowed":    http.StatusForbidden,
 	"invalid_json":           http.StatusBadRequest,
