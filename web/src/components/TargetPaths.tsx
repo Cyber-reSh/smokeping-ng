@@ -1,0 +1,53 @@
+import { useEffect, useState } from 'preact/hooks'
+import { api, type Path, type PathGroup, type PathSelection, type Target } from '../api'
+import { t } from '../i18n'
+import { selectionFrom } from '../selection'
+import { useApp } from '../state'
+import { Alert } from './Alert'
+import { PathPicker } from './PathPicker'
+
+/** The paths every check of a host, or of every host in a folder, measures over unless the check chooses its own. */
+export function TargetPaths({ target }: { target: Target }) {
+  const app = useApp()
+  const [choices, setChoices] = useState<{ paths: Path[]; groups: PathGroup[] }>({ paths: [], groups: [] })
+  const [value, setValue] = useState<PathSelection | null>(target.selection ?? null)
+  const [error, setError] = useState<unknown>(null)
+  const [saved, setSaved] = useState(false)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => { api.paths().then(setChoices).catch(() => undefined) }, [])
+  useEffect(() => { setValue(target.selection ?? null) }, [target.id, target.selection])
+  if (choices.paths.length < 2 && choices.groups.length === 0) return null
+
+  const save = async () => {
+    setError(null)
+    setSaved(false)
+    if (value && value.paths.length === 0 && value.groups.length === 0) {
+      setError(t('Tick at least one path, or the checks here measure nothing.'))
+      return
+    }
+    setBusy(true)
+    try {
+      await api.patchTarget(target.id, { selection: value })
+      await app.reload()
+      setSaved(true)
+    } catch (e) { setError(e) } finally { setBusy(false) }
+  }
+  return (
+    <section class="target-paths">
+      <PathPicker
+        value={value}
+        onChange={(next) => { setValue(next); setSaved(false) }}
+        paths={choices.paths}
+        groups={choices.groups}
+        legend={target.kind === 'folder' ? t('Paths of the hosts in this folder') : t('Paths of this host')}
+        followLabel={target.parentId ? t('Use the paths of the folder above') : t('Use the path Server')}
+        inherited={selectionFrom(app.targets, target.parentId)}
+      />
+      <div class="actions">
+        <button type="button" disabled={busy} onClick={save}>{t('Save paths')}</button>
+        {saved && <span class="muted small" role="status">{t('Saved. Checks with their own paths keep them.')}</span>}
+      </div>
+      <Alert error={error} />
+    </section>
+  )
+}

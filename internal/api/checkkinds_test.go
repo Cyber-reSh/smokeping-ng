@@ -71,7 +71,6 @@ func TestAddCheckRejectsBadSettingsReadably(t *testing.T) {
 	h := newHarness(t)
 	h.setup()
 	id := h.hostAt("Shop", "192.0.2.10")
-	folder, _ := h.st.CreateTarget(context.Background(), store.Target{Kind: store.KindFolder, Name: "F"})
 	url := "/api/v1/targets/" + itoa(id) + "/checks"
 
 	resp, out := h.call("POST", url, map[string]any{"kind": "tcp", "settings": map[string]any{}})
@@ -82,11 +81,6 @@ func TestAddCheckRejectsBadSettingsReadably(t *testing.T) {
 	resp, out = h.call("POST", url, map[string]any{"kind": "ftp"})
 	if resp.StatusCode != 400 || !strings.Contains(errMessage(out), "icmp, tcp, http, dns") {
 		t.Errorf("unknown kind: %d %q, want the list of kinds", resp.StatusCode, errMessage(out))
-	}
-	resp, out = h.call("POST", "/api/v1/targets/"+itoa(folder.ID)+"/checks", map[string]any{"kind": "icmp"})
-	e, _ = out["error"].(map[string]any)
-	if resp.StatusCode != 409 || e["code"] != "target_not_host" {
-		t.Errorf("folder: %d %v, want 409 target_not_host", resp.StatusCode, out)
 	}
 	if resp, _ := h.call("POST", "/api/v1/targets/9999/checks", map[string]any{"kind": "icmp"}); resp.StatusCode != 404 {
 		t.Errorf("unknown host: %d, want 404", resp.StatusCode)

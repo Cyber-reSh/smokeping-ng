@@ -8,6 +8,7 @@ import (
 
 	"github.com/brightcolor/smokeping-ng/internal/apperr"
 	"github.com/brightcolor/smokeping-ng/internal/auth"
+	"github.com/brightcolor/smokeping-ng/internal/config"
 	"github.com/brightcolor/smokeping-ng/internal/detect"
 	"github.com/brightcolor/smokeping-ng/internal/importer"
 	"github.com/brightcolor/smokeping-ng/internal/store"
@@ -230,10 +231,18 @@ func (s *server) runImport(w http.ResponseWriter, r *http.Request, _ auth.User) 
 			fail(err.Error())
 			continue
 		}
-		if _, err := s.Store.CreateCheck(ctx, store.Check{TargetID: made.ID, Kind: "icmp", Enabled: true}); err != nil {
-			_ = s.Store.DeleteTarget(ctx, made.ID) // leave nothing half-created behind
+		brought, err := s.inheritedLabels(ctx, made)
+		if err != nil {
 			fail(err.Error())
 			continue
+		}
+		ping := store.Check{TargetID: made.ID, Kind: "icmp", Enabled: true}
+		if !brought[ping.Kind+"\x00"+config.CheckLabel(ping.Kind, nil, made.Address)] {
+			if _, err := s.Store.CreateCheck(ctx, ping); err != nil {
+				_ = s.Store.DeleteTarget(ctx, made.ID) // leave nothing half-created behind
+				fail(err.Error())
+				continue
+			}
 		}
 		tr.add(made)
 		hosts++

@@ -1,6 +1,8 @@
 package api
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -175,8 +177,16 @@ func (s *server) createTarget(w http.ResponseWriter, r *http.Request, _ auth.Use
 		writeError(w, r, err)
 		return
 	}
+	brought, err := s.inheritedLabels(r.Context(), created)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
 	var made []checkView
 	for _, c := range checks {
+		if brought[c.Kind+"\x00"+config.CheckLabel(c.Kind, c.Settings, created.Address)] {
+			continue // the folder brings this check; an own one would switch it off on this host
+		}
 		c.TargetID = created.ID
 		saved, err := s.Store.CreateCheck(r.Context(), c)
 		if err != nil {
@@ -188,6 +198,21 @@ func (s *server) createTarget(w http.ResponseWriter, r *http.Request, _ auth.Use
 	}
 	s.reloadScheduler(r.Context())
 	writeJSON(w, http.StatusCreated, map[string]any{"target": created, "checks": made})
+}
+
+// inheritedLabels returns kind and label of every check a new host receives from its folders.
+func (s *server) inheritedLabels(ctx context.Context, host store.Target) (map[string]bool, error) {
+	checks, err := s.Store.ListChecksForTarget(ctx, host.ID)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for _, c := range checks {
+		if c.SourceID != 0 && c.ParentID == 0 {
+			out[c.Kind+"\x00"+config.CheckLabel(c.Kind, c.Settings, host.Address)] = true
+		}
+	}
+	return out, nil
 }
 
 type cloneTargetRequest struct {
@@ -245,6 +270,9 @@ func (s *server) cloneTarget(w http.ResponseWriter, r *http.Request, _ auth.User
 type patchTargetRequest struct {
 	Name     *string `json:"name"`
 	ParentID *int64  `json:"parentId"`
+	// Selection sets the paths the checks of a host, or of every host in a folder, measure over; null follows the
+	// folder above.
+	Selection json.RawMessage `json:"selection"`
 }
 
 func (s *server) patchTarget(w http.ResponseWriter, r *http.Request, _ auth.User) {
@@ -270,6 +298,15 @@ func (s *server) patchTarget(w http.ResponseWriter, r *http.Request, _ auth.User
 			return
 		}
 	}
+	if set, sel, err := parseSelectionField(req.Selection); err != nil {
+		writeError(w, r, err)
+		return
+	} else if set {
+		if err := s.Store.SetTargetSelection(r.Context(), id, sel); err != nil {
+			writeError(w, r, err)
+			return
+		}
+	}
 	t, err := s.Store.GetTarget(r.Context(), id)
 	if err != nil {
 		writeError(w, r, err)
@@ -283,8 +320,24 @@ type patchCheckRequest struct {
 	StepSeconds *int            `json:"stepSeconds"`
 	Enabled     *bool           `json:"enabled"`
 	Settings    *map[string]any `json:"settings"`
-	// Selection replaces the paths and groups the check measures over.
-	Selection *store.PathSelection `json:"selection"`
+	// Selection replaces the paths and groups the check measures over; null lets it follow host and folders.
+	Selection json.RawMessage `json:"selection"`
+}
+
+// parseSelectionField reads a selection field: absent is (false, nil), null is (true, nil), an object is
+// (true, selection).
+func parseSelectionField(raw json.RawMessage) (bool, *store.PathSelection, error) {
+	if len(raw) == 0 {
+		return false, nil, nil
+	}
+	if string(raw) == "null" {
+		return true, nil, nil
+	}
+	var sel store.PathSelection
+	if err := json.Unmarshal(raw, &sel); err != nil {
+		return false, nil, apperr.New("invalid_selection", "The paths could not be read.", `Send "selection" as {"paths": [1, 2], "groups": [3]}, or null to follow the host and its folders.`)
+	}
+	return true, &sel, nil
 }
 
 // patchCheck changes the step, the switch or the own settings of a check. Settings replace the whole set
@@ -307,8 +360,16 @@ func (s *server) patchCheck(w http.ResponseWriter, r *http.Request, _ auth.User)
 		writeError(w, r, pathRowError())
 		return
 	}
-	if req.Selection != nil {
-		if err := s.Store.SetCheckSelection(r.Context(), id, *req.Selection); err != nil {
+	if set, sel, err := parseSelectionField(req.Selection); err != nil {
+		writeError(w, r, err)
+		return
+	} else if set {
+		if sel == nil {
+			err = s.Store.ClearCheckSelection(r.Context(), id)
+		} else {
+			err = s.Store.SetCheckSelection(r.Context(), id, *sel)
+		}
+		if err != nil {
 			writeError(w, r, err)
 			return
 		}

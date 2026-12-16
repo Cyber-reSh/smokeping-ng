@@ -26,6 +26,8 @@ Every field has a global setting that applies while the field stays empty. The h
 current value. **Edit** on a card opens the same form with the values of the check. The kind of an existing check
 stays as it is; add a second check for another kind.
 
+A check can also be added to a folder; every host in it measures the check then. See [folders.md](folders.md).
+
 When you add a new endpoint, Smokeping-ng tries the ports of `detect.ports` and proposes a check for every open
 port: HTTPS for the ports of `detect.https_ports`, HTTP for `detect.http_ports`, TCP for the others, next to the
 ping. Every proposal comes with a tick; the endpoint receives the ticked ones. Hosts outside `target.allowed_networks`

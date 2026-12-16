@@ -186,7 +186,7 @@ func (s *Store) DeletePath(ctx context.Context, id int64) error {
 	if err := s.dropFromSelections(ctx, func(sel *PathSelection) { sel.Paths = without(sel.Paths, id) }); err != nil {
 		return err
 	}
-	return s.SyncPathChecks(ctx)
+	return s.SyncChecks(ctx)
 }
 
 // ListPathGroups returns every group with its members.
@@ -280,7 +280,7 @@ func (s *Store) CreatePathGroup(ctx context.Context, g PathGroup) (PathGroup, er
 	if err := tx.Commit(); err != nil {
 		return PathGroup{}, err
 	}
-	return g, s.SyncPathChecks(ctx)
+	return g, s.SyncChecks(ctx)
 }
 
 // UpdatePathGroup replaces name and members of a group; every check that chose the group follows.
@@ -313,7 +313,7 @@ func (s *Store) UpdatePathGroup(ctx context.Context, g PathGroup) error {
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	return s.SyncPathChecks(ctx)
+	return s.SyncChecks(ctx)
 }
 
 // DeletePathGroup removes a group; checks that chose it keep their single paths.
@@ -328,7 +328,7 @@ func (s *Store) DeletePathGroup(ctx context.Context, id int64) error {
 	if err := s.dropFromSelections(ctx, func(sel *PathSelection) { sel.Groups = without(sel.Groups, id) }); err != nil {
 		return err
 	}
-	return s.SyncPathChecks(ctx)
+	return s.SyncChecks(ctx)
 }
 
 func without(ids []int64, id int64) []int64 {
@@ -358,11 +358,38 @@ func (s *Store) dropFromSelections(ctx context.Context, change func(*PathSelecti
 			return err
 		}
 	}
+	targets, err := s.ListTargets(ctx)
+	if err != nil {
+		return err
+	}
+	for _, t := range targets {
+		if t.Selection == nil {
+			continue
+		}
+		sel := *t.Selection
+		change(&sel)
+		text, err := selectionText(&sel)
+		if err != nil {
+			return err
+		}
+		if _, err := s.db.ExecContext(ctx, "UPDATE targets SET selection = ? WHERE id = ?", text, t.ID); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
 // SetCheckSelection stores the paths and groups a check measures over and makes its path rows match.
 func (s *Store) SetCheckSelection(ctx context.Context, checkID int64, sel PathSelection) error {
+	return s.storeCheckSelection(ctx, checkID, &sel)
+}
+
+// ClearCheckSelection lets a check follow the paths of its host and folders again.
+func (s *Store) ClearCheckSelection(ctx context.Context, checkID int64) error {
+	return s.storeCheckSelection(ctx, checkID, nil)
+}
+
+func (s *Store) storeCheckSelection(ctx context.Context, checkID int64, sel *PathSelection) error {
 	c, err := s.GetCheck(ctx, checkID)
 	if err != nil {
 		return err
@@ -370,6 +397,26 @@ func (s *Store) SetCheckSelection(ctx context.Context, checkID int64, sel PathSe
 	if c.ParentID != 0 {
 		return apperr.New("path_check_readonly", "This row belongs to a path of another check.", "Change the check it belongs to.")
 	}
+	if c.SourceID != 0 {
+		return s.inheritedError(ctx, c, "Choose its paths at the folder %s.")
+	}
+	if sel != nil {
+		if err := s.validSelection(ctx, *sel); err != nil {
+			return err
+		}
+	}
+	text, err := selectionText(sel)
+	if err != nil {
+		return err
+	}
+	if _, err := s.db.ExecContext(ctx, "UPDATE checks SET selection = ? WHERE id = ?", text, checkID); err != nil {
+		return err
+	}
+	return s.SyncChecks(ctx)
+}
+
+// validSelection makes sure every path and group of sel exists.
+func (s *Store) validSelection(ctx context.Context, sel PathSelection) error {
 	if err := s.requirePaths(ctx, sel.Paths); err != nil {
 		return err
 	}
@@ -382,14 +429,7 @@ func (s *Store) SetCheckSelection(ctx context.Context, checkID int64, sel PathSe
 			return groupNotFound(id)
 		}
 	}
-	text, err := selectionText(&sel)
-	if err != nil {
-		return err
-	}
-	if _, err := s.db.ExecContext(ctx, "UPDATE checks SET selection = ? WHERE id = ?", text, checkID); err != nil {
-		return err
-	}
-	return s.SyncPathChecks(ctx)
+	return nil
 }
 
 func hasGroup(groups []PathGroup, id int64) bool {
@@ -438,13 +478,19 @@ func ServerSelected(sel *PathSelection, groups []PathGroup) bool {
 	return false
 }
 
-// SyncPathChecks makes the path rows of every check match its selection: a missing row is created, a row of a
-// path that is no longer chosen is switched off and keeps its measurements, a chosen one is switched on.
-func (s *Store) SyncPathChecks(ctx context.Context) error {
+// syncPathRows makes the path rows of every check on a host match its effective selection: a missing row is
+// created, a row of a path that is no longer chosen is switched off and keeps its measurements, a chosen one is
+// switched on.
+func (s *Store) syncPathRows(ctx context.Context) error {
 	all, err := s.ListChecks(ctx)
 	if err != nil {
 		return err
 	}
+	targets, err := s.ListTargets(ctx)
+	if err != nil {
+		return err
+	}
+	effective := EffectiveSelections(all, targets)
 	groups, err := s.ListPathGroups(ctx)
 	if err != nil {
 		return err
@@ -464,11 +510,12 @@ func (s *Store) SyncPathChecks(ctx context.Context) error {
 	}
 	defer tx.Rollback()
 	for _, c := range all {
-		if c.ParentID != 0 {
+		sel, onHost := effective[c.ID]
+		if c.ParentID != 0 || !onHost {
 			continue
 		}
 		wanted := map[int64]bool{}
-		for _, id := range SelectedPaths(c.Selection, groups) {
+		for _, id := range SelectedPaths(sel, groups) {
 			if id != ServerPathID {
 				wanted[id] = true
 			}

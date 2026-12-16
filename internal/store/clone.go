@@ -50,9 +50,13 @@ func (s *Store) CloneHost(ctx context.Context, sourceID int64, t Target) (Target
 	defer tx.Rollback()
 
 	now := time.Now().UTC().Truncate(time.Millisecond)
-	host := Target{ParentID: t.ParentID, Kind: KindHost, Name: name, Address: address, CreatedAt: now}
-	res, err := tx.ExecContext(ctx, "INSERT INTO targets (parent_id, kind, name, address, created_at) VALUES (?, ?, ?, ?, ?)",
-		nullID(host.ParentID), host.Kind, host.Name, host.Address, now.UnixMilli())
+	host := Target{ParentID: t.ParentID, Kind: KindHost, Name: name, Address: address, CreatedAt: now, Selection: source.Selection}
+	hostSel, err := selectionText(host.Selection)
+	if err != nil {
+		return Target{}, nil, nil, err
+	}
+	res, err := tx.ExecContext(ctx, "INSERT INTO targets (parent_id, kind, name, address, created_at, selection) VALUES (?, ?, ?, ?, ?, ?)",
+		nullID(host.ParentID), host.Kind, host.Name, host.Address, now.UnixMilli(), hostSel)
 	if isUnique(err) {
 		return Target{}, nil, nil, duplicateName(host.Name)
 	}
@@ -63,8 +67,8 @@ func (s *Store) CloneHost(ctx context.Context, sourceID int64, t Target) (Target
 
 	madeChecks := make([]Check, 0, len(checks))
 	for _, c := range checks {
-		if c.ParentID != 0 {
-			continue // path rows are made again by SyncPathChecks from the copied selection
+		if c.ParentID != 0 || c.SourceID != 0 {
+			continue // path rows and inherited rows are made again by SyncChecks
 		}
 		c.TargetID = host.ID
 		c.Settings = retarget(c.Settings, source.Address, address)
@@ -105,7 +109,7 @@ func (s *Store) CloneHost(ctx context.Context, sourceID int64, t Target) (Target
 	if err := tx.Commit(); err != nil {
 		return Target{}, nil, nil, err
 	}
-	if err := s.SyncPathChecks(ctx); err != nil {
+	if err := s.SyncChecks(ctx); err != nil {
 		return Target{}, nil, nil, err
 	}
 	return host, madeChecks, madeRules, nil

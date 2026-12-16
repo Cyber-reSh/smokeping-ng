@@ -214,9 +214,12 @@ func TestTargetsListShowsOnlyChecksWithTheirPaths(t *testing.T) {
 		if num(v["id"]) != plain {
 			continue
 		}
-		sel := v["selection"].(map[string]any)
+		if v["selection"] != nil {
+			t.Errorf("selection of a check without one = %v, want none (it follows host and folder)", v["selection"])
+		}
+		sel := v["effectiveSelection"].(map[string]any)
 		if p := sel["paths"].([]any); len(p) != 1 || num(p[0]) != 1 {
-			t.Errorf("selection of a check without one = %v, want the path Server", sel)
+			t.Errorf("effective selection of a check without one = %v, want the path Server", sel)
 		}
 	}
 }

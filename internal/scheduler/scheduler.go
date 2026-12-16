@@ -259,6 +259,7 @@ func (s *Scheduler) Reload(ctx context.Context) error {
 	}
 
 	vals := s.values()
+	effective := store.EffectiveSelections(checks, targets)
 	desired := map[int64]spec{}
 	for _, c := range checks {
 		a, isHost := addr[c.TargetID]
@@ -275,7 +276,7 @@ func (s *Scheduler) Reload(ctx context.Context) error {
 				continue
 			}
 			own, source = parent, path.SourceAddress
-		} else if !store.ServerSelected(c.Selection, groups) {
+		} else if !store.ServerSelected(effective[c.ID], groups) {
 			continue
 		}
 		if s.probes[own.Kind] == nil {

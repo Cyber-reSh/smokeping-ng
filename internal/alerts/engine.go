@@ -148,6 +148,7 @@ func (e *Engine) Reload(ctx context.Context) error {
 		ruleByID[r.ID] = r
 	}
 
+	effective := store.EffectiveSelections(checks, targets)
 	e.mu.Lock()
 	byChk := map[int64][]*ruleRef{}
 	next := map[pairKey]*pair{}
@@ -164,14 +165,14 @@ func (e *Engine) Reload(ctx context.Context) error {
 				continue
 			}
 			c, pathID = parent, row.PathID
-		} else if !store.ServerSelected(row.Selection, groups) {
+		} else if !store.ServerSelected(effective[row.ID], groups) {
 			continue // the check measures over other paths only; their rows carry the alarms
 		}
 		name := pathOf(c.TargetID)
 		if c.Kind != "icmp" { // a ping keeps the plain path of its host, every other kind adds its label
 			name += " / " + config.CheckLabel(c.Kind, c.Settings, t.Address)
 		}
-		via, group, count := "", int64(0), len(store.SelectedPaths(c.Selection, groups))
+		via, group, count := "", int64(0), len(store.SelectedPaths(effective[c.ID], groups))
 		if count > 1 {
 			via, group = pathName[pathID], c.ID
 			name += " via " + via
