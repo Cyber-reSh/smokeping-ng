@@ -104,3 +104,22 @@ func TestAgentWithoutASubcommandShowsTheChoices(t *testing.T) {
 		t.Errorf("exit %d: %q", code, out.String())
 	}
 }
+
+func TestAgentInstallExplainsRootOnFreeBSD(t *testing.T) {
+	withSystem(t, true, "")
+	withPingCheck(t, nil)
+	old := goos
+	goos = "freebsd"
+	t.Cleanup(func() { goos = old })
+	srv := fakeAgentServer(t)
+	var out bytes.Buffer
+	if code := run(context.Background(), []string{"agent", "install", "--server", srv.URL, "--token", "spng_good", "--dry-run"}, &out); code != 0 {
+		t.Fatalf("exit %d: %s", code, out.String())
+	}
+	if !strings.Contains(out.String(), "On FreeBSD the service runs as root, because only root may send pings there.") {
+		t.Errorf("output %q, want the reason for root on FreeBSD", out.String())
+	}
+	if strings.Contains(out.String(), "system user") {
+		t.Errorf("output %q: the plan must not create a user on FreeBSD", out.String())
+	}
+}

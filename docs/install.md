@@ -33,7 +33,8 @@ sudo ./spng install             # asks once, then installs and starts the servic
 
 | System | Program | Configuration | Data | Runs as |
 | --- | --- | --- | --- | --- |
-| Linux, FreeBSD | `/usr/local/bin/spng` | `/etc/spng/spng.conf` | `/var/lib/spng` | user `spng` (systemd unit with only the ping capability) |
+| Linux | `/usr/local/bin/spng` | `/etc/spng/spng.conf` | `/var/lib/spng` | user `spng` (systemd unit with only the ping capability) |
+| FreeBSD | `/usr/local/bin/spng` | `/etc/spng/spng.conf` | `/var/lib/spng` | root (rc.d service; FreeBSD lets only root send pings) |
 | macOS | `/usr/local/bin/spng` | `/usr/local/etc/spng/spng.conf` | `/usr/local/var/spng` | root |
 | Windows | `C:\Program Files\Smokeping-ng` | `C:\ProgramData\Smokeping-ng\spng.conf` | `C:\ProgramData\Smokeping-ng\data` | system account |
 

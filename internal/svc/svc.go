@@ -78,6 +78,10 @@ func DefaultOptions(goos, exe string) Options {
 		o.DataDir = data + `\Smokeping-ng\data`
 	case "darwin":
 		o.BinDir, o.ConfigPath, o.DataDir = "/usr/local/bin", "/usr/local/etc/spng/spng.conf", "/usr/local/var/spng"
+	case "freebsd":
+		// FreeBSD lets only root send pings: it has neither unprivileged ICMP sockets nor a capability for raw
+		// sockets, so the service runs as root there.
+		o.BinDir, o.ConfigPath, o.DataDir = "/usr/local/bin", "/etc/spng/spng.conf", "/var/lib/spng"
 	default:
 		o.BinDir, o.ConfigPath, o.DataDir = "/usr/local/bin", "/etc/spng/spng.conf", "/var/lib/spng"
 		o.User = "spng"
