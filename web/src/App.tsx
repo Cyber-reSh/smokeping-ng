@@ -13,9 +13,9 @@ import { Count, Kbd } from './ui/Controls'
 import { ConfirmHost, Toaster } from './ui/Feedback'
 import { Menu } from './ui/Menu'
 import { MeasuringNotice } from './components/MeasuringNotice'
-import { HostLines, FolderCard } from './components/Overview'
+import { Overview } from './pages/Overview'
 import { StateLegend, Tree } from './components/Tree'
-import { FALLBACK_LOSS_STEPS, FALLBACK_OVERVIEW_HOURS, FALLBACK_STEP_SECONDS, OVERVIEW_PROBLEMS_MAX, TARGETS_REFRESH_SECONDS, THEME_KEY } from './defaults'
+import { FALLBACK_LOSS_STEPS, FALLBACK_OVERVIEW_HOURS, FALLBACK_STEP_SECONDS, TARGETS_REFRESH_SECONDS, THEME_KEY } from './defaults'
 import { parseLossSteps } from './graph/math'
 import { setLanguage, t, tn } from './i18n'
 import { Alerts } from './pages/Alerts'
@@ -27,8 +27,7 @@ import { Paths } from './pages/Paths'
 import { Settings } from './pages/Settings'
 import { TargetDetail } from './pages/TargetDetail'
 import { linkClick, navigate, usePath } from './router'
-import { AppContext, useApp } from './state'
-import { summarize } from './status'
+import { AppContext } from './state'
 
 type Phase = 'loading' | 'setup' | 'login' | 'ready' | 'down'
 
@@ -215,7 +214,7 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
   else if (path === '/import') page = <Import />
   else if (path === '/import/measurements') page = <ImportMeasurements />
   else if (match) page = <TargetDetail id={selected} />
-  else page = <Home />
+  else page = <Overview />
 
   return (
     <AppContext.Provider value={{ user, targets, checks, alarms, lossSteps, stepSeconds, overviewHours, loaded, reload, openAdd: (parentId = 0) => setAdd({ parentId }), openNewFolder: (parentId = 0) => setNewFolder(parentId), signOut: onSignOut }}>
@@ -278,60 +277,5 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
       <ConfirmHost />
       <Toaster />
     </AppContext.Provider>
-  )
-}
-
-function Home() {
-  const app = useApp()
-  if (!app.loaded) return <section class="page page-wide" aria-busy="true"><header class="page-head"><div><h1>{t('Overview')}</h1></div></header></section>
-  if (app.targets.length === 0) {
-    return (
-      <section class="page">
-        <header class="page-head"><div><h1>{t('Welcome')}</h1><p class="muted">{t('Every endpoint you add gets a smoke graph: the median round trip time as a line, the spread of all pings as smoke around it.')}</p></div></header>
-        <div class="empty">
-          <h2>{t('Add your first endpoint')}</h2>
-          <p>{t('Paste a host name, an IP address or a URL. Smokeping-ng resolves it, tests it and starts measuring.')}</p>
-          <div class="actions center">
-            <button type="button" class="primary" onClick={() => app.openAdd(0)}>{t('Add endpoint')}</button>
-            <a class="button" href="/import" onClick={linkClick}>{t('Import many hosts')}</a>
-          </div>
-        </div>
-      </section>
-    )
-  }
-  const hosts = app.targets.filter((x) => x.kind === 'host')
-  const alarmed = new Set(app.alarms.map((a) => a.targetId))
-  const problems = hosts.filter((h) => alarmed.has(h.id) || ['down', 'error', 'degraded'].includes(summarize(app.checks, h.id).state))
-  const shown = problems.slice(0, OVERVIEW_PROBLEMS_MAX)
-  const quiet = hosts.filter((h) => summarize(app.checks, h.id).state === 'nodata').length
-  const folders = app.targets.filter((x) => x.kind === 'folder' && x.parentId === 0)
-  const top = app.targets.filter((x) => x.kind === 'host' && x.parentId === 0)
-  return (
-    <section class="page page-wide">
-      <header class="page-head"><div><h1>{t('Overview')}</h1><p class="muted">{tn(hosts.length, '{n} host is monitored. Its state comes from the newest rounds of each check.', '{n} hosts are monitored. The state comes from the newest rounds of each check.', { n: hosts.length })}</p></div></header>
-      <section class="overview-block" aria-labelledby="problems-title">
-        <h2 id="problems-title">{t('Problems now')}</h2>
-        {problems.length === 0 ? (
-          <p class="all-good"><span class="dot dot-ok" aria-hidden="true" />{t('Every host answers within the limits.')}{quiet > 0 && ' ' + tn(quiet, '{n} host has no recent measurements.', '{n} hosts have no recent measurements.', { n: quiet })}</p>
-        ) : (
-          <>
-            <HostLines hosts={shown} label={t('Problems now')} showPath />
-            {problems.length > shown.length && <p class="muted small">{t('{n} more hosts have problems. The folders below show them.', { n: problems.length - shown.length })}</p>}
-          </>
-        )}
-      </section>
-      {folders.length > 0 && (
-        <section class="overview-block" aria-labelledby="folders-title">
-          <h2 id="folders-title">{t('Folders')}</h2>
-          <ul class="folder-cards">{folders.map((f) => <FolderCard key={f.id} folder={f} />)}</ul>
-        </section>
-      )}
-      {top.length > 0 && (
-        <section class="overview-block" aria-labelledby="top-title">
-          <h2 id="top-title">{t('Hosts at the top level')}</h2>
-          <HostLines hosts={top} label={t('Hosts at the top level')} />
-        </section>
-      )}
-    </section>
   )
 }

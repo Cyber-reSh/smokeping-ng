@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from './App'
-import { FakeResizeObserver } from './test-api'
+import { FakeResizeObserver, pick } from './test-api'
 
 // A small network: two folders, hosts that answer, lose packets, stay silent or have no rounds yet.
 const targets = [
@@ -95,6 +95,35 @@ describe('the start page', () => {
   })
 })
 
+describe('the filter and range of the start page', () => {
+  it('counts the hosts per state and shows only the chosen state', async () => {
+    serve(troubled)
+    render(<App />)
+    const chips = await screen.findByRole('group', { name: 'Show hosts by state' })
+    const down = within(chips).getByRole('button', { name: /Down/ })
+    expect(down.textContent).toContain('1')
+    expect(within(chips).getByRole('button', { name: /All/ }).getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(down)
+    await waitFor(() => expect(location.search).toBe('?state=down'))
+    const list = await screen.findByRole('list', { name: 'Down' })
+    expect(within(list).getAllByRole('listitem').map((li) => li.textContent)).toEqual([expect.stringContaining('Quiet net')])
+    expect(within(screen.getByRole('main')).queryByText('Fine')).toBeNull()
+  })
+
+  it('asks for the series of the chosen range', async () => {
+    const calls = serve(troubled)
+    render(<App />)
+    await screen.findByRole('list', { name: 'Problems now' })
+    fireEvent.click(screen.getByRole('button', { name: '30 hours' }))
+    await waitFor(() => expect(location.search).toBe('?range=30h'))
+    await waitFor(() => {
+      const last = calls.filter((c) => c.url.includes('/series?')).at(-1)!
+      const q = new URL(last.url, 'http://x').searchParams
+      expect(Date.parse(q.get('to')!) - Date.parse(q.get('from')!)).toBeCloseTo(30 * 3600e3, -4)
+    })
+  })
+})
+
 describe('the list on the left', () => {
   it('marks a silent host as down and one without rounds as without data', async () => {
     serve(troubled)
@@ -112,14 +141,14 @@ describe('a folder', () => {
     history.pushState(null, '', '/targets/1')
     render(<App />)
     const list = await screen.findByRole('list', { name: 'Hosts in Internet' })
-    const names = within(list).getAllByRole('listitem').map((li) => li.querySelector('strong')?.textContent)
+    const names = within(list).getAllByRole('listitem').map((li) => li.querySelector('a p')?.textContent)
     expect(names).toEqual(['Quiet net', 'Lossy', 'Fine'])
   })
   it('moves a host into a folder picked from a list', async () => {
     const calls = serve(troubled)
     history.pushState(null, '', '/targets/10')
     render(<App />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Move' }))
+    await pick('More actions for Quiet net', 'Move')
     const dialog = await screen.findByRole('dialog', { name: 'Move Quiet net' })
     fireEvent.change(within(dialog).getByLabelText('Folder'), { target: { value: '2' } })
     fireEvent.submit(within(dialog).getByRole('button', { name: 'Move' }).closest('form') as HTMLFormElement)

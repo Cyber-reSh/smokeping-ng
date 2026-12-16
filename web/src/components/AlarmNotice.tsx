@@ -14,13 +14,15 @@ export function AlarmNotice({ alarms }: { alarms: ActiveAlert[] }) {
       <div class="mx-auto flex max-w-[1400px] flex-wrap items-center gap-x-1.5" role="status">
         <Icon name="alarms" class="mr-1" />
         <strong>{alarms.length === 1 ? t('1 alarm is active.') : t('{count} alarms are active.', { count: alarms.length })}</strong>{' '}
-        {shown.map((a, i) => (
-          <span key={`${a.ruleId}-${a.checkId}`}>
-            {i > 0 && ', '}
-            <a class="font-medium underline-offset-2 hover:underline" href={`/targets/${a.targetId}`} onClick={linkClick}>{a.targetName}</a>
-          </span>
-        ))}
-        {more > 0 && ' ' + t('and {count} more', { count: more })}
+        <span>
+          {shown.map((a, i) => (
+            <span key={`${a.ruleId}-${a.checkId}`}>
+              {i > 0 && ', '}
+              <a class="font-medium underline-offset-2 hover:underline" href={`/targets/${a.targetId}`} onClick={linkClick}>{a.targetName}</a>
+            </span>
+          ))}
+          {more > 0 && ' ' + t('and {count} more', { count: more })}
+        </span>
         <a class="ml-auto font-medium underline underline-offset-2" href="/alerts" onClick={linkClick}>{t('Open alarms')}</a>
       </div>
     </div>

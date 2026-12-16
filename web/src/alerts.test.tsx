@@ -56,7 +56,7 @@ describe('alarm notice and tree', () => {
   it('shows nothing while no alarm is active', async () => {
     serve({}, [])
     render(<App />)
-    await screen.findByText('Router')
+    await screen.findAllByText('Router')
     expect(screen.queryByText(/alarm is active|alarms are active/)).toBeNull()
   })
   it('marks the host and the folder above it', () => {

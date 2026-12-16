@@ -107,12 +107,14 @@ export const inputClass = 'h-9 w-full min-w-0 rounded-md border border-input bg-
 /** A label with its control, a help text and an error that says what to change. */
 export function Field({ label, help, error, children, class: cls }: { label: ComponentChildren; help?: ComponentChildren; error?: string; children: ComponentChildren; class?: string }) {
   return (
-    <label class={cn('block space-y-1.5', cls)}>
-      <span class="block text-sm font-medium">{label}</span>
-      {children}
-      {help && !error && <span class="block text-xs text-muted-foreground">{help}</span>}
-      {error && <span class="block text-xs text-bad" role="alert">{error}</span>}
-    </label>
+    <div class={cn('space-y-1.5', cls)}>
+      <label class="block space-y-1.5">
+        <span class="block text-sm font-medium">{label}</span>
+        {children}
+      </label>
+      {help && !error && <p class="text-xs text-muted-foreground">{help}</p>}
+      {error && <p class="text-xs text-bad" role="alert">{error}</p>}
+    </div>
   )
 }
 

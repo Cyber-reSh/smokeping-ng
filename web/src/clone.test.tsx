@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from './App'
-import { host, https, ping, prepare, serve, type Call } from './test-api'
+import { host, https, pick, ping, prepare, serve, type Call } from './test-api'
 
 const targets = [
   ...host,
@@ -41,7 +41,7 @@ afterEach(() => {
 })
 
 const cloneHost = async () => {
-  fireEvent.click(await screen.findByRole('button', { name: 'Clone host' }))
+  await pick(/More actions for/, 'Clone host')
   return screen.findByRole('dialog', { name: 'Clone host' })
 }
 
@@ -74,8 +74,9 @@ describe('cloning a host', () => {
     serveClone([ping])
     prepare('/targets/4')
     render(<App />)
-    await screen.findByRole('button', { name: 'Rename' })
-    expect(screen.queryByRole('button', { name: 'Clone host' })).toBeNull()
+    fireEvent.click(await screen.findByRole('button', { name: /More actions for/ }))
+    await screen.findByRole('menuitem', { name: 'Rename' })
+    expect(screen.queryByRole('menuitem', { name: 'Clone host' })).toBeNull()
   })
 })
 
