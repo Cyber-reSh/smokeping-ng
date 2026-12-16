@@ -5,6 +5,7 @@ import io
 import json
 import shutil
 import tempfile
+import time
 import unittest
 import xml.etree.ElementTree as ET
 from contextlib import redirect_stdout
@@ -44,6 +45,21 @@ class ServiceActionsTest(unittest.TestCase):
             code = mod.main(["stop"])
         self.assertEqual(code, 0)
         self.assertEqual(calls, [])
+
+    @unittest.skipUnless(shutil.which("sh"), "needs sh")
+    def test_start_returns_although_the_service_leaves_a_child_running(self):
+        # daemon(8) keeps running with the output of its caller; reading a pipe would wait for its end.
+        tmp = temp_dir(self)
+        script = tmp / "service.sh"
+        script.write_text("#!/bin/sh\n(sleep 10) &\necho \"Starting spng_agent.\"\n", newline="\n")
+        mod = load_agent_script(tmp, SERVICE_TIMEOUT_SECONDS="3", PATH_CONFIG=(tmp / "etc" / "agent.conf").as_posix(),
+                                PATH_CHECK_DIR=(tmp / "check").as_posix())
+        mod.SERVICE_COMMAND = [shutil.which("sh"), script.as_posix()]
+        started = time.monotonic()
+        code, output = mod.service("start")
+        self.assertLess(time.monotonic() - started, 2.5)
+        self.assertEqual(code, 0)
+        self.assertIn("Starting spng_agent.", output)
 
     def test_service_calls_wait_as_long_as_the_setting_says(self):
         mod = load_agent_script(temp_dir(self), SERVICE_TIMEOUT_SECONDS="7")
@@ -88,10 +104,10 @@ class PageTimingTest(unittest.TestCase):
 
 class LogPathTest(unittest.TestCase):
     def test_log_path_comes_from_the_syslog_template(self):
-        self.assertNotIn("PATH_LOG", build.SETTINGS)
+        self.assertNotIn("PATH_LOG_DIR", build.SETTINGS)
         names = [p.stem for p in (build.SOURCE / "opnsense/service/templates/OPNsense/Syslog/local").glob("*.conf")]
         self.assertEqual(len(names), 1)
-        self.assertEqual(build.derived_values()["PATH_LOG"], "/var/log/%s/latest.log" % names[0])
+        self.assertEqual(build.derived_values()["PATH_LOG_DIR"], "/var/log/%s" % names[0])
         menu = source("opnsense/mvc/app/models/OPNsense/SpngAgent/Menu/Menu.xml")
         self.assertIn("/ui/diagnostics/log/core/%s" % names[0], menu)
 

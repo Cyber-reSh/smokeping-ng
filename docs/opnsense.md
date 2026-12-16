@@ -88,7 +88,7 @@ To replace a token, add the path anew on the server (or delete it and add it aga
 
 | What | Where |
 |---|---|
-| Log | **Services > Smokeping-ng Agent > Log File**, or the box at the bottom of the page. The file is `/var/log/spngagent/latest.log`. |
+| Log | **Services > Smokeping-ng Agent > Log File**, or the box at the bottom of the page. OPNsense writes one file a day to `/var/log/spngagent/`. |
 | Configuration | `/usr/local/etc/spng/agent.conf`, written from the settings of the page. Changes in the file are overwritten. |
 | State for the page | `/var/run/spng-agent/status.json` (holds no token). |
 | Service | `service spng_agent status`, also listed under **System > Diagnostics > Services**. |
