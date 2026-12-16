@@ -26,16 +26,19 @@ type Trace struct {
 	Error        string
 	Reached      bool
 	Hops         []byte
+	PathID       int64  // the path the trace measured over; 0 when saved means the path Server
+	PathName     string // read only: the name of the path, empty when it was deleted
 }
 
-const traceColumns = "id, target_id, alert_event_id, at, source, address, status, error, reached, hops"
+const traceColumns = "id, target_id, alert_event_id, at, source, address, status, error, reached, hops, path_id, " +
+	"COALESCE((SELECT name FROM paths WHERE paths.id = traces.path_id), '')"
 
 func scanTrace(row rowScanner) (Trace, error) {
 	var t Trace
 	var at int64
 	var reached int
 	var hops string
-	if err := row.Scan(&t.ID, &t.TargetID, &t.AlertEventID, &at, &t.Source, &t.Address, &t.Status, &t.Error, &reached, &hops); err != nil {
+	if err := row.Scan(&t.ID, &t.TargetID, &t.AlertEventID, &at, &t.Source, &t.Address, &t.Status, &t.Error, &reached, &hops, &t.PathID, &t.PathName); err != nil {
 		return Trace{}, err
 	}
 	t.At = time.UnixMilli(at).UTC()
@@ -49,9 +52,12 @@ func (s *Store) SaveTrace(ctx context.Context, t Trace) (int64, error) {
 	if len(t.Hops) == 0 {
 		t.Hops = []byte("[]")
 	}
+	if t.PathID == 0 {
+		t.PathID = ServerPathID
+	}
 	res, err := s.db.ExecContext(ctx,
-		"INSERT INTO traces (target_id, alert_event_id, at, source, address, status, error, reached, hops) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-		t.TargetID, t.AlertEventID, t.At.UnixMilli(), t.Source, t.Address, t.Status, t.Error, boolInt(t.Reached), string(t.Hops))
+		"INSERT INTO traces (target_id, alert_event_id, at, source, address, status, error, reached, hops, path_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		t.TargetID, t.AlertEventID, t.At.UnixMilli(), t.Source, t.Address, t.Status, t.Error, boolInt(t.Reached), string(t.Hops), t.PathID)
 	if err != nil {
 		return 0, err
 	}

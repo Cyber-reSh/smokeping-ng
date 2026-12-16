@@ -43,6 +43,9 @@ type pair struct {
 	target      string
 	targetID    int64
 	kind        string // the kind of the check, which decides how the messages call what was sent
+	pathName    string // the path of the row; empty for a check that measures one path only
+	pathGroup   int64  // the check of the row when it measures two or more paths
+	pathCount   int
 	sig         string
 	active      bool
 	since       time.Time
@@ -114,6 +117,18 @@ func (e *Engine) Reload(ctx context.Context) error {
 	for _, c := range checks {
 		checkByID[c.ID] = c
 	}
+	paths, err := e.st.ListPaths(ctx)
+	if err != nil {
+		return err
+	}
+	groups, err := e.st.ListPathGroups(ctx)
+	if err != nil {
+		return err
+	}
+	pathName := make(map[int64]string, len(paths))
+	for _, p := range paths {
+		pathName[p.ID] = p.Name
+	}
 	pathOf := func(id int64) string { return TargetPath(byID, id) }
 	within := func(id, ancestor int64) bool { // the target is the ancestor or lies below it
 		for id != 0 {
@@ -136,22 +151,38 @@ func (e *Engine) Reload(ctx context.Context) error {
 	e.mu.Lock()
 	byChk := map[int64][]*ruleRef{}
 	next := map[pairKey]*pair{}
-	for _, c := range checks {
-		t, ok := byID[c.TargetID]
-		if !ok || t.Kind != store.KindHost || !c.Enabled {
+	for _, row := range checks {
+		t, ok := byID[row.TargetID]
+		if !ok || t.Kind != store.KindHost || !row.Enabled {
 			continue
+		}
+		// A path row is watched like its check: same kind, same label, and the name of its path at the end.
+		c, pathID := row, store.ServerPathID
+		if row.ParentID != 0 {
+			parent, known := checkByID[row.ParentID]
+			if !known || !parent.Enabled {
+				continue
+			}
+			c, pathID = parent, row.PathID
+		} else if !store.ServerSelected(row.Selection, groups) {
+			continue // the check measures over other paths only; their rows carry the alarms
 		}
 		name := pathOf(c.TargetID)
 		if c.Kind != "icmp" { // a ping keeps the plain path of its host, every other kind adds its label
 			name += " / " + config.CheckLabel(c.Kind, c.Settings, t.Address)
+		}
+		via, group, count := "", int64(0), len(store.SelectedPaths(c.Selection, groups))
+		if count > 1 {
+			via, group = pathName[pathID], c.ID
+			name += " via " + via
 		}
 		for _, r := range rules {
 			if !r.Enabled || (r.TargetID != 0 && !within(c.TargetID, r.TargetID)) || (r.CheckKind != "" && r.CheckKind != c.Kind) {
 				continue
 			}
 			ref := &ruleRef{rule: r, sig: sigOf(r)}
-			byChk[c.ID] = append(byChk[c.ID], ref)
-			k := pairKey{r.ID, c.ID}
+			byChk[row.ID] = append(byChk[row.ID], ref)
+			k := pairKey{r.ID, row.ID}
 			p := e.pairs[k]
 			if p == nil {
 				p = &pair{}
@@ -160,6 +191,7 @@ func (e *Engine) Reload(ctx context.Context) error {
 				p.over, p.under = 0, 0
 			}
 			p.rule, p.sig, p.target, p.targetID, p.kind = r, ref.sig, name, c.TargetID, c.Kind
+			p.pathName, p.pathGroup, p.pathCount = via, group, count
 			next[k] = p
 		}
 	}
@@ -211,7 +243,7 @@ func (e *Engine) Reload(ctx context.Context) error {
 
 	for _, en := range ended {
 		ev := store.AlertEvent{At: e.now().UTC(), Kind: store.EventCleared, RuleID: en.key.rule, RuleName: en.rule, TargetID: en.tid, TargetName: en.target,
-			Message: fmt.Sprintf("The alarm on %q ended because %s.", en.target, en.reason)}
+			Message: fmt.Sprintf("The alarm on %q ended because %s.", en.target, en.reason), CheckID: en.key.check}
 		id, err := e.st.ClearAlert(ctx, en.key.rule, en.key.check, ev)
 		if err != nil {
 			e.log.Error("an alarm could not be ended", "rule", en.key.rule, "check", en.key.check, "problem", err.Error())
@@ -275,16 +307,21 @@ func (e *Engine) Observe(r store.Round) {
 		target    string
 		targetID  int64
 		eventTime time.Time
+		pathName  string
+		pathGroup int64
+		pathCount int
 	}
 	var writes []write
 	for _, c := range changes {
-		writes = append(writes, write{change: c, rule: c.p.rule, target: c.p.target, targetID: c.p.targetID, eventTime: e.now().UTC()})
+		writes = append(writes, write{change: c, rule: c.p.rule, target: c.p.target, targetID: c.p.targetID, eventTime: e.now().UTC(),
+			pathName: c.p.pathName, pathGroup: c.p.pathGroup, pathCount: c.p.pathCount})
 	}
 	e.mu.Unlock()
 
 	ctx := context.Background()
 	for _, w := range writes {
-		ev := store.AlertEvent{At: w.eventTime, RuleID: w.rule.ID, RuleName: w.rule.Name, TargetID: w.targetID, TargetName: w.target, Value: w.value, Message: w.message}
+		ev := store.AlertEvent{At: w.eventTime, RuleID: w.rule.ID, RuleName: w.rule.Name, TargetID: w.targetID, TargetName: w.target, Value: w.value, Message: w.message,
+			CheckID: r.CheckID, PathName: w.pathName, PathGroup: w.pathGroup, PathCount: w.pathCount}
 		var err error
 		if w.raised {
 			ev.Kind = store.EventRaised
