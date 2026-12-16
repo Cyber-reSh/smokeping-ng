@@ -4,7 +4,7 @@ import { CHECK_KINDS, CHECK_PRESETS, DNS_TYPES } from '../defaults'
 import { fieldsOf, KIND_FIELDS, resultText, settingsOf, type Fields } from '../checks'
 import { fmtMs } from '../graph/legend'
 import { t } from '../i18n'
-import { useApp } from '../state'
+import { pathOf, useApp } from '../state'
 import { Alert } from './Alert'
 
 const VERSIONS: Array<{ id: string; label: string }> = [
@@ -35,17 +35,23 @@ interface Props {
   target: Target
   /** The check to edit; a missing one means a new check. */
   check?: Check
+  /** A check to copy: the form starts with its values and saves a new check on the chosen host. */
+  source?: Check
   /** The global settings, for the hints under the fields. */
   globals: SettingItem[]
   onClose: () => void
 }
 
 /** Adds a check or edits one: the kind, the fields of the kind with the global setting each follows, a test round. */
-export function CheckForm({ target, check, globals, onClose }: Props) {
+export function CheckForm({ target, check, source, globals, onClose }: Props) {
   const app = useApp()
-  const [kind, setKind] = useState(check?.kind ?? 'icmp')
-  const [step, setStep] = useState(check?.stepSeconds ? String(check.stepSeconds) : '')
-  const [f, setF] = useState<Fields>(fieldsOf(check?.kind ?? 'icmp', check?.settings))
+  const start = check ?? source
+  const [kind, setKind] = useState(start?.kind ?? 'icmp')
+  const [step, setStep] = useState(start?.stepSeconds ? String(start.stepSeconds) : '')
+  const [f, setF] = useState<Fields>(fieldsOf(start?.kind ?? 'icmp', start?.settings))
+  const [hostId, setHostId] = useState(target.id)
+  const hosts = app.targets.filter((x) => x.kind === 'host')
+  const onHost = hosts.find((x) => x.id === hostId) ?? target
   const [error, setError] = useState<unknown>(null)
   const [result, setResult] = useState<CheckTestResult | null>(null)
   const [busy, setBusy] = useState(false)
@@ -92,6 +98,7 @@ export function CheckForm({ target, check, globals, onClose }: Props) {
     void run(async () => {
       const body = { stepSeconds: stepNumber(), settings: settingsOf(kind, f) }
       if (check) await api.patchCheck(check.id, body)
+      else if (source) await api.createCheck(hostId, { kind, ...body, copyFrom: source.id })
       else await api.createCheck(target.id, { kind, ...body })
       await app.reload()
       onClose()
@@ -100,7 +107,7 @@ export function CheckForm({ target, check, globals, onClose }: Props) {
   const test = () => {
     setResult(null)
     void run(async () => {
-      setResult(await api.testCheck({ targetId: target.id, checkId: check?.id, kind, settings: settingsOf(kind, f) }))
+      setResult(await api.testCheck({ targetId: source ? hostId : target.id, checkId: (check ?? source)?.id, kind, settings: settingsOf(kind, f) }))
     })
   }
   const clear = () => run(async () => {
@@ -142,7 +149,8 @@ export function CheckForm({ target, check, globals, onClose }: Props) {
 
   return (
     <form class="check-form" aria-label={t('Check settings')} onSubmit={save} noValidate>
-      {!check && (
+      {source && <h3>{t('Copy of {label}', { label: source.label })}</h3>}
+      {!check && !source && (
         <div class="presets">
           <span class="muted small">{t('Start from')}</span>
           {CHECK_PRESETS.map((p) => <button type="button" key={p.id} onClick={() => preset(p.id)}>{t(p.label)}</button>)}
@@ -150,9 +158,17 @@ export function CheckForm({ target, check, globals, onClose }: Props) {
       )}
       <p class="muted small">{t('Leave a field empty to follow the global setting named under it. Changes apply from the next round.')}</p>
       <div class="check-grid">
+        {source && (
+          <div class="field">
+            <label for="check-host">{t('Host')}</label>
+            <select id="check-host" value={hostId} onChange={(e) => { setHostId(Number((e.currentTarget as HTMLSelectElement).value)); setResult(null) }}>
+              {hosts.map((h) => <option key={h.id} value={h.id}>{pathOf(app.targets, h.id)}</option>)}
+            </select>
+          </div>
+        )}
         <div class="field">
           <label for="check-kind">{t('Kind')}</label>
-          <select id="check-kind" value={kind} disabled={!!check} onChange={(e) => changeKind((e.currentTarget as HTMLSelectElement).value)}>
+          <select id="check-kind" value={kind} disabled={!!check || !!source} onChange={(e) => changeKind((e.currentTarget as HTMLSelectElement).value)}>
             {CHECK_KINDS.map((k) => <option key={k.id} value={k.id}>{t(k.label)}</option>)}
           </select>
         </div>
@@ -164,7 +180,7 @@ export function CheckForm({ target, check, globals, onClose }: Props) {
         {number('port', t('Port'), { min: 1, max: 65535, placeholder: kind === 'http' ? (f.scheme === 'http' ? '80' : '443') : '22' })}
         {text('path', t('Path'), { placeholder: '/' })}
         {choice('method', t('Method'), plain(METHODS))}
-        {text('name', t('Name'), { placeholder: target.address })}
+        {text('name', t('Name'), { placeholder: onHost.address })}
         {choice('type', t('Record type'), plain(DNS_TYPES))}
         {text('server', t('Server'), { placeholder: '192.0.2.53' })}
         {text('expect', t('Expected value'), { placeholder: '192.0.2.10' })}

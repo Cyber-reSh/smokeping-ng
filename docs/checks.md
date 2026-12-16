@@ -122,6 +122,22 @@ service you configured them for.
 Back up `secret.key` together with the database. A lost key makes the saved headers unreadable; the check then says
 so and you enter the headers again.
 
+## Cloning
+
+Cloning exists since version @@VERSION@@.
+
+**Clone host** on the page of a host asks for an address, a name and a folder. The new host gets a copy of every
+check of the source with its step, its switch and its own settings, headers included, and a copy of every alert rule
+that names the source host. The copy lands in the folder of the source unless you choose another one; an empty name
+becomes the address. Measurements, active alarms, the alarm history and path traces stay with the source.
+
+A DNS check whose own name equals the address of the source, and an HTTP check whose server name equals it, ask for
+the new address in the copy. Every other value stays as it is.
+
+**Clone** on the card of a check opens the form with the values of that check. Choose the host the copy belongs to,
+change what differs and save. Saved header values stay masked; the server takes them from the source when it saves
+the copy, and the test button uses them too.
+
 ## Protection of targets
 
 `target.allowed_networks` applies to every connection of the TCP, HTTP and DNS checks: to the first one, to every
@@ -141,7 +157,8 @@ The expiry date of a certificate is shown on the card and does not raise an alar
 
 | Method and path | What it does |
 | --- | --- |
-| `POST /api/v1/targets/{id}/checks` | Add a check: `{"kind": "tcp", "stepSeconds": 0, "settings": {"port": 22}}`. |
+| `POST /api/v1/targets/{id}/checks` | Add a check: `{"kind": "tcp", "stepSeconds": 0, "settings": {"port": 22}}`. Add `copyFrom` with the number of a check of the same kind to keep its saved header values in a copy. |
+| `POST /api/v1/targets/{id}/clone` | Clone a host: `{"address": "192.0.2.9", "name": "", "parentId": 4}`; `name` and `parentId` are optional. The answer holds `target`, `checks` and `rules`. |
 | `PATCH /api/v1/checks/{id}` | Change `stepSeconds`, `enabled` or `settings`; `settings` replaces all own settings. |
 | `DELETE /api/v1/checks/{id}` | Delete a check with its measurements. |
 | `POST /api/v1/checks/test` | Measure one round without saving: `{"targetId": 2, "kind": "tcp", "settings": {"port": 22}}`. Add `checkId` to keep the saved headers of a check. The answer holds `sent`, `rtts`, `lossPercent`, `note` and `certExpires`. |

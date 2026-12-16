@@ -20,7 +20,7 @@ interface Props {
 export function Checks({ target, selectedId, from, to, onSelect }: Props) {
   const app = useApp()
   const checks = app.checks.filter((c) => c.targetId === target.id)
-  const [editing, setEditing] = useState<Check | 'new' | null>(null)
+  const [editing, setEditing] = useState<Check | 'new' | { clone: Check } | null>(null)
   const [globals, setGlobals] = useState<SettingItem[]>([])
   useEffect(() => { api.settings().then((r) => setGlobals(r.settings)).catch(() => setGlobals([])) }, [])
 
@@ -29,7 +29,9 @@ export function Checks({ target, selectedId, from, to, onSelect }: Props) {
   const close = () => setEditing(null)
   return (
     <section class="checks" aria-label={t('Checks')}>
-      {editing && <CheckForm key={editing === 'new' ? 'new' : editing.id} target={target} check={editing === 'new' ? undefined : editing} globals={globals} onClose={close} />}
+      {editing === 'new' && <CheckForm key="new" target={target} globals={globals} onClose={close} />}
+      {editing && editing !== 'new' && 'clone' in editing && <CheckForm key={`clone-${editing.clone.id}`} target={target} source={editing.clone} globals={globals} onClose={close} />}
+      {editing && editing !== 'new' && !('clone' in editing) && <CheckForm key={editing.id} target={target} check={editing} globals={globals} onClose={close} />}
       <div class="check-cards">
         {checks.map((c) => (
           <CheckCard
@@ -42,6 +44,7 @@ export function Checks({ target, selectedId, from, to, onSelect }: Props) {
             certWarnDays={certWarnDays}
             onSelect={() => onSelect(c.id)}
             onEdit={() => setEditing(c)}
+            onClone={() => setEditing({ clone: c })}
           />
         ))}
       </div>
