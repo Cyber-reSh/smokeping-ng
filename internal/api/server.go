@@ -243,9 +243,12 @@ func (s *server) apiFallback(w http.ResponseWriter, r *http.Request) {
 	writeError(w, r, notFound(fmt.Sprintf("There is no API endpoint at %s.", r.URL.Path)))
 }
 
-// decode reads a JSON request body of at most 1 MiB.
+// maxBodyBytes is the largest JSON request body the API reads: 1 MiB.
+const maxBodyBytes = 1 << 20
+
+// decode reads a JSON request body of at most maxBodyBytes.
 func decode(w http.ResponseWriter, r *http.Request, v any) error {
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(v); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(v); err != nil {
 		var tooBig *http.MaxBytesError
 		if errors.As(err, &tooBig) {
 			return apperr.New("request_too_large", "The request is larger than 1 MB.", "Send less data per request, for example split a long import list into several parts.")

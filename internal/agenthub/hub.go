@@ -35,6 +35,10 @@ type Job struct {
 
 // Jobs is the answer to an agent that asks for its work. The settings of the agents travel with it, so that they are
 // changed in one place, on the server.
+// DefaultMaxBatchBytes is the largest delivery the server asks of an agent: half of the 1 MiB the API reads per
+// request, so that a long buffer after an outage goes out in parts the server takes.
+const DefaultMaxBatchBytes = 512 << 10
+
 type Jobs struct {
 	Jobs            []Job      `json:"jobs"`
 	Traces          []TraceJob `json:"traces"`
@@ -43,6 +47,7 @@ type Jobs struct {
 	PushSeconds     int        `json:"pushSeconds"`
 	BufferHours     int        `json:"bufferHours"`
 	ServerTime      time.Time  `json:"serverTime"`
+	MaxBatchBytes   int        `json:"maxBatchBytes"`
 }
 
 // Round is one round an agent measured. Problem says why a round could not run or why every packet was lost; a
@@ -169,7 +174,8 @@ func (h *Hub) Jobs(ctx context.Context, p store.Path, version string) (Jobs, err
 		byID[c.ID] = c
 	}
 	out := Jobs{Jobs: []Job{}, Traces: h.traces.take(p.ID), AllowedNetworks: v.List("target.allowed_networks"),
-		PollSeconds: v.Int("agent.poll_seconds"), PushSeconds: v.Int("agent.push_seconds"), BufferHours: v.Int("agent.buffer_hours"), ServerTime: now}
+		PollSeconds: v.Int("agent.poll_seconds"), PushSeconds: v.Int("agent.push_seconds"), BufferHours: v.Int("agent.buffer_hours"), ServerTime: now,
+		MaxBatchBytes: DefaultMaxBatchBytes}
 	if out.AllowedNetworks == nil {
 		out.AllowedNetworks = []string{}
 	}
@@ -223,21 +229,16 @@ func (h *Hub) Accept(ctx context.Context, p store.Path, b Batch) (Accepted, erro
 	if err := h.st.NoteAgentContact(ctx, p.ID, now, b.Version, ""); err != nil {
 		return Accepted{}, err
 	}
-	checks, err := h.st.ListChecks(ctx)
+	counts, err := h.counts(ctx, p)
 	if err != nil {
 		return Accepted{}, err
-	}
-	own := map[int64]bool{}
-	for _, c := range checks {
-		if c.ParentID != 0 && c.PathID == p.ID {
-			own[c.ID] = true
-		}
 	}
 	var res Accepted
 	var keep []store.Round
 	var live []store.Round
 	for _, r := range b.Rounds {
-		if !own[r.CheckID] {
+		count, own := counts[r.CheckID]
+		if !own || !plausible(r, count, now.Add(limit)) {
 			res.Dropped++
 			continue
 		}
@@ -253,7 +254,7 @@ func (h *Hub) Accept(ctx context.Context, p store.Path, b Batch) (Accepted, erro
 		}
 	}
 	if res.Dropped > 0 {
-		h.log.Warn("An agent delivered rounds of checks it does not measure; they were dropped.", "path", p.Name, "dropped", res.Dropped)
+		h.log.Warn("An agent delivered rounds of checks it does not measure, or rounds that cannot be true; they were dropped.", "path", p.Name, "dropped", res.Dropped)
 	}
 	if len(keep) > 0 {
 		if err := h.st.AppendRounds(ctx, keep); err != nil {
@@ -323,4 +324,55 @@ func (h *Hub) Watch(ctx context.Context) {
 			h.CheckOffline(ctx)
 		}
 	}
+}
+
+// counts returns the rows of the agent of p with the number of packets a round of each sends.
+func (h *Hub) counts(ctx context.Context, p store.Path) (map[int64]int, error) {
+	checks, err := h.st.ListChecks(ctx)
+	if err != nil {
+		return nil, err
+	}
+	targets, err := h.st.ListTargets(ctx)
+	if err != nil {
+		return nil, err
+	}
+	hosts := map[int64]string{}
+	for _, t := range targets {
+		hosts[t.ID] = t.Address
+	}
+	byID := make(map[int64]store.Check, len(checks))
+	for _, c := range checks {
+		byID[c.ID] = c
+	}
+	out := map[int64]int{}
+	for _, row := range checks {
+		if row.ParentID == 0 || row.PathID != p.ID {
+			continue
+		}
+		parent, ok := byID[row.ParentID]
+		if !ok {
+			continue
+		}
+		opts, err := h.opts.JobOptions(parent.Kind, hosts[row.TargetID], parent.Settings)
+		if err != nil {
+			out[row.ID] = 0 // the check cannot run: only rounds without packets fit
+			continue
+		}
+		out[row.ID] = opts.Count
+	}
+	return out, nil
+}
+
+// plausible says whether a round can be true: no more packets than its check sends, no more answers than packets,
+// no negative times and no time after latest.
+func plausible(r Round, count int, latest time.Time) bool {
+	if r.Sent < 0 || r.Sent > count || len(r.RTTs) > r.Sent || r.At.After(latest) {
+		return false
+	}
+	for _, v := range r.RTTs {
+		if v < 0 {
+			return false
+		}
+	}
+	return true
 }

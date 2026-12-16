@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/netip"
 	"strings"
@@ -256,5 +257,44 @@ func TestARefusedTokenIsLoggedAndPollingGoesOn(t *testing.T) {
 	waitFor(t, "loops waiting", func() bool { return clock.PendingTimers() == 2 })
 	if p := r.Problem(); !strings.Contains(p, "token") {
 		t.Errorf("problem = %q, want the reason", p)
+	}
+}
+
+func TestDeliveriesStayBelowTheLimitOfTheServer(t *testing.T) {
+	srv := &fakeServer{jobs: agenthub.Jobs{Jobs: []agenthub.Job{}, BufferHours: 24, MaxBatchBytes: 3000}}
+	r := NewRunner(srv, nil, nil, nil, scheduler.NewFakeClock(t0), "1")
+	var wg sync.WaitGroup
+	r.refresh(context.Background(), &wg)
+	rtts := make([]float64, 50)
+	for i := range rtts {
+		rtts[i] = 12.3456789
+	}
+	for i := range 10 {
+		r.buf.Add(agenthub.Round{CheckID: 7, At: t0.Add(time.Duration(i) * time.Second), Sent: 50, RTTs: rtts})
+	}
+	r.deliver(context.Background())
+	total := 0
+	for _, b := range srv.batches {
+		raw, _ := json.Marshal(b)
+		if len(raw) > 3000 {
+			t.Errorf("a delivery of %d bytes, want at most 3000", len(raw))
+		}
+		total += len(b.Rounds)
+	}
+	if total != 10 || len(srv.batches) < 2 || r.buffered() != 0 {
+		t.Errorf("%d rounds in %d deliveries, %d left; want all 10 in parts", total, len(srv.batches), r.buffered())
+	}
+}
+
+func TestTheAllowListLeavesDNSChecksToTheResolver(t *testing.T) {
+	g, err := LocalGuard([]string{"192.0.2.0/24"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &probe.Fake{Results: []probe.Result{{Sent: 1, RTTs: []time.Duration{time.Millisecond}}}}
+	// A DNS check asks its resolver for the name; the guard applies to the resolver inside the probe.
+	r := measure(context.Background(), map[string]probe.Probe{"dns": f}, agenthub.Job{ID: 4, Kind: "dns", Address: "198.51.100.1", Options: probe.Options{Count: 1}}, nil, g, t0)
+	if f.Calls() != 1 || r.Sent != 1 || r.Problem != "" {
+		t.Errorf("round = %+v after %d probes, want the probe to decide", r, f.Calls())
 	}
 }

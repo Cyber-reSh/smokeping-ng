@@ -269,3 +269,46 @@ func TestATraceRunsOnTheAgent(t *testing.T) {
 		t.Errorf("the trace was handed out twice: %+v", again.Traces)
 	}
 }
+
+func TestRoundsThatCannotBeTrueAreDropped(t *testing.T) {
+	f := newFixture(t, nil)
+	_, row := f.check("icmp", nil)
+	count := f.hub.jobOf(t, f.path(), row.ID).Options.Count
+	res, err := f.hub.Accept(context.Background(), f.path(), Batch{SentAt: t0, Rounds: []Round{
+		{CheckID: row.ID, At: t0, Sent: count + 1},                                      // more pings than the check sends
+		{CheckID: row.ID, At: t0.Add(time.Second), Sent: 2, RTTs: []float64{1, 2, 3}},   // more answers than pings
+		{CheckID: row.ID, At: t0.Add(2 * time.Second), Sent: 2, RTTs: []float64{-1}},    // a negative time
+		{CheckID: row.ID, At: t0.Add(5 * time.Minute), Sent: 2, RTTs: []float64{1}},     // from the future
+		{CheckID: row.ID, At: t0.Add(-time.Second), Sent: count, RTTs: []float64{1, 2}}, // a real round
+	}})
+	if err != nil || res.Accepted != 1 || res.Dropped != 4 {
+		t.Errorf("result = %+v, %v; want 1 accepted, 4 dropped", res, err)
+	}
+	if stored, _ := f.st.Rounds(context.Background(), row.ID, t0.Add(-time.Hour), t0.Add(time.Hour)); len(stored) != 1 {
+		t.Errorf("stored %d rounds, want only the real one", len(stored))
+	}
+}
+
+func TestJobsNameTheLargestDelivery(t *testing.T) {
+	f := newFixture(t, nil)
+	jobs, err := f.hub.Jobs(context.Background(), f.path(), "1")
+	if err != nil || jobs.MaxBatchBytes != DefaultMaxBatchBytes {
+		t.Errorf("max batch = %d, %v; want %d", jobs.MaxBatchBytes, err, DefaultMaxBatchBytes)
+	}
+}
+
+// jobOf returns the job the agent of p gets for one row.
+func (h *Hub) jobOf(t *testing.T, p store.Path, id int64) Job {
+	t.Helper()
+	jobs, err := h.Jobs(context.Background(), p, "1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, j := range jobs.Jobs {
+		if j.ID == id {
+			return j
+		}
+	}
+	t.Fatalf("no job for row %d in %+v", id, jobs.Jobs)
+	return Job{}
+}

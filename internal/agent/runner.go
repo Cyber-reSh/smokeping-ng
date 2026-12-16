@@ -17,9 +17,6 @@ import (
 	"github.com/brightcolor/smokeping-ng/internal/trace"
 )
 
-// batchSize is the most rounds one delivery carries, so that a long buffer goes out in parts the server takes.
-const batchSize = 500
-
 type running struct {
 	sig    string
 	cancel context.CancelFunc
@@ -41,6 +38,7 @@ type Runner struct {
 	poll    time.Duration
 	push    time.Duration
 	keep    time.Duration
+	most    int // largest delivery in bytes, from the server
 	server  probe.Guard
 	jobs    map[int64]*running
 	problem string
@@ -50,7 +48,7 @@ type Runner struct {
 // allows. The intervals start at the defaults of the settings and follow the server from its first answer.
 func NewRunner(srv Server, probes map[string]probe.Probe, tracer trace.Tracer, local probe.Guard, clock scheduler.Clock, version string) *Runner {
 	return &Runner{srv: srv, probes: probes, tracer: tracer, local: local, clock: clock, version: version, log: slog.Default(),
-		poll: 15 * time.Second, push: 10 * time.Second, keep: 24 * time.Hour, jobs: map[int64]*running{}}
+		poll: 15 * time.Second, push: 10 * time.Second, keep: 24 * time.Hour, most: agenthub.DefaultMaxBatchBytes, jobs: map[int64]*running{}}
 }
 
 // Problem returns the latest reason the agent could not reach or use the server; empty when all is well.
@@ -134,6 +132,9 @@ func (r *Runner) refresh(ctx context.Context, wg *sync.WaitGroup) {
 		r.push = time.Duration(jobs.PushSeconds) * time.Second
 	}
 	r.keep = time.Duration(jobs.BufferHours) * time.Hour
+	if jobs.MaxBatchBytes > 0 {
+		r.most = jobs.MaxBatchBytes
+	}
 	if gerr == nil {
 		r.server = guard
 	}
@@ -209,23 +210,43 @@ func (r *Runner) pushLoop(ctx context.Context) {
 	}
 }
 
-// deliver sends the buffer in parts. A part that fails goes back, marked late, and waits for the next try.
+// deliver sends the buffer in parts no larger than the server takes. When a part fails, it and the rest go back,
+// marked late, and wait for the next try.
 func (r *Runner) deliver(ctx context.Context) {
 	r.mu.Lock()
-	keep := r.keep
+	keep, most := r.keep, r.most
 	r.mu.Unlock()
 	if n := r.buf.Trim(r.clock.Now(), keep); n > 0 {
 		r.log.Warn("Rounds waited longer than agent.buffer_hours and were dropped.", "rounds", n)
 	}
-	for r.buf.Len() > 0 {
-		batch := r.buf.Take(batchSize)
-		if _, err := r.srv.Push(ctx, agenthub.Batch{Version: r.version, SentAt: r.clock.Now().UTC(), Rounds: batch}); err != nil {
-			r.buf.Return(batch)
+	rest := r.buf.Take(r.buf.Len())
+	for len(rest) > 0 {
+		b := agenthub.Batch{Version: r.version, SentAt: r.clock.Now().UTC()}
+		b.Rounds, rest = part(b, rest, most)
+		if _, err := r.srv.Push(ctx, b); err != nil {
+			r.buf.Return(append(b.Rounds, rest...))
 			r.setProblem(err)
 			return
 		}
 		r.setProblem(nil)
 	}
+}
+
+// part takes rounds from the front while the batch stays within most bytes as JSON; it takes at least one round.
+func part(b agenthub.Batch, rounds []agenthub.Round, most int) ([]agenthub.Round, []agenthub.Round) {
+	b.Rounds = []agenthub.Round{}
+	envelope, _ := json.Marshal(b)
+	size := len(envelope)
+	n := 0
+	for n < len(rounds) {
+		raw, _ := json.Marshal(rounds[n])
+		if n > 0 && size+len(raw)+1 > most {
+			break
+		}
+		size += len(raw) + 1 // the comma between rounds
+		n++
+	}
+	return rounds[:n:n], rounds[n:]
 }
 
 func (r *Runner) runTrace(ctx context.Context, tj agenthub.TraceJob) {
@@ -259,7 +280,7 @@ func both(a, b probe.Guard) probe.Guard {
 	}
 }
 
-// checkAddress applies the allowed networks of the agent before a round, for every kind of check. A name that does
+// checkAddress applies the allowed networks of the agent to the address of a ping before a round. A name that does
 // not resolve is left to the probe, which reports it as an unreachable host.
 func checkAddress(ctx context.Context, address string, g probe.Guard) error {
 	if ip, err := netip.ParseAddr(address); err == nil {
@@ -285,7 +306,9 @@ func measure(ctx context.Context, probes map[string]probe.Probe, j agenthub.Job,
 		round.Problem = fmt.Sprintf("This agent cannot measure checks of the kind %q. Update the agent to the version of the server.", j.Kind)
 		return round
 	}
-	if local != nil {
+	// The ping has no connection the guard could watch, so its address is checked here. The other kinds apply the
+	// guard to every connection they make, for DNS to the resolver.
+	if local != nil && j.Kind == "icmp" {
 		if err := checkAddress(ctx, j.Address, local); err != nil {
 			round.Problem = err.Error()
 			return round

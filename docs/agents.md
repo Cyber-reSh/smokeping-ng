@@ -78,8 +78,10 @@ The agent measures ping, TCP, HTTP and DNS checks with the settings of the check
 server would. A check of the agent leaves from the agent's own address, so a source address of the check does not
 apply there.
 
-- **Allowed networks.** Every check of the agent stays inside the server setting `target.allowed_networks` and, when
-  set, inside the `allow` list of the agent. A check outside gets a gap and a note that names the address and the setting.
+- **Allowed networks.** TCP, HTTP and DNS checks of the agent stay inside the server setting
+  `target.allowed_networks`, as on the server. When the agent has an `allow` list, every check stays inside it too: a
+  ping checks the address of its host, the other kinds every connection they make (a DNS check the resolver). A check
+  outside gets a gap and a note that names the address and the setting.
 - **Checks with credentials.** An HTTP check with headers or a body can carry passwords or tokens. The agent skips
   such checks and the card says why, until **May run checks with credentials** is switched on at the path.
 - **Path traces.** When an alarm starts on a row of the agent, the server asks the agent to trace the route, so the
@@ -135,8 +137,8 @@ The agent itself sends `Authorization: Bearer <token>`:
 
 | Method and path | What it does |
 |---|---|
-| `GET /api/v1/agent/jobs` | The checks and traces of the agent, its allowed networks and the intervals. |
-| `POST /api/v1/agent/results` | Delivers rounds: `{"version", "sentAt", "rounds": [{"checkId", "at", "sent", "rtts", "problem", "late"}]}`. |
+| `GET /api/v1/agent/jobs` | The checks and traces of the agent, its allowed networks, the intervals and `maxBatchBytes`, the largest delivery the server takes. |
+| `POST /api/v1/agent/results` | Delivers rounds: `{"version", "sentAt", "rounds": [{"checkId", "at", "sent", "rtts", "problem", "late"}]}`. The server drops rounds of other paths and rounds that cannot be true (more packets than the check sends, more answers than packets, negative times, times in the future) and answers `{"accepted", "dropped"}`. |
 | `POST /api/v1/agent/traces` | Delivers the result of a trace. |
 
 Error codes: `agent_unauthorized` (401), `not_an_agent` (409, a token for a server path), `clock_skew` (422).

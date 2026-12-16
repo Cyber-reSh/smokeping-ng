@@ -203,3 +203,9 @@ func TestTheCredentialSwitchIsSavedAtThePath(t *testing.T) {
 		t.Errorf("patch = %d %v", resp.StatusCode, out)
 	}
 }
+
+func TestTheLargestDeliveryOfAnAgentFitsARequest(t *testing.T) {
+	if agenthub.DefaultMaxBatchBytes > maxBodyBytes {
+		t.Errorf("agents deliver up to %d bytes, the API reads %d", agenthub.DefaultMaxBatchBytes, maxBodyBytes)
+	}
+}
