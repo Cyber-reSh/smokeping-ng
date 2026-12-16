@@ -323,3 +323,23 @@ func TestJobsTellTheAllowedClockSkew(t *testing.T) {
 		t.Errorf("maxClockSkewSeconds = %d, want the setting 45", jobs.MaxClockSkewSeconds)
 	}
 }
+
+func TestMailChecksNeedTheCredentialsPermission(t *testing.T) {
+	for _, kind := range []string{"imap", "jmap"} {
+		f := newFixture(t, nil)
+		_, row := f.check(kind, map[string]any{"username": "u"})
+		jobs, _ := f.hub.Jobs(context.Background(), f.path(), "0.16.0")
+		if len(jobs.Jobs) != 0 {
+			t.Fatalf("%s: jobs = %+v, want none: a mail sign-in always carries credentials", kind, jobs.Jobs)
+		}
+		if note, _ := f.hub.LastError(row.ID); !strings.Contains(note, "credentials") {
+			t.Errorf("%s: note = %q, want the reason", kind, note)
+		}
+		if err := f.st.SetAgentCredentials(context.Background(), f.agent.ID, true); err != nil {
+			t.Fatal(err)
+		}
+		if jobs, _ = f.hub.Jobs(context.Background(), f.path(), "0.16.0"); len(jobs.Jobs) != 1 {
+			t.Errorf("%s: jobs = %+v, want the check once credentials are allowed", kind, jobs.Jobs)
+		}
+	}
+}

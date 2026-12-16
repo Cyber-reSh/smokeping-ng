@@ -467,6 +467,26 @@ func (s *Scheduler) kindOptions(kind, address string, settings map[string]any) (
 				UserAgent: strings.ReplaceAll(v.String("probe.http.user_agent"), "{version}", version),
 			},
 		}
+	case "imap", "jmap":
+		c := config.ResolveMail(kind, settings, v)
+		password, err := s.openPassword(c)
+		if err != nil {
+			return probe.Options{}, err
+		}
+		s.mu.Lock()
+		version := s.version
+		s.mu.Unlock()
+		o = probe.Options{
+			Count: c.Count, IPVersion: c.IPVersion, SourceAddress: c.SourceAddress,
+			PacketInterval: v.Duration("probe." + kind + ".interval_ms"), Timeout: v.Duration("probe." + kind + ".timeout_ms"),
+			Mail: &probe.MailLogin{
+				Port: c.Port, TLS: c.TLS, Path: c.Path, Auth: c.Auth, Username: c.Username, Password: password,
+				ServerName: c.ServerName, OpenMailbox: c.OpenMailbox, VerifyCertificate: c.VerifyCertificate,
+				FollowRedirects: c.FollowRedirects, MaxBodyBytes: v.Int("probe.http.max_body_kb") * 1024,
+				UserAgent:         strings.ReplaceAll(v.String("probe.http.user_agent"), "{version}", version),
+				PauseAfterRefusal: v.Duration("probe.mail.pause_after_refusal_minutes"),
+			},
+		}
 	case "dns":
 		c := config.ResolveDNS(settings, v)
 		o = probe.Options{
@@ -496,6 +516,27 @@ func (s *Scheduler) kindOptions(kind, address string, settings map[string]any) (
 		o.Guard = guard
 	}
 	return o, nil
+}
+
+// openPassword returns the password of a mail sign-in in plain form: as typed (a test run) or opened from the sealed
+// form (a saved check).
+func (s *Scheduler) openPassword(c config.MailCheck) (string, error) {
+	if c.PasswordSealed == "" {
+		return c.Password, nil
+	}
+	s.mu.Lock()
+	opener := s.secrets
+	s.mu.Unlock()
+	unreadable := apperr.New("password_unreadable", "The saved password of this check cannot be read with the current key file.",
+		"Restore the key file the password was saved with, or enter the password of the check again.")
+	if opener == nil {
+		return "", unreadable
+	}
+	plain, err := opener.Open(c.PasswordSealed)
+	if err != nil {
+		return "", unreadable
+	}
+	return plain, nil
 }
 
 // openHeaders returns the headers of an HTTP check as plain "Name: value" lines: the plain ones (a test run) and the

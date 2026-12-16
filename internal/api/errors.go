@@ -36,6 +36,8 @@ var statusByCode = map[string]int{
 	"invalid_dns_name":       http.StatusBadRequest,
 	"invalid_header":         http.StatusBadRequest,
 	"header_value_missing":   http.StatusBadRequest,
+	"password_missing":       http.StatusBadRequest,
+	"password_unreadable":    http.StatusBadRequest,
 	"unknown_check_kind":     http.StatusBadRequest,
 	"body_needs_post":        http.StatusBadRequest,
 	"copy_kind_mismatch":     http.StatusBadRequest,

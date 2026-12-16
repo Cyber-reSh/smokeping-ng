@@ -13,7 +13,7 @@ import (
 )
 
 func allKinds(f probe.Probe) map[string]probe.Probe {
-	return map[string]probe.Probe{"icmp": f, "tcp": f, "http": f, "dns": f}
+	return map[string]probe.Probe{"icmp": f, "tcp": f, "http": f, "dns": f, "imap": f, "jmap": f}
 }
 
 // addCheck adds a host with one check of the given kind and own settings.
@@ -273,5 +273,38 @@ func TestTestReportsAnUnresolvableNameAsALostRound(t *testing.T) {
 	}
 	if res.LossPercent != 100 || res.Note == "" {
 		t.Errorf("result = %+v, want everything lost with the reason", res)
+	}
+}
+
+func TestMailOptionsOpenThePassword(t *testing.T) {
+	f := &probe.Fake{Results: []probe.Result{ok3}}
+	e := newEnv(t, allKinds(f), map[string]string{"probe.mail.pause_after_refusal_minutes": "7", "probe.imap.timeout_ms": "4000", "probe.imap.count": "2"})
+	e.sched.SetVersion("9.9.9")
+	e.sched.SetSecrets(opener(func(s string) (string, error) {
+		if s != "sealed-pw" {
+			t.Errorf("opened %q, want the sealed password of the check", s)
+		}
+		return "plain-pw", nil
+	}))
+	e.addCheck(t, "imap", "192.0.2.25", map[string]any{"username": "probe@example.org", "passwordSealed": "sealed-pw", "openMailbox": "on", "tls": "starttls", "port": 143.0})
+	e.oneRound(t, f)
+	o := f.LastOptions()
+	m := o.Mail
+	if m == nil || m.Password != "plain-pw" || m.Username != "probe@example.org" || m.TLS != "starttls" || m.Port != 143 || !m.OpenMailbox || !m.VerifyCertificate {
+		t.Fatalf("sign-in = %+v, want the opened password and the own settings", m)
+	}
+	if m.PauseAfterRefusal != 7*time.Minute || o.Timeout != 4*time.Second || o.Count != 2 || m.UserAgent != "Smokeping-ng/9.9.9" {
+		t.Errorf("options = %+v, sign-in = %+v, want the settings 7 min, 4 s, 2", o, m)
+	}
+}
+
+func TestJMAPOptionsFollowTheSettings(t *testing.T) {
+	f := &probe.Fake{Results: []probe.Result{ok3}}
+	e := newEnv(t, allKinds(f), map[string]string{"probe.jmap.path": "/jmap/session", "probe.http.max_body_kb": "8"})
+	e.addCheck(t, "jmap", "mail.example.org", map[string]any{"auth": "bearer", "password": "tok"})
+	e.oneRound(t, f)
+	m := f.LastOptions().Mail
+	if m == nil || m.Path != "/jmap/session" || m.Auth != "bearer" || m.Password != "tok" || m.Port != 443 || m.MaxBodyBytes != 8*1024 {
+		t.Errorf("sign-in = %+v, want the path and the body limit of the settings", m)
 	}
 }
