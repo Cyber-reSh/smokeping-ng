@@ -78,6 +78,7 @@ var knownPaths = []*regexp.Regexp{
 	regexp.MustCompile(`^/api/v1/imports/(preview|rrd|rrd/match)$`),
 	regexp.MustCompile(`^/api/v1/checks/(\d+|test)$`),
 	regexp.MustCompile(`^/api/v1/targets/[^/]+/checks$`),
+	regexp.MustCompile(`^/api/v1/targets/[^/]+/clone$`),
 	regexp.MustCompile(`^/api/v1/alert-rules/[^/]+$`),
 	regexp.MustCompile(`^/api/v1/notification-channels/[^/]+$`),
 	regexp.MustCompile(`^/api/v1/targets/[^/]+$`),
@@ -113,6 +114,7 @@ func NewServer(d Deps) http.Handler {
 	mux.HandleFunc("PATCH /api/v1/targets/{id}", s.authed(s.patchTarget))
 	mux.HandleFunc("DELETE /api/v1/targets/{id}", s.authed(s.deleteTarget))
 	mux.HandleFunc("POST /api/v1/targets/{id}/checks", s.authed(s.addCheck))
+	mux.HandleFunc("POST /api/v1/targets/{id}/clone", s.authed(s.cloneTarget))
 	mux.HandleFunc("PATCH /api/v1/checks/{id}", s.authed(s.patchCheck))
 	mux.HandleFunc("DELETE /api/v1/checks/{id}", s.authed(s.deleteCheck))
 	mux.HandleFunc("POST /api/v1/checks/test", s.authed(s.testCheck))

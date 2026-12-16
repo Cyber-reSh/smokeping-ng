@@ -37,6 +37,7 @@ var statusByCode = map[string]int{
 	"header_value_missing":   http.StatusBadRequest,
 	"unknown_check_kind":     http.StatusBadRequest,
 	"body_needs_post":        http.StatusBadRequest,
+	"copy_kind_mismatch":     http.StatusBadRequest,
 	"request_too_large":      http.StatusRequestEntityTooLarge,
 	"unsupported_media_type": http.StatusUnsupportedMediaType,
 	"method_not_allowed":     http.StatusMethodNotAllowed,
