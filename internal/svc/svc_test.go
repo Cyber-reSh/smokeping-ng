@@ -284,3 +284,26 @@ func TestInstallPlanForAgent(t *testing.T) {
 		t.Errorf("windows = %+v", w)
 	}
 }
+
+func TestFreeBSDServicesRunAsRoot(t *testing.T) {
+	for _, o := range []Options{DefaultOptions("freebsd", "/tmp/spng"), DefaultAgentOptions("freebsd", "/tmp/spng", "")} {
+		if o.User != "" {
+			t.Errorf("%s on freebsd runs as %q; FreeBSD lets only root send pings", o.Name, o.User)
+		}
+		if o.Agent {
+			o.AgentConfig = "server = https://spng.example.org\ntoken = spng_test\n"
+		}
+		steps, err := InstallPlan(o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range steps {
+			if strings.Contains(s.Description, "system user") {
+				t.Errorf("plan creates a user on freebsd: %q", s.Description)
+			}
+		}
+	}
+	if l := DefaultOptions("linux", "/tmp/spng"); l.User != "spng" {
+		t.Errorf("linux keeps the user spng, got %q", l.User)
+	}
+}

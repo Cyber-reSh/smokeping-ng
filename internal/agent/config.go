@@ -17,6 +17,7 @@ type Config struct {
 	Server string
 	Token  string
 	Allow  []string // networks in CIDR notation; empty allows what the server allows
+	Status string   // path of the status file; empty writes none
 }
 
 // The keys of the configuration file and the environment variables that override them.
@@ -24,6 +25,7 @@ const (
 	EnvServer = "SPNG_AGENT_SERVER"
 	EnvToken  = "SPNG_AGENT_TOKEN"
 	EnvAllow  = "SPNG_AGENT_ALLOW"
+	EnvStatus = "SPNG_AGENT_STATUS"
 )
 
 func invalid(msg, hint string) error { return apperr.New("invalid_agent_config", msg, hint) }
@@ -59,8 +61,10 @@ func Parse(file string, getenv func(string) string, flags Config) (Config, error
 			c.Token = value
 		case "allow":
 			c.Allow = splitList(value)
+		case "status":
+			c.Status = value
 		default:
-			return Config{}, invalid(fmt.Sprintf("The agent configuration names the unknown setting %q in line %d.", key, n+1), "Use server, token and allow.")
+			return Config{}, invalid(fmt.Sprintf("The agent configuration names the unknown setting %q in line %d.", key, n+1), "Use server, token, allow and status.")
 		}
 	}
 	if v := getenv(EnvServer); v != "" {
@@ -71,6 +75,9 @@ func Parse(file string, getenv func(string) string, flags Config) (Config, error
 	}
 	if v := getenv(EnvAllow); v != "" {
 		c.Allow = splitList(v)
+	}
+	if v := getenv(EnvStatus); v != "" {
+		c.Status = v
 	}
 	if flags.Server != "" {
 		c.Server = flags.Server
@@ -115,6 +122,9 @@ func (c Config) Content() string {
 	fmt.Fprintf(&b, "server = %s\ntoken = %s\n", c.Server, c.Token)
 	if len(c.Allow) > 0 {
 		fmt.Fprintf(&b, "allow = %s\n", strings.Join(c.Allow, ", "))
+	}
+	if c.Status != "" {
+		fmt.Fprintf(&b, "status = %s\n", c.Status)
 	}
 	return b.String()
 }

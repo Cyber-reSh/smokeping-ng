@@ -48,6 +48,8 @@ type Jobs struct {
 	BufferHours     int        `json:"bufferHours"`
 	ServerTime      time.Time  `json:"serverTime"`
 	MaxBatchBytes   int        `json:"maxBatchBytes"`
+	// MaxClockSkewSeconds is the setting agent.max_clock_skew_seconds, so that an agent can check its clock.
+	MaxClockSkewSeconds int `json:"maxClockSkewSeconds"`
 }
 
 // Round is one round an agent measured. Problem says why a round could not run or why every packet was lost; a
@@ -175,7 +177,7 @@ func (h *Hub) Jobs(ctx context.Context, p store.Path, version string) (Jobs, err
 	}
 	out := Jobs{Jobs: []Job{}, Traces: h.traces.take(p.ID), AllowedNetworks: v.List("target.allowed_networks"),
 		PollSeconds: v.Int("agent.poll_seconds"), PushSeconds: v.Int("agent.push_seconds"), BufferHours: v.Int("agent.buffer_hours"), ServerTime: now,
-		MaxBatchBytes: DefaultMaxBatchBytes}
+		MaxBatchBytes: DefaultMaxBatchBytes, MaxClockSkewSeconds: v.Int("agent.max_clock_skew_seconds")}
 	if out.AllowedNetworks == nil {
 		out.AllowedNetworks = []string{}
 	}

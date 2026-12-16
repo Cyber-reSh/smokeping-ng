@@ -312,3 +312,14 @@ func (h *Hub) jobOf(t *testing.T, p store.Path, id int64) Job {
 	t.Fatalf("no job for row %d in %+v", id, jobs.Jobs)
 	return Job{}
 }
+
+func TestJobsTellTheAllowedClockSkew(t *testing.T) {
+	f := newFixture(t, map[string]string{"agent.max_clock_skew_seconds": "45"})
+	jobs, err := f.hub.Jobs(context.Background(), f.path(), "0.21.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if jobs.MaxClockSkewSeconds != 45 {
+		t.Errorf("maxClockSkewSeconds = %d, want the setting 45", jobs.MaxClockSkewSeconds)
+	}
+}
