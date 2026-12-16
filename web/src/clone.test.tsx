@@ -92,7 +92,7 @@ describe('cloning a check', () => {
     const calls = serveClone([secret])
     render(<App />)
     const form = await openCopy()
-    expect(within(form).getByText('Copy of HTTPS /health')).toBeTruthy()
+    expect(screen.getByRole('dialog', { name: 'Copy of HTTPS /health' })).toBeTruthy()
     expect((within(form).getByLabelText('Path') as HTMLInputElement).value).toBe('/health')
     fireEvent.change(within(form).getByLabelText('Host'), { target: { value: '3' } })
     fireEvent.click(within(form).getByRole('button', { name: 'Save check' }))

@@ -1,6 +1,10 @@
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useState } from 'preact/hooks'
 import { api, type CheckProposal, type Suggestion } from '../api'
+import { Button, cn } from '../ui/Button'
+import { Sheet } from '../ui/Dialog'
+import { Field, inputClass } from '../ui/Feedback'
 import { Alert } from './Alert'
+import { Icon } from './Icon'
 import { navigate } from '../router'
 import { pathOf, useApp } from '../state'
 import { t } from '../i18n'
@@ -8,7 +12,6 @@ import { t } from '../i18n'
 /** Dialog for adding an endpoint: paste an address, see what the server finds, confirm. */
 export function AddEndpoint({ parentId, onClose }: { parentId: number; onClose: () => void }) {
   const app = useApp()
-  const dialog = useRef<HTMLDialogElement>(null)
   const [input, setInput] = useState('')
   const [found, setFound] = useState<Suggestion | null>(null)
   const [detectError, setDetectError] = useState<unknown>(null)
@@ -20,13 +23,7 @@ export function AddEndpoint({ parentId, onClose }: { parentId: number; onClose: 
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
 
-  useEffect(() => {
-    const d = dialog.current
-    if (d && !d.open) d.showModal()
-  }, [])
-
-  const check = async (e?: Event) => {
-    e?.preventDefault()
+  const check = async () => {
     if (!input.trim()) return
     setBusy(true)
     setFound(null)
@@ -66,66 +63,69 @@ export function AddEndpoint({ parentId, onClose }: { parentId: number; onClose: 
   const chosen = proposals.filter((_, i) => !off.has(i))
   const tick = (i: number) => setOff((cur) => { const next = new Set(cur); if (next.has(i)) next.delete(i); else next.add(i); return next })
   const folders = app.targets.filter((x) => x.kind === 'folder')
+  const ready = found !== null || detectError != null
   return (
-    <dialog ref={dialog} class="dialog" onClose={onClose} aria-labelledby="add-title">
-      <form method="dialog" onSubmit={check}>
-        <h2 id="add-title">{t('Add endpoint')}</h2>
-        <label>
-          {t('Address, host name or URL')}
-          <input value={input} onInput={(e) => { setInput(e.currentTarget.value); setFound(null); setDetectError(null) }} placeholder="api.example.com" autofocus required spellcheck={false} />
-        </label>
-        <p class="muted small">{t('Paste a host name, an IP address or a full URL. Smokeping-ng extracts the host and tests it.')}</p>
-        {!found && <button class="primary" disabled={busy || !input.trim()}>{busy ? t('Checking…') : t('Check address')}</button>}
-      </form>
+    <Sheet title={t('Add endpoint')} description={t('Paste a host name, an IP address or a full URL. Smokeping-ng extracts the host and tests it.')}
+      onClose={onClose} onSubmit={() => void (ready ? add() : check())}
+      footer={<>
+        <Button onClick={onClose}>{t('Cancel')}</Button>
+        {ready
+          ? <Button type="submit" variant="default" disabled={busy || chosen.length === 0}>{busy ? t('Adding…') : t('Add endpoint')}</Button>
+          : <Button type="submit" variant="default" disabled={busy || !input.trim()}>{busy ? t('Checking…') : t('Check address')}</Button>}
+      </>}>
+      <div class="space-y-5">
+        <Field label={t('Address, host name or URL')}>
+          <input class={inputClass} value={input} onInput={(e) => { setInput(e.currentTarget.value); setFound(null); setDetectError(null) }} placeholder="api.example.com" autofocus required spellcheck={false} />
+        </Field>
 
-      {detectError != null && (
-        <div class="stack">
-          <Alert error={detectError} />
-          <p class="muted small">{t('You can add the endpoint anyway. It is measured as soon as the name resolves, and the graph shows the gap until then.')}</p>
-        </div>
-      )}
-
-      {found && (
-        <div class="stack">
-          <div class={`found ${found.reachable ? 'found-ok' : 'found-warn'}`}>
-            <strong>{found.reachable ? t('Reachable') : t('Resolved, but does not answer pings')}</strong>
-            <span>{found.host} → {found.addresses.join(', ')}</span>
-            {found.notes.map((n) => <span key={n} class="muted small">{n}</span>)}
+        {detectError != null && (
+          <div class="space-y-2">
+            <Alert error={detectError} />
+            <p class="text-xs text-muted-foreground">{t('You can add the endpoint anyway. It is measured as soon as the name resolves, and the graph shows the gap until then.')}</p>
           </div>
-          <fieldset class="proposals">
-            <legend>{t('Checks to measure')}</legend>
-            {proposals.map((c, i) => (
-              <label key={`${c.kind}-${c.label ?? i}`} class="tick">
-                <input type="checkbox" checked={!off.has(i)} onChange={() => tick(i)} /> {c.label || c.kind}
-              </label>
-            ))}
-            {chosen.length === 0 && <span class="muted small">{t('Tick at least one check to measure.')}</span>}
-          </fieldset>
-        </div>
-      )}
+        )}
 
-      {(found || detectError != null) && (
-        <div class="stack">
-          <label>{t('Name')}<input value={name} onInput={(e) => setName(e.currentTarget.value)} placeholder={found?.name ?? input} /></label>
-          <label>
-            {t('Folder')}
-            <select value={parent} onChange={(e) => setParent(Number(e.currentTarget.value))}>
-              <option value={0}>{t('Top level')}</option>
-              {folders.map((f) => <option key={f.id} value={f.id}>{pathOf(app.targets, f.id)}</option>)}
-            </select>
-          </label>
-          <details>
-            <summary>{t('Advanced')}</summary>
-            <label>{t('Measuring interval in seconds (empty uses the server setting)')}<input type="number" min={5} value={step} onInput={(e) => setStep(e.currentTarget.value)} /></label>
-          </details>
-          <Alert error={error} />
-        </div>
-      )}
+        {found && (
+          <>
+            <div class={cn('flex gap-3 rounded-lg border p-3', found.reachable ? 'border-ok/25 bg-ok-soft' : 'border-warn/25 bg-warn-soft')}>
+              <Icon name={found.reachable ? 'check' : 'alert'} class={cn('mt-0.5 shrink-0', found.reachable ? 'text-ok' : 'text-warn')} />
+              <div class="min-w-0 space-y-0.5">
+                <p class={cn('font-medium', found.reachable ? 'text-ok' : 'text-warn')}>{found.reachable ? t('Reachable') : t('Resolved, but does not answer pings')}</p>
+                <p class="break-all font-mono text-xs">{found.host} → {found.addresses.join(', ')}</p>
+                {found.notes.map((n) => <p key={n} class="text-xs text-muted-foreground">{n}</p>)}
+              </div>
+            </div>
+            <fieldset class="space-y-2">
+              <legend class="mb-2 text-sm font-medium">{t('Checks to measure')}</legend>
+              {proposals.map((c, i) => (
+                <label key={`${c.kind}-${c.label ?? i}`} class="flex items-center gap-2.5 rounded-md border px-3 py-2 hover:bg-hover">
+                  <input type="checkbox" class="size-4 accent-[var(--brand)]" checked={!off.has(i)} onChange={() => tick(i)} /> {c.label || c.kind}
+                </label>
+              ))}
+              {chosen.length === 0 && <p class="text-xs text-bad">{t('Tick at least one check to measure.')}</p>}
+            </fieldset>
+          </>
+        )}
 
-      <div class="dialog-actions">
-        <button type="button" onClick={() => dialog.current?.close()}>{t('Cancel')}</button>
-        {(found || detectError != null) && <button type="button" class="primary" disabled={busy || chosen.length === 0} onClick={add}>{busy ? t('Adding…') : t('Add endpoint')}</button>}
+        {ready && (
+          <>
+            <Field label={t('Name')}><input class={inputClass} value={name} onInput={(e) => setName(e.currentTarget.value)} placeholder={found?.name ?? input} /></Field>
+            <Field label={t('Folder')}>
+              <select class={inputClass} value={parent} onChange={(e) => setParent(Number(e.currentTarget.value))}>
+                <option value={0}>{t('Top level')}</option>
+                {folders.map((f) => <option key={f.id} value={f.id}>{pathOf(app.targets, f.id)}</option>)}
+              </select>
+            </Field>
+            <details class="group rounded-lg border">
+              <summary class="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm font-medium"><Icon name="right" class="size-3.5 transition-transform group-open:rotate-90" />{t('Advanced')}</summary>
+              <div class="border-t p-3">
+                <Field label={t('Measuring interval in seconds (empty uses the server setting)')}><input class={inputClass} type="number" min={5} value={step} onInput={(e) => setStep(e.currentTarget.value)} /></Field>
+              </div>
+            </details>
+            <Alert error={error} />
+          </>
+        )}
       </div>
-    </dialog>
+    </Sheet>
   )
 }

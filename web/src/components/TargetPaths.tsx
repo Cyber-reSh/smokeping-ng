@@ -3,6 +3,7 @@ import { api, type Path, type PathGroup, type PathSelection, type Target } from 
 import { t } from '../i18n'
 import { selectionFrom } from '../selection'
 import { useApp } from '../state'
+import { Button } from '../ui/Button'
 import { Alert } from './Alert'
 import { PathPicker } from './PathPicker'
 
@@ -34,7 +35,7 @@ export function TargetPaths({ target, empty = null }: { target: Target; /** Show
     } catch (e) { setError(e) } finally { setBusy(false) }
   }
   return (
-    <section class="target-paths">
+    <section class="max-w-3xl space-y-4 rounded-xl border bg-card p-5">
       <PathPicker
         value={value}
         onChange={(next) => { setValue(next); setSaved(false) }}
@@ -44,9 +45,9 @@ export function TargetPaths({ target, empty = null }: { target: Target; /** Show
         followLabel={target.parentId ? t('Use the paths of the folder above') : t('Use the path Server')}
         inherited={selectionFrom(app.targets, target.parentId)}
       />
-      <div class="actions">
-        <button type="button" disabled={busy} onClick={save}>{t('Save paths')}</button>
-        {saved && <span class="muted small" role="status">{t('Saved. Checks with their own paths keep them.')}</span>}
+      <div class="flex flex-wrap items-center gap-3">
+        <Button variant="default" disabled={busy} onClick={() => void save()}>{t('Save paths')}</Button>
+        {saved && <span class="text-xs text-ok" role="status">{t('Saved. Checks with their own paths keep them.')}</span>}
       </div>
       <Alert error={error} />
     </section>
