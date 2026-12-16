@@ -110,3 +110,21 @@ func (s *Store) SetAgentOffline(ctx context.Context, id int64, offline bool) err
 	_, err := s.db.ExecContext(ctx, "UPDATE paths SET offline = ? WHERE id = ? AND kind = 'agent'", offline, id)
 	return err
 }
+
+// RecordAgentEvent saves the message that an agent went offline or came back and keeps the new state, both or
+// neither. It returns the number of the history entry.
+func (s *Store) RecordAgentEvent(ctx context.Context, id int64, offline bool, ev AlertEvent) (int64, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, "UPDATE paths SET offline = ? WHERE id = ? AND kind = 'agent'", offline, id); err != nil {
+		return 0, err
+	}
+	n, err := insertEvent(ctx, tx, ev)
+	if err != nil {
+		return 0, err
+	}
+	return n, tx.Commit()
+}

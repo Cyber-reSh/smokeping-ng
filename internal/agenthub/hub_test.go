@@ -1,0 +1,271 @@
+package agenthub
+
+import (
+	"context"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/brightcolor/smokeping-ng/internal/config"
+	"github.com/brightcolor/smokeping-ng/internal/probe"
+	"github.com/brightcolor/smokeping-ng/internal/store"
+	"github.com/brightcolor/smokeping-ng/internal/trace"
+)
+
+var t0 = time.Date(2026, 12, 16, 3, 0, 0, 0, time.UTC)
+
+type fakeOptions struct{}
+
+func (fakeOptions) JobOptions(kind, address string, settings map[string]any) (probe.Options, error) {
+	return probe.Options{Count: 5, Timeout: time.Second}, nil
+}
+
+type heard struct {
+	mu     sync.Mutex
+	rounds []store.Round
+}
+
+func (h *heard) Observe(r store.Round) {
+	h.mu.Lock()
+	h.rounds = append(h.rounds, r)
+	h.mu.Unlock()
+}
+
+type fixture struct {
+	t      *testing.T
+	st     *store.Store
+	hub    *Hub
+	now    time.Time
+	obs    *heard
+	events []store.AlertEvent
+	agent  store.Path
+	host   store.Target
+}
+
+func newFixture(t *testing.T, kv map[string]string) *fixture {
+	t.Helper()
+	st, err := store.Open(filepath.Join(t.TempDir(), "spng.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	vals, err := config.Load("", func(string) string { return "" }, kv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &fixture{t: t, st: st, now: t0, obs: &heard{}}
+	f.hub = New(st, fakeOptions{}, vals, func() time.Time { return f.now })
+	f.hub.SetObserver(f.obs)
+	f.hub.SetSink(func(ev store.AlertEvent) { f.events = append(f.events, ev) })
+	ctx := context.Background()
+	if f.agent, err = st.CreatePath(ctx, store.Path{Name: "Office", Kind: store.PathAgent}); err != nil {
+		t.Fatal(err)
+	}
+	if f.host, err = st.CreateTarget(ctx, store.Target{Kind: store.KindHost, Name: "shop", Address: "192.0.2.1"}); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+// check adds a check on the host that measures from the server and over the agent and returns the row of the agent.
+func (f *fixture) check(kind string, settings map[string]any) (store.Check, store.Check) {
+	f.t.Helper()
+	ctx := context.Background()
+	c, err := f.st.CreateCheck(ctx, store.Check{TargetID: f.host.ID, Kind: kind, Enabled: true, Settings: settings,
+		Selection: &store.PathSelection{Paths: []int64{store.ServerPathID, f.agent.ID}}})
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	all, _ := f.st.ListChecks(ctx)
+	for _, row := range all {
+		if row.ParentID == c.ID && row.PathID == f.agent.ID {
+			return c, row
+		}
+	}
+	f.t.Fatal("no row for the agent")
+	return c, store.Check{}
+}
+
+func (f *fixture) path() store.Path {
+	p, err := f.st.GetPath(context.Background(), f.agent.ID)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return p
+}
+
+func TestJobsListTheRowsOfTheAgent(t *testing.T) {
+	f := newFixture(t, map[string]string{"agent.poll_seconds": "20", "target.allowed_networks": "192.0.2.0/24"})
+	_, row := f.check("icmp", nil)
+	jobs, err := f.hub.Jobs(context.Background(), f.path(), "0.16.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(jobs.Jobs) != 1 || jobs.Jobs[0].ID != row.ID || jobs.Jobs[0].Address != "192.0.2.1" || jobs.Jobs[0].StepSeconds != 30 || jobs.Jobs[0].Kind != "icmp" {
+		t.Errorf("jobs = %+v, want the row of the agent with the address of the host", jobs.Jobs)
+	}
+	if jobs.PollSeconds != 20 || jobs.PushSeconds != 10 || jobs.BufferHours != 24 || len(jobs.AllowedNetworks) != 1 {
+		t.Errorf("settings in the answer = %+v", jobs)
+	}
+	if p := f.path(); !p.LastSeen.Equal(t0) || p.AgentVersion != "0.16.0" {
+		t.Errorf("contact not noted: %+v", p)
+	}
+}
+
+func TestCredentialChecksAreSkippedWithAReason(t *testing.T) {
+	f := newFixture(t, nil)
+	_, row := f.check("http", map[string]any{"headers": []any{"Authorization: Bearer x"}})
+	jobs, _ := f.hub.Jobs(context.Background(), f.path(), "0.16.0")
+	if len(jobs.Jobs) != 0 {
+		t.Fatalf("jobs = %+v, want none: the agent may not run checks with credentials", jobs.Jobs)
+	}
+	if note, _ := f.hub.LastError(row.ID); !strings.Contains(note, "credentials") {
+		t.Errorf("note = %q, want the reason", note)
+	}
+	if err := f.st.SetAgentCredentials(context.Background(), f.agent.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	jobs, _ = f.hub.Jobs(context.Background(), f.path(), "0.16.0")
+	if len(jobs.Jobs) != 1 {
+		t.Errorf("jobs = %+v, want the check once credentials are allowed", jobs.Jobs)
+	}
+	if note, _ := f.hub.LastError(row.ID); note != "" {
+		t.Errorf("note = %q, want cleared", note)
+	}
+}
+
+func TestClockSkewRefusesTheBatch(t *testing.T) {
+	for _, c := range []struct {
+		max    string
+		offBy  time.Duration
+		refuse bool
+	}{{"30", 40 * time.Second, true}, {"60", 40 * time.Second, false}, {"5", -6 * time.Second, true}} {
+		f := newFixture(t, map[string]string{"agent.max_clock_skew_seconds": c.max})
+		_, row := f.check("icmp", nil)
+		_, err := f.hub.Accept(context.Background(), f.path(), Batch{Version: "0.16.0", SentAt: t0.Add(c.offBy),
+			Rounds: []Round{{CheckID: row.ID, At: t0.Add(-time.Minute), Sent: 5, RTTs: []float64{1, 2, 3, 4, 5}}}})
+		stored, _ := f.st.Rounds(context.Background(), row.ID, t0.Add(-time.Hour), t0.Add(time.Hour))
+		if c.refuse {
+			if err == nil || !strings.Contains(err.Error(), "clock") || len(stored) != 0 {
+				t.Errorf("max %s, off by %s: err %v, %d rounds stored; want refused", c.max, c.offBy, err, len(stored))
+			}
+			if p := f.path(); !strings.Contains(p.AgentProblem, "clock") {
+				t.Errorf("max %s: problem at the path = %q, want the reason", c.max, p.AgentProblem)
+			}
+		} else if err != nil || len(stored) != 1 {
+			t.Errorf("max %s, off by %s: err %v, %d rounds stored; want accepted", c.max, c.offBy, err, len(stored))
+		}
+	}
+}
+
+func TestForeignRowsAreDropped(t *testing.T) {
+	f := newFixture(t, nil)
+	c, row := f.check("icmp", nil)
+	res, err := f.hub.Accept(context.Background(), f.path(), Batch{SentAt: t0, Rounds: []Round{
+		{CheckID: c.ID, At: t0, Sent: 5},
+		{CheckID: 999, At: t0, Sent: 5},
+		{CheckID: row.ID, At: t0, Sent: 5, RTTs: []float64{1}},
+	}})
+	if err != nil || res.Accepted != 1 || res.Dropped != 2 {
+		t.Errorf("result = %+v, %v; want 1 accepted, 2 dropped", res, err)
+	}
+	if own, _ := f.st.Rounds(context.Background(), c.ID, t0.Add(-time.Hour), t0.Add(time.Hour)); len(own) != 0 {
+		t.Errorf("the agent wrote %d rounds into the row of the server", len(own))
+	}
+}
+
+func TestLateRoundsRaiseNoAlarm(t *testing.T) {
+	f := newFixture(t, nil)
+	_, row := f.check("icmp", nil)
+	_, err := f.hub.Accept(context.Background(), f.path(), Batch{SentAt: t0, Rounds: []Round{
+		{CheckID: row.ID, At: t0.Add(-2 * time.Hour), Sent: 5, Late: true},
+		{CheckID: row.ID, At: t0, Sent: 5},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(f.obs.rounds) != 1 || !f.obs.rounds[0].At.Equal(t0) {
+		t.Errorf("observed = %+v, want only the live round", f.obs.rounds)
+	}
+	if stored, _ := f.st.Rounds(context.Background(), row.ID, t0.Add(-3*time.Hour), t0.Add(time.Hour)); len(stored) != 2 {
+		t.Errorf("stored %d rounds, want both", len(stored))
+	}
+}
+
+func TestAProblemWithoutPacketsLeavesAGapAndANote(t *testing.T) {
+	f := newFixture(t, nil)
+	_, row := f.check("icmp", nil)
+	_, _ = f.hub.Accept(context.Background(), f.path(), Batch{SentAt: t0, Rounds: []Round{{CheckID: row.ID, At: t0, Problem: "The agent may not send pings."}}})
+	if stored, _ := f.st.Rounds(context.Background(), row.ID, t0.Add(-time.Hour), t0.Add(time.Hour)); len(stored) != 0 {
+		t.Errorf("stored %d rounds, want a gap", len(stored))
+	}
+	if note, _ := f.hub.LastError(row.ID); note != "The agent may not send pings." {
+		t.Errorf("note = %q", note)
+	}
+}
+
+func TestOfflineRaisesOneEventAndContactEndsIt(t *testing.T) {
+	for _, after := range []int{60, 180} {
+		f := newFixture(t, map[string]string{"agent.offline_after_seconds": itoa(after)})
+		ctx := context.Background()
+		f.hub.CheckOffline(ctx)
+		if len(f.events) != 0 {
+			t.Fatalf("after %d: an agent that never called in raised %+v", after, f.events)
+		}
+		_, _ = f.hub.Jobs(ctx, f.path(), "0.16.0")
+		f.now = t0.Add(time.Duration(after-1) * time.Second)
+		f.hub.CheckOffline(ctx)
+		if len(f.events) != 0 {
+			t.Fatalf("after %d: raised too early: %+v", after, f.events)
+		}
+		f.now = t0.Add(time.Duration(after+1) * time.Second)
+		f.hub.CheckOffline(ctx)
+		f.hub.CheckOffline(ctx)
+		if len(f.events) != 1 || f.events[0].Kind != store.EventRaised || !strings.Contains(f.events[0].Message, "Office") || !f.path().Offline {
+			t.Fatalf("after %d: events = %+v, want one message that the path Office is offline", after, f.events)
+		}
+		_, _ = f.hub.Jobs(ctx, f.path(), "0.16.0")
+		f.hub.CheckOffline(ctx)
+		if len(f.events) != 2 || f.events[1].Kind != store.EventCleared || f.path().Offline {
+			t.Errorf("after %d: events = %+v, want the message that it is back", after, f.events)
+		}
+	}
+}
+
+func itoa(n int) string { return strconv.Itoa(n) }
+
+func TestATraceRunsOnTheAgent(t *testing.T) {
+	f := newFixture(t, nil)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	got := make(chan error, 1)
+	var res trace.Result
+	go func() {
+		var err error
+		res, err = f.hub.Tracer(f.agent.ID).Trace(ctx, "192.0.2.1", trace.Options{MaxHops: 9, SourceAddress: "10.0.0.1"})
+		got <- err
+	}()
+	var jobs Jobs
+	for i := 0; i < 100 && len(jobs.Traces) == 0; i++ {
+		time.Sleep(10 * time.Millisecond)
+		jobs, _ = f.hub.Jobs(ctx, f.path(), "0.16.0")
+	}
+	if len(jobs.Traces) != 1 || jobs.Traces[0].Address != "192.0.2.1" || jobs.Traces[0].Options.MaxHops != 9 || jobs.Traces[0].Options.SourceAddress != "" {
+		t.Fatalf("traces = %+v, want the trace without the source address of the server", jobs.Traces)
+	}
+	if f.hub.AcceptTrace(f.agent.ID+1, TraceResult{ID: jobs.Traces[0].ID}) {
+		t.Error("another path answered the trace")
+	}
+	if !f.hub.AcceptTrace(f.agent.ID, TraceResult{ID: jobs.Traces[0].ID, Result: trace.Result{Address: "192.0.2.1", Reached: true}}) {
+		t.Fatal("answer refused")
+	}
+	if err := <-got; err != nil || !res.Reached {
+		t.Errorf("trace = %+v, %v", res, err)
+	}
+	if again, _ := f.hub.Jobs(ctx, f.path(), "0.16.0"); len(again.Traces) != 0 {
+		t.Errorf("the trace was handed out twice: %+v", again.Traces)
+	}
+}
