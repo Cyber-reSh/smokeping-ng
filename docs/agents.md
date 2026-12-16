@@ -90,8 +90,10 @@ apply there.
   `target.allowed_networks`, as on the server. When the agent has an `allow` list, every check stays inside it too: a
   ping checks the address of its host, the other kinds every connection they make (a DNS check the resolver). A check
   outside gets a gap and a note that names the address and the setting.
-- **Checks with credentials.** An HTTP check with headers or a body can carry passwords or tokens. The agent skips
-  such checks and the row of the check says why, until **May run checks with credentials** is switched on at the path.
+- **Checks with credentials.** An HTTP check with headers or a body can carry passwords or tokens, and an IMAP or JMAP
+  check always carries a password or token. The agent skips such checks and the row of the check says why, until
+  **May run checks with credentials** is switched on at the path. A mail check on an agent pauses on its own after a
+  refused sign-in, like on the server.
 - **Path traces.** When an alarm starts on a row of the agent, the server asks the agent to trace the route, so the
   notification shows the way from the agent's place. A trace stays inside the same networks as the checks: the
   server's `target.allowed_networks` and the agent's `allow` list. For an address outside, the agent answers with a
