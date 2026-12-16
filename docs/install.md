@@ -132,3 +132,18 @@ reach the server like the rest of `/api`. See [agents](agents.md).
 
 Run Smokeping-ng behind a proxy such as nginx or Caddy for HTTPS. The proxy should send `X-Forwarded-Proto: https`;
 the session cookie is then marked `Secure`.
+
+Smokeping-ng takes the address of a visitor from `X-Forwarded-For` only when the request comes from a proxy in
+`server.trusted_proxies`. The default trusts loopback and the private networks (`10.0.0.0/8`, `172.16.0.0/12`,
+`192.168.0.0/16`, `fc00::/7`), which covers a proxy on the same machine or in a Docker network. A proxy at a public
+address has to be added there; requests from any other sender count with the address of their connection.
+
+## Sign-in protection
+
+- **Per account.** After `auth.max_failed_logins` wrong passwords in a row, the account is locked for
+  `auth.lockout_minutes`. Attempts that run at the same time are counted one by one.
+- **Per address.** After `auth.max_failures_per_address` failed sign-ins or setup codes within
+  `auth.address_window_minutes`, sign-ins from that address pause until the window has passed. IPv6 addresses count
+  together per network of `auth.address_ipv6_prefix` bits (default `/64`). Sign-ins from other addresses go on.
+- **Memory.** Checking a password needs about 19 MB of memory. At most `auth.max_concurrent_logins` checks run at
+  once; further sign-ins wait for a free place.

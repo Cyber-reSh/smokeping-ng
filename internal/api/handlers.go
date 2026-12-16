@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -32,8 +33,16 @@ func (s *server) setup(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
+	client := clientAddress(r, s.Settings.Current().List("server.trusted_proxies"))
+	if err := s.Auth.CheckAddress(client); err != nil {
+		writeError(w, r, err)
+		return
+	}
 	sess, err := s.Auth.CreateFirstAdmin(r.Context(), req.Code, req.Username, req.Password)
 	if err != nil {
+		if errors.Is(err, auth.ErrBadSetupCode) {
+			s.Auth.RecordFailure(client)
+		}
 		writeError(w, r, err)
 		return
 	}
@@ -48,8 +57,18 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
+	// Failed attempts count per client address as well, so that one address cannot keep guessing while the
+	// administrator still gets in from elsewhere.
+	client := clientAddress(r, s.Settings.Current().List("server.trusted_proxies"))
+	if err := s.Auth.CheckAddress(client); err != nil {
+		writeError(w, r, err)
+		return
+	}
 	sess, err := s.Auth.Login(r.Context(), req.Username, req.Password)
 	if err != nil {
+		if errors.Is(err, auth.ErrInvalidCredentials) {
+			s.Auth.RecordFailure(client)
+		}
 		writeError(w, r, err)
 		return
 	}

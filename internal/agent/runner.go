@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/brightcolor/smokeping-ng/internal/agenthub"
+	"github.com/brightcolor/smokeping-ng/internal/config"
 	"github.com/brightcolor/smokeping-ng/internal/probe"
 	"github.com/brightcolor/smokeping-ng/internal/scheduler"
 	"github.com/brightcolor/smokeping-ng/internal/trace"
@@ -266,9 +267,19 @@ func part(b agenthub.Batch, rounds []agenthub.Round, most int) ([]agenthub.Round
 
 func (r *Runner) runTrace(ctx context.Context, tj agenthub.TraceJob) {
 	res := agenthub.TraceResult{ID: tj.ID}
-	tctx, cancel := context.WithTimeout(ctx, time.Duration(tj.Options.MaxHops+1)*max(tj.Options.Timeout, time.Second))
+	r.mu.Lock()
+	server := r.server
+	r.mu.Unlock()
+	// A trace stays inside the same networks as every check of this agent, and the server cannot ask for
+	// more hops, packets or waiting than its own trace settings allow.
+	opts := registryTraceLimits().bound(tj.Options)
+	tctx, cancel := context.WithTimeout(ctx, time.Duration(opts.MaxHops+1)*max(opts.Timeout, time.Second))
 	defer cancel()
-	out, err := r.tracer.Trace(tctx, tj.Address, tj.Options)
+	var out trace.Result
+	err := checkAddress(tctx, tj.Address, both(server, r.local))
+	if err == nil {
+		out, err = r.tracer.Trace(tctx, tj.Address, opts)
+	}
 	if err != nil {
 		res.Problem = err.Error()
 	} else {
@@ -277,6 +288,53 @@ func (r *Runner) runTrace(ctx context.Context, tj agenthub.TraceJob) {
 	if err := r.srv.Trace(ctx, res); err != nil && ctx.Err() == nil {
 		r.log.Warn("The result of a trace could not be delivered.", "address", tj.Address, "problem", err.Error())
 	}
+}
+
+// traceLimits are the largest trace options the agent runs.
+type traceLimits struct {
+	maxHops, probesPerHop, silentHops int
+	timeout                           time.Duration
+}
+
+// registryTraceLimits takes the limits from the upper bounds of the trace settings, which the server checks
+// for its own traces as well.
+func registryTraceLimits() traceLimits {
+	upper := func(key string) int {
+		if s, ok := config.Lookup(key); ok && s.Max != nil {
+			return int(*s.Max)
+		}
+		return 0
+	}
+	return traceLimits{
+		maxHops:      upper("trace.max_hops"),
+		probesPerHop: upper("trace.probes_per_hop"),
+		silentHops:   upper("trace.give_up_after_silent_hops"),
+		timeout:      time.Duration(upper("trace.timeout_ms")) * time.Millisecond,
+	}
+}
+
+// bound lowers every option above its limit to the limit. Zero values keep their meaning for the tracer; a
+// limit of zero means the registry gave none.
+func (l traceLimits) bound(o trace.Options) trace.Options {
+	clamp := func(v, most int) int {
+		if v < 0 {
+			return 0
+		}
+		if most > 0 && v > most {
+			return most
+		}
+		return v
+	}
+	o.MaxHops = clamp(o.MaxHops, l.maxHops)
+	o.ProbesPerHop = clamp(o.ProbesPerHop, l.probesPerHop)
+	o.GiveUpAfterSilentHops = clamp(o.GiveUpAfterSilentHops, l.silentHops)
+	if o.Timeout < 0 {
+		o.Timeout = 0
+	}
+	if l.timeout > 0 && o.Timeout > l.timeout {
+		o.Timeout = l.timeout
+	}
+	return o
 }
 
 // both applies two guards; a nil guard allows every address.

@@ -36,6 +36,10 @@ func Registry() []Setting {
 			Help: "Address and port the web interface and API listen on, for example :8080 or 127.0.0.1:8080.",
 		},
 		{
+			Key: "server.trusted_proxies", Default: "127.0.0.0/8, ::1/128, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, fc00::/7", Kind: KindList, AllowEmpty: true, rule: ruleCIDRs,
+			Help: "Proxies whose X-Forwarded-For header names the address of the client, as CIDR list. Requests from other addresses count with the address of the connection. Empty trusts no proxy.",
+		},
+		{
 			Key: "server.read_header_timeout_seconds", Restart: true, Default: "10", Kind: KindInt, Unit: "s", Min: bound(1), Max: bound(300),
 			Help: "Seconds a client may take to send its request headers before the connection is closed.",
 		},
@@ -430,6 +434,22 @@ func Registry() []Setting {
 		{
 			Key: "auth.lockout_minutes", Default: "10", Kind: KindInt, Unit: "min", Min: bound(1), Max: bound(1440),
 			Help: "Minutes an account stays locked after too many failed logins.",
+		},
+		{
+			Key: "auth.max_concurrent_logins", Default: "4", Kind: KindInt, Min: bound(1), Max: bound(64),
+			Help: "Sign-ins whose password is checked at the same time. Each check needs about 19 MB of memory; further sign-ins wait.",
+		},
+		{
+			Key: "auth.max_failures_per_address", Default: "10", Kind: KindInt, Min: bound(1), Max: bound(1000),
+			Help: "Failed sign-ins and setup codes from one address within auth.address_window_minutes before that address has to wait.",
+		},
+		{
+			Key: "auth.address_window_minutes", Default: "15", Kind: KindInt, Unit: "min", Min: bound(1), Max: bound(1440),
+			Help: "Minutes the failed sign-ins of an address are counted.",
+		},
+		{
+			Key: "auth.address_ipv6_prefix", Default: "64", Kind: KindInt, Min: bound(32), Max: bound(128),
+			Help: "IPv6 addresses count together per network of this prefix length, because one connection usually has a whole /64.",
 		},
 		{
 			Key: "graph.default_range_hours", Default: "3", Kind: KindInt, Unit: "h", Min: bound(1), Max: bound(8760),
