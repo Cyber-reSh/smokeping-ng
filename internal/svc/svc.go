@@ -18,7 +18,8 @@ import (
 // DefaultName is the service name when none is given.
 const DefaultName = "spng"
 
-// Options describes one installation. Every value can be changed with a flag of `spng install`.
+// Options describes one installation. Every value except the folder modes can be changed with a flag of
+// `spng install`; the modes have their defaults in DefaultOptions.
 type Options struct {
 	GOOS       string
 	Name       string // service name
@@ -29,11 +30,23 @@ type Options struct {
 	User       string // account the service runs as; empty means the system account (root, LocalSystem)
 	Exe        string // the running program file, which is copied
 
+	// DataDirMode is the mode of the data folder, which belongs to User. ConfigDirMode is the mode of the
+	// configuration folder, which stays with the installing account: User must be able to enter it.
+	DataDirMode   os.FileMode
+	ConfigDirMode os.FileMode
+
 	// Agent installs spng agent run in place of the server; AgentConfig is its configuration file, written on
 	// every installation (so that a new token arrives) and readable for the service account only.
 	Agent       bool
 	AgentConfig string
 }
+
+// Default folder modes. The configuration folder must stay open for the service account, which owns
+// neither it nor its parent; secrets inside it are protected by the mode of the file itself (0600).
+const (
+	DefaultDataDirMode   os.FileMode = 0o750
+	DefaultConfigDirMode os.FileMode = 0o755
+)
 
 // DefaultAgentName is the service name of an agent when none is given.
 const DefaultAgentName = "spng-agent"
@@ -68,7 +81,7 @@ func DefaultOptions(goos, exe string) Options {
 	if s, ok := config.Lookup("server.listen"); ok {
 		listen = s.Default
 	}
-	o := Options{GOOS: goos, Name: DefaultName, Listen: listen, Exe: exe}
+	o := Options{GOOS: goos, Name: DefaultName, Listen: listen, Exe: exe, DataDirMode: DefaultDataDirMode, ConfigDirMode: DefaultConfigDirMode}
 	switch goos {
 	case "windows":
 		programs := firstNonEmpty(os.Getenv("ProgramFiles"), `C:\Program Files`)
@@ -124,6 +137,11 @@ func (o Options) Validate() error {
 			return bad(fmt.Sprintf("The %s %q is not an absolute path.", label, p), "Write the complete path, starting at the root of the drive or the file system.")
 		}
 	}
+	if o.User != "" && o.GOOS != "windows" && o.ConfigDirMode&0o001 == 0 {
+		dir := parentDir(o.GOOS, o.ConfigPath)
+		return bad(fmt.Sprintf("The service account %s could not enter the configuration folder %s with mode %#o.", o.User, dir, o.ConfigDirMode),
+			"Give the configuration folder a mode that lets others enter it, such as 0755. The files inside keep their own modes.")
+	}
 	if o.Agent {
 		return nil
 	}
@@ -166,7 +184,7 @@ type System interface {
 	FileExists(path string) bool
 	UserExists(name string) bool
 	AddUser(name, home string) error
-	MkdirAll(path, owner string) error
+	MkdirAll(path, owner string, mode os.FileMode) error
 	Chown(path, owner string) error
 	CopyExecutable(src, dst string) error
 	WriteFile(path string, data []byte, mode os.FileMode) error
@@ -184,6 +202,12 @@ type Step struct {
 // InstallPlan lists what `spng install` does. Running it again updates the program file and the service
 // definition and keeps the configuration and the data.
 func InstallPlan(o Options) ([]Step, error) {
+	if o.DataDirMode == 0 {
+		o.DataDirMode = DefaultDataDirMode
+	}
+	if o.ConfigDirMode == 0 {
+		o.ConfigDirMode = DefaultConfigDirMode
+	}
 	if err := o.Validate(); err != nil {
 		return nil, err
 	}
@@ -197,9 +221,9 @@ func InstallPlan(o Options) ([]Step, error) {
 		}})
 	}
 	steps = append(steps,
-		Step{fmt.Sprintf("Create the data folder %s", o.DataDir), func(s System) error { return s.MkdirAll(o.DataDir, o.User) }},
+		Step{fmt.Sprintf("Create the data folder %s", o.DataDir), func(s System) error { return s.MkdirAll(o.DataDir, o.User, o.DataDirMode) }},
 		Step{fmt.Sprintf("Create the configuration folder %s", parentDir(o.GOOS, o.ConfigPath)), func(s System) error {
-			return s.MkdirAll(parentDir(o.GOOS, o.ConfigPath), "")
+			return s.MkdirAll(parentDir(o.GOOS, o.ConfigPath), "", o.ConfigDirMode)
 		}},
 		Step{fmt.Sprintf("Copy the program file to %s", o.InstalledExe()), func(s System) error { return s.CopyExecutable(o.Exe, o.InstalledExe()) }},
 	)

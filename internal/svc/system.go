@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"os/user"
 	"path/filepath"
+	"runtime"
 	"strconv"
 
 	"github.com/kardianos/service"
@@ -43,9 +44,16 @@ func (s *OSSystem) AddUser(name, home string) error {
 	return nil
 }
 
-func (s *OSSystem) MkdirAll(path, owner string) error {
-	if err := os.MkdirAll(path, 0o750); err != nil {
+// MkdirAll creates the folder and sets its mode, also on a folder that already exists, so that an older
+// installation with other modes is repaired. Windows ignores the mode.
+func (s *OSSystem) MkdirAll(path, owner string, mode os.FileMode) error {
+	if err := os.MkdirAll(path, mode); err != nil {
 		return err
+	}
+	if runtime.GOOS != "windows" {
+		if err := os.Chmod(path, mode); err != nil {
+			return err
+		}
 	}
 	if owner == "" {
 		return nil

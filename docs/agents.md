@@ -93,7 +93,10 @@ apply there.
 - **Checks with credentials.** An HTTP check with headers or a body can carry passwords or tokens. The agent skips
   such checks and the row of the check says why, until **May run checks with credentials** is switched on at the path.
 - **Path traces.** When an alarm starts on a row of the agent, the server asks the agent to trace the route, so the
-  notification shows the way from the agent's place.
+  notification shows the way from the agent's place. A trace stays inside the same networks as the checks: the
+  server's `target.allowed_networks` and the agent's `allow` list. For an address outside, the agent answers with a
+  note and sends no packet. The agent also keeps hops, test packets and waiting within the upper limits of the
+  `trace.*` settings, whatever the server asks for.
 - **Clock.** The server refuses a delivery when the clock of the agent differs by more than
   `agent.max_clock_skew_seconds` and shows that at the path. Run NTP on the machine of the agent.
 

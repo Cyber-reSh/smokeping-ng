@@ -63,6 +63,9 @@ type Service struct {
 	vals      config.Values
 	dummyOnce sync.Once
 	dummyHash string
+
+	gate     hashGate
+	failures addressFailures
 }
 
 // New creates the service. now is the clock; pass time.Now outside tests.
@@ -242,20 +245,26 @@ func (s *Service) createSession(ctx context.Context, db execer, u User) (Session
 // Login checks the credentials and opens a session. After auth.max_failed_logins wrong attempts in a row the
 // account is locked for auth.lockout_minutes, even for the right password.
 func (s *Service) Login(ctx context.Context, username, password string) (Session, error) {
+	// Every password check needs much memory; only auth.max_concurrent_logins run at once, the rest wait.
+	release, err := s.hashSlot(ctx)
+	if err != nil {
+		return Session{}, err
+	}
+	defer release()
+
 	db := s.st.DB()
 	now := s.now()
 	_, _ = db.ExecContext(ctx, "DELETE FROM sessions WHERE expires_at <= ?", now.UnixMilli())
 
 	var u User
 	var hash string
-	var failed int
 	var lockedUntil int64
-	err := db.QueryRowContext(ctx, "SELECT id, name, role, password_hash, failed_logins, locked_until FROM users WHERE name = ?", strings.TrimSpace(username)).
-		Scan(&u.ID, &u.Name, &u.Role, &hash, &failed, &lockedUntil)
+	err = db.QueryRowContext(ctx, "SELECT id, name, role, password_hash, locked_until FROM users WHERE name = ?", strings.TrimSpace(username)).
+		Scan(&u.ID, &u.Name, &u.Role, &hash, &lockedUntil)
 	if errors.Is(err, sql.ErrNoRows) {
 		// Spend the same time as for a real user so the answer time does not reveal which names exist.
 		s.dummyOnce.Do(func() { s.dummyHash, _ = hashPassword("dummy-password-for-timing") })
-		verifyPassword(password, s.dummyHash)
+		verify(password, s.dummyHash)
 		return Session{}, ErrInvalidCredentials
 	}
 	if err != nil {
@@ -263,31 +272,45 @@ func (s *Service) Login(ctx context.Context, username, password string) (Session
 	}
 
 	if lockedUntil > now.UnixMilli() {
-		remaining := time.Duration(lockedUntil-now.UnixMilli()) * time.Millisecond
-		minutes := int((remaining + time.Minute - 1) / time.Minute)
-		return Session{}, apperr.New(ErrLocked.Code,
-			fmt.Sprintf("Too many failed sign-in attempts. The account is locked for another %d minute(s).", minutes),
-			"Try again after that time, or ask another administrator.")
+		return Session{}, lockedError(now, lockedUntil)
 	}
-	if !verifyPassword(password, hash) {
-		failed++
+	if !verify(password, hash) {
+		// Counted in the database itself, so that parallel attempts cannot overwrite each other's count.
+		var failed int
+		if err := db.QueryRowContext(ctx, "UPDATE users SET failed_logins = failed_logins + 1 WHERE id = ? RETURNING failed_logins", u.ID).Scan(&failed); err != nil {
+			return Session{}, err
+		}
 		if failed >= s.values().Int("auth.max_failed_logins") {
 			until := now.Add(s.values().Duration("auth.lockout_minutes")).UnixMilli()
-			_, err = db.ExecContext(ctx, "UPDATE users SET failed_logins = 0, locked_until = ? WHERE id = ?", until, u.ID)
-		} else {
-			_, err = db.ExecContext(ctx, "UPDATE users SET failed_logins = ? WHERE id = ?", failed, u.ID)
-		}
-		if err != nil {
-			return Session{}, err
+			if _, err := db.ExecContext(ctx, "UPDATE users SET failed_logins = 0, locked_until = ? WHERE id = ?", until, u.ID); err != nil {
+				return Session{}, err
+			}
 		}
 		return Session{}, ErrInvalidCredentials
 	}
-	if failed != 0 || lockedUntil != 0 {
-		if _, err := db.ExecContext(ctx, "UPDATE users SET failed_logins = 0, locked_until = 0 WHERE id = ?", u.ID); err != nil {
+	// The right password counts only while the account is not locked: attempts running in parallel may have
+	// locked it after this one read the row.
+	res, err := db.ExecContext(ctx, "UPDATE users SET failed_logins = 0, locked_until = 0 WHERE id = ? AND locked_until <= ?", u.ID, now.UnixMilli())
+	if err != nil {
+		return Session{}, err
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return Session{}, err
+	} else if n == 0 {
+		if err := db.QueryRowContext(ctx, "SELECT locked_until FROM users WHERE id = ?", u.ID).Scan(&lockedUntil); err != nil {
 			return Session{}, err
 		}
+		return Session{}, lockedError(now, lockedUntil)
 	}
 	return s.createSession(ctx, db, u)
+}
+
+func lockedError(now time.Time, lockedUntil int64) error {
+	remaining := time.Duration(lockedUntil-now.UnixMilli()) * time.Millisecond
+	minutes := max(int((remaining+time.Minute-1)/time.Minute), 1)
+	return apperr.New(ErrLocked.Code,
+		fmt.Sprintf("Too many failed sign-in attempts. The account is locked for another %d minute(s).", minutes),
+		"Try again after that time, or ask another administrator.")
 }
 
 // Logout ends a session. Unknown IDs are ignored.
