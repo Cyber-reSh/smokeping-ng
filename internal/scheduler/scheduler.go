@@ -49,6 +49,7 @@ type Scheduler struct {
 	stats   map[int64]*checkStat
 	secrets SecretOpener
 	version string
+	limit   *probe.Limiter // the budget of every address, shared by all checks and test rounds
 	wg      sync.WaitGroup
 
 	// Finished rounds wait in writeQueue for the writer, which saves many of them per transaction.
@@ -87,11 +88,24 @@ type Hints struct {
 
 // New creates a scheduler. probes maps a check kind such as "icmp" to its probe.
 func New(st *store.Store, probes map[string]probe.Probe, vals config.Values, clock Clock) *Scheduler {
-	return &Scheduler{
+	s := &Scheduler{
 		st: st, probes: probes, vals: vals, clock: clock, log: slog.Default(),
 		running: map[int64]*runner{}, lastErr: map[int64]string{}, hints: map[int64]Hints{}, stats: map[int64]*checkStat{},
-		version: "dev",
+		version: "dev", limit: probe.NewLimiter(clock.Now),
 	}
+	SetLimits(s.limit, vals)
+	return s
+}
+
+// SetLimits gives a limiter the settings target.max_packets_per_second, target.max_connections_per_second and
+// target.rate_window_seconds.
+func SetLimits(l *probe.Limiter, v config.Values) {
+	l.Set(v.Int("target.max_packets_per_second"), v.Int("target.max_connections_per_second"), v.Duration("target.rate_window_seconds"))
+}
+
+// charge takes a round from the budget of the address it goes to.
+func (s *Scheduler) charge(ctx context.Context, kind, address string, opts probe.Options) error {
+	return s.limit.Charge(ctx, kind, address, opts)
 }
 
 // SetSecrets sets who opens the sealed header values of HTTP checks. Call it before Run.
@@ -124,6 +138,7 @@ func (s *Scheduler) SetValues(v config.Values) {
 	s.mu.Lock()
 	s.vals = v
 	s.mu.Unlock()
+	SetLimits(s.limit, v)
 }
 
 func (s *Scheduler) values() config.Values {
@@ -579,6 +594,11 @@ func (s *Scheduler) measure(ctx context.Context, id int64, sp spec, slot time.Ti
 		// A check that cannot be set up says nothing about the target: leave a gap and say why.
 		s.setErr(id, err.Error())
 		s.log.Warn("check could not run", "check", id, "address", sp.address, "problem", err.Error())
+		return
+	}
+	if err := s.charge(ctx, sp.kind, sp.address, opts); err != nil {
+		// Too many rounds to one address: leave a gap and say why; the next round tries again.
+		s.setErr(id, err.Error())
 		return
 	}
 	started := s.clock.Now()

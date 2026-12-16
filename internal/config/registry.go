@@ -464,6 +464,18 @@ func Registry() []Setting {
 			Help: "Networks that are never monitored, as CIDR list, even when target.allowed_networks contains them. The default keeps checks away from this machine itself (loopback) and from link-local addresses such as the metadata service of a cloud server (169.254.169.254).",
 		},
 		{
+			Key: "target.max_packets_per_second", Default: "100", Kind: KindInt, Min: bound(0), Max: bound(100000),
+			Help: "Most ping packets all checks together send to one address per second, averaged over target.rate_window_seconds. A round that would go beyond it is skipped and the check says why. 0 switches the limit off.",
+		},
+		{
+			Key: "target.max_connections_per_second", Default: "20", Kind: KindInt, Min: bound(0), Max: bound(10000),
+			Help: "Most connections, requests, DNS queries and sign-ins all checks together send to one address per second, averaged over target.rate_window_seconds. A round that would go beyond it is skipped and the check says why. 0 switches the limit off.",
+		},
+		{
+			Key: "target.rate_window_seconds", Default: "10", Kind: KindInt, Unit: "s", Min: bound(1), Max: bound(300),
+			Help: "Seconds over which the limits per address are averaged. A longer window lets larger rounds through now and then; the average stays the same.",
+		},
+		{
 			Key: "import.max_entries", Default: "1000", Kind: KindInt, Min: bound(1), Max: bound(100000),
 			Help: "Most hosts one bulk import may hold. A longer list is refused with a hint to split it.",
 		},

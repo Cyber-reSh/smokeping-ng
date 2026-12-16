@@ -40,6 +40,7 @@ type Runner struct {
 	keep    time.Duration
 	most    int // largest delivery in bytes, from the server
 	server  probe.Guard
+	limit   *probe.Limiter // the budget of every address, with the limits of the server
 	jobs    map[int64]*running
 	problem string
 
@@ -54,7 +55,8 @@ type Runner struct {
 // allows. The intervals start at the defaults of the settings and follow the server from its first answer.
 func NewRunner(srv Server, probes map[string]probe.Probe, tracer trace.Tracer, local probe.Guard, clock scheduler.Clock, version string) *Runner {
 	return &Runner{srv: srv, probes: probes, tracer: tracer, local: local, clock: clock, version: version, log: slog.Default(),
-		poll: 15 * time.Second, push: 10 * time.Second, keep: 24 * time.Hour, most: agenthub.DefaultMaxBatchBytes, jobs: map[int64]*running{}}
+		poll: 15 * time.Second, push: 10 * time.Second, keep: 24 * time.Hour, most: agenthub.DefaultMaxBatchBytes, jobs: map[int64]*running{},
+		limit: probe.NewLimiter(clock.Now)}
 }
 
 // Problem returns the latest reason the agent could not reach or use the server; empty when all is well.
@@ -149,6 +151,9 @@ func (r *Runner) refresh(ctx context.Context, wg *sync.WaitGroup) {
 	if gerr == nil {
 		r.server = guard
 	}
+	if jobs.RateWindowSeconds > 0 {
+		r.limit.Set(jobs.MaxPacketsPerSecond, jobs.MaxConnectionsPerSecond, time.Duration(jobs.RateWindowSeconds)*time.Second)
+	}
 	want := map[int64]agenthub.Job{}
 	for _, j := range jobs.Jobs {
 		want[j.ID] = j
@@ -201,7 +206,7 @@ func (r *Runner) loop(ctx context.Context, j agenthub.Job) {
 		r.mu.Lock()
 		server := r.server
 		r.mu.Unlock()
-		round := measure(ctx, r.probes, j, server, r.local, slot)
+		round := measure(ctx, r.probes, j, server, r.local, r.limit, slot)
 		if ctx.Err() != nil {
 			return
 		}
@@ -353,7 +358,7 @@ func both(a, b probe.Guard) probe.Guard {
 }
 
 // measure runs one round of a job, the way the scheduler of the server does.
-func measure(ctx context.Context, probes map[string]probe.Probe, j agenthub.Job, server, local probe.Guard, slot time.Time) agenthub.Round {
+func measure(ctx context.Context, probes map[string]probe.Probe, j agenthub.Job, server, local probe.Guard, limit *probe.Limiter, slot time.Time) agenthub.Round {
 	round := agenthub.Round{CheckID: j.ID, At: slot.UTC()}
 	p := probes[j.Kind]
 	if p == nil {
@@ -371,6 +376,10 @@ func measure(ctx context.Context, probes map[string]probe.Probe, j agenthub.Job,
 	}
 	opts := j.Options
 	opts.Guard = guard
+	if err := limit.Charge(ctx, j.Kind, j.Address, opts); err != nil {
+		round.Problem = err.Error()
+		return round
+	}
 	res, err := p.Run(ctx, j.Address, opts)
 	switch {
 	case err == nil:
