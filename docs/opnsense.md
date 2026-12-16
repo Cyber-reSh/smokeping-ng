@@ -54,7 +54,7 @@ On the firewall open **Services > Smokeping-ng Agent**:
 | Enabled | Tick it, so the agent runs and starts with the firewall. |
 | Server | Address of the web interface of the server, for example `https://spng.example.org`. Use https, so that the token travels encrypted. |
 | Token | The token from step 3. It starts with `spng_`. Leave the field empty later to keep the saved token. |
-| Allowed networks | Optional. Networks this agent may measure, in CIDR notation and separated by commas. Empty allows what the server allows. |
+| Allowed networks | Optional. Networks this agent may measure, in CIDR notation, one entry each, for example `10.0.0.0/8`. Empty allows what the server allows. |
 
 Press **Test connection** before you save: it tests the values in the form without saving them. Then press **Apply**.
 The state at the top of the page shows within a few seconds whether the agent runs and reports to the server; on the
@@ -95,7 +95,10 @@ To replace a token, add the path anew on the server (or delete it and add it aga
 
 ## Removing it
 
-Uninstall `os-spng-agent` under **System > Firmware > Plugins**. To drop the package source as well:
+Uninstall `os-spng-agent` under **System > Firmware > Plugins**. That stops the agent and deletes its configuration
+`/usr/local/etc/spng/agent.conf` with the token. The settings stay in `/conf/config.xml`, like those of every
+plugin, so a new install finds them again. An update of the plugin keeps the agent running. To drop the package
+source as well:
 
 ```sh
 rm /usr/local/etc/pkg/repos/spng.conf /usr/local/etc/pkg/keys/spng.pub

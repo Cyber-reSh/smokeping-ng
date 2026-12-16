@@ -27,6 +27,7 @@ PATH_LOG = "@@PATH_LOG@@"
 LOG_LINES = int("@@LOG_LINES@@")
 STATUS_STALE_SECONDS = int("@@STATUS_STALE_SECONDS@@")
 CHECK_TIMEOUT_SECONDS = int("@@CHECK_TIMEOUT_SECONDS@@")
+SERVICE_TIMEOUT_SECONDS = int("@@SERVICE_TIMEOUT_SECONDS@@")
 
 CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
 
@@ -39,7 +40,7 @@ def service(action):
     """Runs the rc script and returns (exit code, output)."""
     try:
         result = subprocess.run(["/usr/sbin/service", SERVICE_NAME, action], capture_output=True, text=True,
-                                timeout=60)
+                                timeout=SERVICE_TIMEOUT_SECONDS)
     except (OSError, subprocess.TimeoutExpired) as problem:
         return 1, "The service %s could not be called: %s" % (SERVICE_NAME, problem)
     return result.returncode, (result.stdout + result.stderr).strip()
@@ -78,7 +79,7 @@ def info():
         stale = age > STATUS_STALE_SECONDS
     except FileNotFoundError:
         status = None
-    except (ValueError, KeyError, TypeError, OSError):
+    except (ValueError, KeyError, TypeError, AttributeError, OSError):
         status = None
         message = ("The status file %s cannot be read. Restart the agent; if this stays, look at its log."
                    % PATH_STATUS)
@@ -166,6 +167,10 @@ def main(argv):
         code, output = service(action)
         print(output)
         return code
+    if action == "stop" and not service_running():
+        # Apply stops a switched-off agent; a stopped agent counts as stopped.
+        print("The agent %s is not running." % SERVICE_NAME)
+        return 0
     if action in ("stop", "status"):
         code, output = service(action)
         print(output)

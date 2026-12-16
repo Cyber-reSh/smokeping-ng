@@ -21,7 +21,9 @@ def defaults():
     """The default settings of build.py once it exists; a fixed list before."""
     try:
         import build
-        return {name: spec[0] for name, spec in build.SETTINGS.items()}
+        values = {name: spec[0] for name, spec in build.SETTINGS.items()}
+        values.update(build.derived_values())
+        return values
     except ImportError:
         return dict(FALLBACK)
 
@@ -31,7 +33,8 @@ FALLBACK = {
     "PATH_STATUS": "/var/run/spng-agent/status.json", "PATH_CHECK_DIR": "/var/run/spng-agent/check",
     "PATH_LOG": "/var/log/spngagent/latest.log", "SERVICE_NAME": "spng_agent", "SYSLOG_TAG": "spng-agent",
     "RESTART_DELAY_SECONDS": "5", "CHECK_TIMEOUT_SECONDS": "20", "LOG_LINES": "50", "STATUS_REFRESH_SECONDS": "10",
-    "STATUS_STALE_SECONDS": "120",
+    "STATUS_STALE_SECONDS": "120", "SERVICE_TIMEOUT_SECONDS": "60", "REQUEST_TIMEOUT_SECONDS": "20",
+    "LOG_DELAY_AFTER_APPLY_SECONDS": "3",
 }
 
 PLACEHOLDER = re.compile(r"@@([A-Z_]+)@@")

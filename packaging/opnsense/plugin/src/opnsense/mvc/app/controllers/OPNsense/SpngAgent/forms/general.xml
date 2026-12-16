@@ -20,7 +20,9 @@
     <field>
         <id>spngagent.general.allow</id>
         <label>Allowed networks</label>
-        <type>text</type>
-        <help>Optional. Networks this agent may measure, in CIDR notation and separated by commas, for example 10.0.0.0/8, 1.1.1.1/32. Empty allows what the server allows.</help>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <help>Optional. Networks this agent may measure, in CIDR notation, one per entry, for example 10.0.0.0/8 and 1.1.1.1/32. Empty allows what the server allows.</help>
     </field>
 </form>

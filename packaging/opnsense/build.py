@@ -47,14 +47,23 @@ SETTINGS = {
     "PATH_CONFIG": ("/usr/local/etc/spng/agent.conf", ABSOLUTE, "Configuration of the agent; it holds the token."),
     "PATH_STATUS": ("/var/run/spng-agent/status.json", ABSOLUTE, "Status file the agent writes for the page."),
     "PATH_CHECK_DIR": ("/var/run/spng-agent/check", ABSOLUTE, "Folder for the short-lived files of Test connection."),
-    "PATH_LOG": ("/var/log/spngagent/latest.log", ABSOLUTE, "Log file that syslog writes for the agent."),
     "PATH_MENU_CACHE": ("/var/lib/php/tmp/opnsense_menu_cache.xml", ABSOLUTE,
                         "Menu cache of OPNsense, removed so that the new menu entry appears."),
+    "PATH_ACL_CACHE": ("/var/lib/php/tmp/opnsense_acl_cache.json", ABSOLUTE,
+                       "Privilege cache of OPNsense, removed so that the new privilege appears for every user."),
     "SERVICE_NAME": ("spng_agent", NAME, "Name of the rc service."),
     "SYSLOG_TAG": ("spng-agent", ("pattern", r"[a-z][a-z0-9-]*", "lower-case letters, digits and -"),
                    "Tag of the log lines of the agent."),
     "RESTART_DELAY_SECONDS": ("5", ("range", 1, 300), "Wait before daemon(8) restarts a crashed agent, in seconds."),
     "CHECK_TIMEOUT_SECONDS": ("20", ("range", 5, 120), "Longest wait for Test connection, in seconds."),
+    "SERVICE_TIMEOUT_SECONDS": ("60", ("range", 5, 600),
+                                "Longest wait for the rc script to start, stop or restart the agent, in seconds."),
+    "REQUEST_TIMEOUT_SECONDS": ("20", ("range", 5, 300),
+                                "Longest wait of the page for an answer of the firewall, in seconds. Test connection "
+                                "waits this long on top of its own limit."),
+    "LOG_DELAY_AFTER_APPLY_SECONDS": ("3", ("range", 0, 60),
+                                      "Wait after Apply before the page reloads the log, in seconds, so that the "
+                                      "first lines of the restarted agent appear."),
     "LOG_LINES": ("50", ("range", 1, 1000), "Lines of the log the page shows."),
     "STATUS_REFRESH_SECONDS": ("10", ("range", 2, 300), "How often the page refreshes the state, in seconds."),
     "STATUS_STALE_SECONDS": ("120", ("range", 30, 3600),
@@ -118,8 +127,19 @@ def fill(text, values, where):
     return PLACEHOLDER.sub(lambda m: values[m.group(1)], text)
 
 
+def derived_values():
+    """Values that follow from OPNsense itself. Its syslog writes the lines of a filter in
+    Syslog/local/<name>.conf to /var/log/<name>/latest.log, so the log path follows that file name."""
+    filters = sorted((SOURCE / "opnsense/service/templates/OPNsense/Syslog/local").glob("*.conf"))
+    if len(filters) != 1:
+        raise SettingsError("The plugin needs exactly one syslog filter in Syslog/local; it has %d. "
+                            "Keep one file there." % len(filters))
+    return {"PATH_LOG": "/var/log/%s/latest.log" % filters[0].stem}
+
+
 def collect(values, spng_binary):
     """The files of the package below /usr/local: {path: (bytes, mode)}."""
+    values = dict(values, **derived_values())
     files = {}
     for path in sorted(SOURCE.rglob("*")):
         if not path.is_file():
@@ -135,7 +155,11 @@ def collect(values, spng_binary):
 def manifest(values, version, files):
     name = values["PACKAGE_NAME"]
     register = "/usr/local/opnsense/scripts/firmware/register.php"
-    menu = "rm -f %s" % values["PATH_MENU_CACHE"]
+    caches = "rm -f %s %s" % (values["PATH_MENU_CACHE"], values["PATH_ACL_CACHE"])
+    service = values["SERVICE_NAME"]
+    rc_conf = "/etc/rc.conf.d/" + service
+    # pkg sets PKG_UPGRADE=true while it replaces the package: the agent keeps running and its files stay.
+    not_upgrade = 'if [ "${PKG_UPGRADE}" != "true" ]; then %s; fi'
     configd = "if [ -f /usr/local/etc/rc.d/configd ]; then /usr/local/etc/rc.d/configd restart; fi"
     ctl = "/usr/local/sbin/configctl"
     return {
@@ -168,12 +192,18 @@ def manifest(values, version, files):
                 "if [ -x %s ]; then %s template reload OPNsense/SpngAgent > /dev/null; "
                 "%s template reload OPNsense/Syslog > /dev/null; %s syslog restart > /dev/null; fi" % (ctl, ctl, ctl, ctl),
                 "if [ -x %s ]; then %s install %s > /dev/null; fi" % (register, register, name),
-                menu,
+                caches,
+                # After an update the switched-on agent runs the new program file.
+                "if grep -q '_enable=\"YES\"' %s 2> /dev/null; then /usr/sbin/service %s restart > /dev/null 2>&1 "
+                "|| true; fi" % (rc_conf, service),
             ]),
-            "pre-deinstall": "/usr/sbin/service %s onestop > /dev/null 2>&1 || true" % values["SERVICE_NAME"],
+            "pre-deinstall": not_upgrade % ("/usr/sbin/service %s onestop > /dev/null 2>&1 || true" % service),
             "post-deinstall": "\n".join([
                 "if [ -x %s ]; then %s remove %s > /dev/null; fi" % (register, register, name),
-                menu,
+                caches,
+                # The configuration holds the token; OPNsense keeps the settings in /conf/config.xml.
+                not_upgrade % ("rm -f %s %s %s; rmdir %s 2> /dev/null || true" % (
+                    values["PATH_CONFIG"], rc_conf, values["PATH_STATUS"], os.path.dirname(values["PATH_CONFIG"]))),
                 configd,
             ]),
         },

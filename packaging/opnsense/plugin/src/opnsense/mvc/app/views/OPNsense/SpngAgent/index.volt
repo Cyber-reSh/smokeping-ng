@@ -14,7 +14,10 @@
 <script>
 $(document).ready(function() {
     const refreshSeconds = @@STATUS_REFRESH_SECONDS@@;
-    const checkTimeoutMs = (@@CHECK_TIMEOUT_SECONDS@@ + 15) * 1000;
+    const requestTimeoutMs = @@REQUEST_TIMEOUT_SECONDS@@ * 1000;
+    // The connection test runs up to its own limit; the answer may need one ordinary wait on top.
+    const checkTimeoutMs = (@@CHECK_TIMEOUT_SECONDS@@ + @@REQUEST_TIMEOUT_SECONDS@@) * 1000;
+    const logDelayMs = @@LOG_DELAY_AFTER_APPLY_SECONDS@@ * 1000;
 
     // Turns a failed request into a sentence with the reason and the next step; the status code follows in brackets.
     function explain(xhr, textStatus, what) {
@@ -44,7 +47,7 @@ $(document).ready(function() {
 
     function request(type, url, data, timeout) {
         return $.ajax({
-            url: url, type: type, dataType: 'json', timeout: timeout || 20000,
+            url: url, type: type, dataType: 'json', timeout: timeout || requestTimeoutMs,
             contentType: data ? 'application/json' : undefined,
             data: data ? JSON.stringify(data) : undefined
         });
@@ -127,7 +130,7 @@ $(document).ready(function() {
         return {spngagent: {general: {
             server: $('#spngagent\\.general\\.server').val(),
             token: $('#spngagent\\.general\\.token').val(),
-            allow: $('#spngagent\\.general\\.allow').val()
+            allow: ($('#spngagent\\.general\\.allow').val() || []).join(',')
         }}};
     }
 
@@ -166,7 +169,7 @@ $(document).ready(function() {
             $('#spngagent\\.general\\.token').val('');
             updateServiceControlUI('spngagent');
             loadInfo();
-            setTimeout(loadLog, 3000);
+            setTimeout(loadLog, logDelayMs);
         }
     });
 });

@@ -17,6 +17,19 @@ load_rc_config "$name"
 : "${@@SERVICE_NAME@@_config:=@@PATH_CONFIG@@}"
 
 pidfile="/var/run/${name}.pid"
+start_precmd="@@SERVICE_NAME@@_prestart"
+
+# The configuration holds the token: its folder and the folder of the connection test stay private to root.
+@@SERVICE_NAME@@_prestart()
+{
+    _dir="$(dirname "${@@SERVICE_NAME@@_config}")"
+    mkdir -p -m 0700 "${_dir}" "@@PATH_CHECK_DIR@@"
+    chmod 0700 "${_dir}" "@@PATH_CHECK_DIR@@"
+    if [ -f "${@@SERVICE_NAME@@_config}" ]; then
+        chmod 0600 "${@@SERVICE_NAME@@_config}"
+    fi
+    return 0
+}
 command="/usr/sbin/daemon"
 command_args="-r -R @@RESTART_DELAY_SECONDS@@ -S -T @@SYSLOG_TAG@@ -P ${pidfile} @@PATH_SPNG@@ agent run --config ${@@SERVICE_NAME@@_config}"
 
