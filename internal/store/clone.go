@@ -63,6 +63,9 @@ func (s *Store) CloneHost(ctx context.Context, sourceID int64, t Target) (Target
 
 	madeChecks := make([]Check, 0, len(checks))
 	for _, c := range checks {
+		if c.ParentID != 0 {
+			continue // path rows are made again by SyncPathChecks from the copied selection
+		}
 		c.TargetID = host.ID
 		c.Settings = retarget(c.Settings, source.Address, address)
 		text := []byte("{}")
@@ -71,8 +74,12 @@ func (s *Store) CloneHost(ctx context.Context, sourceID int64, t Target) (Target
 				return Target{}, nil, nil, err
 			}
 		}
-		res, err := tx.ExecContext(ctx, "INSERT INTO checks (target_id, kind, step_seconds, enabled, settings) VALUES (?, ?, ?, ?, ?)",
-			c.TargetID, c.Kind, c.StepSeconds, c.Enabled, string(text))
+		sel, err := selectionText(c.Selection)
+		if err != nil {
+			return Target{}, nil, nil, err
+		}
+		res, err := tx.ExecContext(ctx, "INSERT INTO checks (target_id, kind, step_seconds, enabled, settings, path_id, selection) VALUES (?, ?, ?, ?, ?, ?, ?)",
+			c.TargetID, c.Kind, c.StepSeconds, c.Enabled, string(text), ServerPathID, sel)
 		if err != nil {
 			return Target{}, nil, nil, err
 		}
@@ -96,6 +103,9 @@ func (s *Store) CloneHost(ctx context.Context, sourceID int64, t Target) (Target
 		madeRules = append(madeRules, r)
 	}
 	if err := tx.Commit(); err != nil {
+		return Target{}, nil, nil, err
+	}
+	if err := s.SyncPathChecks(ctx); err != nil {
 		return Target{}, nil, nil, err
 	}
 	return host, madeChecks, madeRules, nil

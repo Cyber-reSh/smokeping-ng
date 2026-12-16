@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math"
 	"net/netip"
 	"strconv"
@@ -34,11 +35,22 @@ type checkView struct {
 	LastError   string     `json:"lastError,omitempty"`
 	Note        string     `json:"note,omitempty"`
 	CertExpires *time.Time `json:"certExpires,omitempty"`
+	// Paths lists the paths the check measures over, with the row of each.
+	Paths []pathState `json:"paths"`
 }
 
-// view builds the answer for one check of the host with the given address. Every answer that holds a check runs
+// view builds the answer for one check, reading the paths it needs.
+func (s *server) view(ctx context.Context, c store.Check, address string) checkView {
+	pc, err := s.loadPathContext(ctx, nil)
+	if err != nil {
+		slog.Error("the paths of a check could not be read", "check", c.ID, "problem", err.Error())
+	}
+	return s.viewIn(c, address, pc)
+}
+
+// viewIn builds the answer for one check of the host with the given address. Every answer that holds a check runs
 // through here, and maskSettings is the only place that reads the headers.
-func (s *server) view(c store.Check, address string) checkView {
+func (s *server) viewIn(c store.Check, address string, pc pathContext) checkView {
 	label := config.CheckLabel(c.Kind, c.Settings, address)
 	masked, unreadable := maskSettings(c, s.Sealer)
 	v := checkView{Check: masked, Label: label}
@@ -49,6 +61,10 @@ func (s *server) view(c store.Check, address string) checkView {
 	}
 	if end := s.Scheduler.Hints(c.ID).CertExpires; !end.IsZero() {
 		v.CertExpires = &end
+	}
+	v.Paths = s.statesOf(c, pc)
+	if v.Selection == nil {
+		v.Selection = &store.PathSelection{Paths: []int64{store.ServerPathID}, Groups: []int64{}}
 	}
 	return v
 }
@@ -215,6 +231,8 @@ type addCheckRequest struct {
 	Enabled     *bool          `json:"enabled"`
 	Settings    map[string]any `json:"settings"`
 	CopyFrom    int64          `json:"copyFrom"` // a check whose saved header values fill in the masked ones
+	// Selection holds the paths and groups the check measures over; empty means the path Server only.
+	Selection *store.PathSelection `json:"selection"`
 }
 
 // apperrCode returns the code of a readable error, or "".
@@ -276,13 +294,13 @@ func (s *server) addCheck(w http.ResponseWriter, r *http.Request, _ auth.User) {
 		return
 	}
 	enabled := req.Enabled == nil || *req.Enabled
-	c, err := s.Store.CreateCheck(r.Context(), store.Check{TargetID: id, Kind: req.Kind, StepSeconds: step, Enabled: enabled, Settings: own})
+	c, err := s.Store.CreateCheck(r.Context(), store.Check{TargetID: id, Kind: req.Kind, StepSeconds: step, Enabled: enabled, Settings: own, Selection: req.Selection})
 	if err != nil {
 		writeError(w, r, err)
 		return
 	}
 	s.reloadScheduler(r.Context())
-	writeJSON(w, http.StatusCreated, map[string]any{"check": s.view(c, host.Address)})
+	writeJSON(w, http.StatusCreated, map[string]any{"check": s.view(r.Context(), c, host.Address)})
 }
 
 // deleteCheck removes a check with its rounds.
@@ -290,6 +308,10 @@ func (s *server) deleteCheck(w http.ResponseWriter, r *http.Request, _ auth.User
 	id, err := parseID(r)
 	if err != nil {
 		writeError(w, r, err)
+		return
+	}
+	if c, err := s.Store.GetCheck(r.Context(), id); err == nil && c.ParentID != 0 {
+		writeError(w, r, pathRowError())
 		return
 	}
 	if err := s.Store.DeleteCheck(r.Context(), id); err != nil {

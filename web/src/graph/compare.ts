@@ -10,6 +10,8 @@ export interface CompareSeries {
   /** Distance between two measuring rounds of this host in ms; larger distances show as a gap. */
   stepMs: number
   visible: boolean
+  /** Where the name in the legend leads; the page of the host with the number id when it is missing. */
+  href?: string
 }
 
 /** Reads the host numbers of ?hosts=4,7,9: whole positive numbers, each once, at most `max`. */

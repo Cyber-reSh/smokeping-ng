@@ -1,11 +1,12 @@
-import { useState } from 'preact/hooks'
-import { api, type Check, type CheckTestResult, type SettingItem, type Target } from '../api'
+import { useEffect, useState } from 'preact/hooks'
+import { api, type Check, type CheckTestResult, type Path, type PathGroup, type PathSelection, type SettingItem, type Target } from '../api'
 import { CHECK_KINDS, CHECK_PRESETS, DNS_TYPES } from '../defaults'
 import { fieldsOf, KIND_FIELDS, resultText, settingsOf, type Fields } from '../checks'
 import { fmtMs } from '../graph/legend'
 import { t } from '../i18n'
 import { pathOf, useApp } from '../state'
 import { Alert } from './Alert'
+import { PathPicker } from './PathPicker'
 
 const VERSIONS: Array<{ id: string; label: string }> = [
   { id: '', label: 'Follow the setting' },
@@ -55,6 +56,11 @@ export function CheckForm({ target, check, source, globals, onClose }: Props) {
   const [error, setError] = useState<unknown>(null)
   const [result, setResult] = useState<CheckTestResult | null>(null)
   const [busy, setBusy] = useState(false)
+  const [selection, setSelection] = useState<PathSelection>(start?.selection ?? { paths: [1], groups: [] })
+  const [choices, setChoices] = useState<{ paths: Path[]; groups: PathGroup[] }>({ paths: [], groups: [] })
+  useEffect(() => { api.paths().then(setChoices).catch(() => undefined) }, [])
+  // The choice of paths shows once there is more than the server to choose from.
+  const picking = choices.paths.length > 1 || choices.groups.length > 0
 
   const global = (key: string) => globals.find((i) => i.key === key)?.value ?? ''
   const hint = (key: string, unit = '') => {
@@ -96,7 +102,10 @@ export function CheckForm({ target, check, source, globals, onClose }: Props) {
   const save = (e: Event) => {
     e.preventDefault()
     void run(async () => {
-      const body = { stepSeconds: stepNumber(), settings: settingsOf(kind, f) }
+      if (picking && selection.paths.length === 0 && selection.groups.length === 0) {
+        throw new Error(t('Tick at least one path, or the check measures nothing.'))
+      }
+      const body = { stepSeconds: stepNumber(), settings: settingsOf(kind, f), ...(picking ? { selection } : {}) }
       if (check) await api.patchCheck(check.id, body)
       else if (source) await api.createCheck(hostId, { kind, ...body, copyFrom: source.id })
       else await api.createCheck(target.id, { kind, ...body })
@@ -194,6 +203,7 @@ export function CheckForm({ target, check, source, globals, onClose }: Props) {
         {choice('ipVersion', t('IP version'), VERSIONS.map((v) => ({ id: v.id, label: t(v.label) })))}
         {text('sourceAddress', t('Source address'), { placeholder: '192.0.2.10' })}
       </div>
+      {picking && <PathPicker value={selection} onChange={setSelection} paths={choices.paths} groups={choices.groups} />}
       {area('headers', t('Headers'), 3, t('One header per line, written Name: value. A saved value is shown as •••••• and stays as it is until you type a new one.'))}
       {area('body', t('Body'), 4, t('Sent with the request. Use it with the method POST.'))}
       <div class="actions">

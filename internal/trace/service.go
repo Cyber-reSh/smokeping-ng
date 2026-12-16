@@ -32,11 +32,12 @@ type Record struct {
 	Error        string    `json:"error,omitempty"`
 	Reached      bool      `json:"reached"`
 	Hops         []Hop     `json:"hops"`
+	Path         string    `json:"path"` // the path the trace measured over
 }
 
 func recordOf(t store.Trace) (Record, error) {
 	r := Record{ID: t.ID, TargetID: t.TargetID, AlertEventID: t.AlertEventID, At: t.At, Source: t.Source,
-		Address: t.Address, Status: t.Status, Error: t.Error, Reached: t.Reached, Hops: []Hop{}}
+		Address: t.Address, Status: t.Status, Error: t.Error, Reached: t.Reached, Hops: []Hop{}, Path: t.PathName}
 	if len(t.Hops) > 0 {
 		if err := json.Unmarshal(t.Hops, &r.Hops); err != nil {
 			return Record{}, fmt.Errorf("trace %d has unreadable hops: %w", t.ID, err)
@@ -63,7 +64,7 @@ type Service struct {
 	cond    *sync.Cond
 	vals    config.Values
 	running int
-	last    map[int64]time.Time     // the latest automatic trace per host
+	last    map[hostPath]time.Time  // the latest automatic trace per host and path
 	pending map[int64]chan struct{} // alarm number to a channel that closes when its trace is saved or dropped
 }
 
@@ -71,7 +72,7 @@ type Service struct {
 func NewService(st *store.Store, t Tracer, vals config.Values, now func() time.Time) *Service {
 	root, cancel := context.WithCancel(context.Background())
 	s := &Service{st: st, t: t, now: now, log: slog.Default(), root: root, cancel: cancel, vals: vals,
-		last: map[int64]time.Time{}, pending: map[int64]chan struct{}{}}
+		last: map[hostPath]time.Time{}, pending: map[int64]chan struct{}{}}
 	s.cond = sync.NewCond(&s.mu)
 	context.AfterFunc(root, func() {
 		s.mu.Lock()
@@ -142,20 +143,45 @@ func (s *Service) OnAlarm(ev store.AlertEvent) {
 	if v.String("trace.enabled") != "on" || v.String("trace.on_alarm") != "on" {
 		return
 	}
+	path, ok := s.pathOf(ev.CheckID)
+	if !ok {
+		return // an agent measures this path; the server cannot trace from there
+	}
 	now := s.now()
+	key := hostPath{ev.TargetID, path.ID}
 	s.mu.Lock()
-	if last, ok := s.last[ev.TargetID]; ok && now.Sub(last) < v.Duration("trace.min_interval_seconds") {
+	if last, ok := s.last[key]; ok && now.Sub(last) < v.Duration("trace.min_interval_seconds") {
 		s.mu.Unlock()
 		return
 	}
-	s.last[ev.TargetID] = now
+	s.last[key] = now
 	done := make(chan struct{})
 	s.pending[ev.ID] = done
 	s.mu.Unlock()
-	go s.alarmTrace(ev, done)
+	go s.alarmTrace(ev, path, done)
 }
 
-func (s *Service) alarmTrace(ev store.AlertEvent, done chan struct{}) {
+// hostPath is the key of the pause between automatic traces.
+type hostPath struct{ target, path int64 }
+
+// pathOf returns the path of the row that raised an alarm: the path Server for a check itself or when the row is
+// unknown. It reports false for a path that an agent measures.
+func (s *Service) pathOf(checkID int64) (store.Path, bool) {
+	ctx := s.root
+	id := store.ServerPathID
+	if checkID != 0 {
+		if c, err := s.st.GetCheck(ctx, checkID); err == nil && c.ParentID != 0 {
+			id = c.PathID
+		}
+	}
+	p, err := s.st.GetPath(ctx, id)
+	if err != nil {
+		return store.Path{ID: store.ServerPathID}, true
+	}
+	return p, p.Kind == store.PathServer
+}
+
+func (s *Service) alarmTrace(ev store.AlertEvent, path store.Path, done chan struct{}) {
 	defer func() {
 		s.mu.Lock()
 		delete(s.pending, ev.ID)
@@ -166,7 +192,7 @@ func (s *Service) alarmTrace(ev store.AlertEvent, done chan struct{}) {
 		return
 	}
 	defer s.release()
-	if _, err := s.measure(s.root, ev.TargetID, SourceAlarm, ev.ID); err != nil && s.root.Err() == nil {
+	if _, err := s.measure(s.root, ev.TargetID, path, SourceAlarm, ev.ID); err != nil && s.root.Err() == nil {
 		s.log.Warn("The path to a host could not be measured for an alarm.", "target", ev.TargetName, "problem", err.Error())
 	}
 }
@@ -181,7 +207,11 @@ func (s *Service) Run(ctx context.Context, targetID int64) (Record, error) {
 		return Record{}, err
 	}
 	defer s.release()
-	return s.measure(ctx, targetID, SourceManual, 0)
+	server, err := s.st.GetPath(ctx, store.ServerPathID)
+	if err != nil {
+		server = store.Path{ID: store.ServerPathID}
+	}
+	return s.measure(ctx, targetID, server, SourceManual, 0)
 }
 
 // options builds the options of a trace: the settings trace.*, with the IP version and source address of the
@@ -193,7 +223,7 @@ func (s *Service) options(ctx context.Context, tg store.Target) (Options, error)
 	}
 	own := config.CheckOverrides{}
 	for _, c := range checks {
-		if c.Kind == "icmp" && c.Enabled {
+		if c.Kind == "icmp" && c.Enabled && c.ParentID == 0 {
 			own = config.ParseCheckSettings(c.Settings)
 			break
 		}
@@ -230,7 +260,9 @@ func readable(err error, timedOut bool) *apperr.Error {
 }
 
 // measure runs one trace and saves it, also when it failed.
-func (s *Service) measure(ctx context.Context, targetID int64, source string, eventID int64) (Record, error) {
+// measure traces the route to a host over a path: with the source address of the path when it has one, else with
+// the settings of the host's ping check.
+func (s *Service) measure(ctx context.Context, targetID int64, path store.Path, source string, eventID int64) (Record, error) {
 	tg, err := s.st.GetTarget(ctx, targetID)
 	if err != nil {
 		return Record{}, err
@@ -242,6 +274,9 @@ func (s *Service) measure(ctx context.Context, targetID int64, source string, ev
 	if err != nil {
 		return Record{}, err
 	}
+	if path.SourceAddress != "" {
+		opts.SourceAddress = path.SourceAddress
+	}
 	tctx, cancel := context.WithTimeout(ctx, time.Duration(opts.MaxHops+1)*opts.Timeout)
 	defer cancel()
 	res, terr := s.t.Trace(tctx, tg.Address, opts)
@@ -249,7 +284,7 @@ func (s *Service) measure(ctx context.Context, targetID int64, source string, ev
 		return Record{}, ctx.Err()
 	}
 
-	rec := Record{TargetID: tg.ID, AlertEventID: eventID, At: s.now().UTC(), Source: source, Address: tg.Address, Hops: []Hop{}}
+	rec := Record{TargetID: tg.ID, AlertEventID: eventID, At: s.now().UTC(), Source: source, Address: tg.Address, Hops: []Hop{}, Path: path.Name}
 	if terr != nil {
 		terr = readable(terr, tctx.Err() != nil)
 		rec.Status, rec.Error = "failed", terr.Error()
@@ -265,7 +300,7 @@ func (s *Service) measure(ctx context.Context, targetID int64, source string, ev
 		return Record{}, err
 	}
 	id, err := s.st.SaveTrace(ctx, store.Trace{TargetID: rec.TargetID, AlertEventID: rec.AlertEventID, At: rec.At, Source: rec.Source,
-		Address: rec.Address, Status: rec.Status, Error: rec.Error, Reached: rec.Reached, Hops: hops})
+		Address: rec.Address, Status: rec.Status, Error: rec.Error, Reached: rec.Reached, Hops: hops, PathID: path.ID})
 	if err != nil {
 		s.log.Warn("A trace could not be saved.", "target", tg.Name, "problem", err.Error())
 		return Record{}, apperr.New("trace_not_saved", "The trace could not be saved. The host may have been deleted while the trace ran.",

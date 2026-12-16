@@ -220,6 +220,14 @@ func Registry() []Setting {
 			Help: "How many entries of the alarm history the alarms page and the API show at once.",
 		},
 		{
+			Key: "alerts.path_settle_seconds", Default: "60", Kind: KindInt, Unit: "s", Min: bound(0), Max: bound(600),
+			Help: "How long a started or ended alarm waits for the other paths of its check, so that one message names every path.",
+		},
+		{
+			Key: "paths.test_address", Default: "1.1.1.1", Kind: KindString, rule: ruleHostOrIP,
+			Help: "The address the test button of a path measures when no other is given.",
+		},
+		{
 			Key: "trace.enabled", Default: "on", Kind: KindString, Options: []string{"on", "off"},
 			Help: "Switches the path trace on or off. A trace measures the route to a host hop by hop, when an alarm starts and when the button on the host page is pressed.",
 		},

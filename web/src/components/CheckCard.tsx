@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks'
-import { api, type Check, type SeriesResponse, type Target } from '../api'
+import { api, type Check, type PathState, type SeriesResponse, type Target } from '../api'
 import { labelOf } from '../checks'
 import { CARD_GRAPH_POINTS } from '../defaults'
 import { estimateStepSeconds } from '../graph/math'
@@ -29,24 +29,29 @@ export function CheckCard({ check, target, from, to, selected, certWarnDays, onS
   const [data, setData] = useState<SeriesResponse | null>(null)
   const [error, setError] = useState<unknown>(null)
   const label = labelOf(check)
+  // The small graph shows the first path: the server when it measures, else the first other path.
+  const graphOf = check.paths?.[0]?.checkId ?? check.id
 
   useEffect(() => {
     let current = true
-    api.series(target.id, new Date(from).toISOString(), new Date(to).toISOString(), CARD_GRAPH_POINTS, check.id)
+    api.series(target.id, new Date(from).toISOString(), new Date(to).toISOString(), CARD_GRAPH_POINTS, graphOf)
       .then((r) => { if (current) setData(r) })
       .catch(() => { if (current) setData(null) })
     return () => { current = false }
-  }, [target.id, check.id, from, to])
+  }, [target.id, graphOf, from, to])
 
-  const alarm = app.alarms.some((a) => a.checkId === check.id)
-  const problem = check.lastError || check.note || ''
-  const state = !check.enabled
+  // Each path has its own row; a check without a list (older server) is its own and only path.
+  const own: PathState = { pathId: 1, name: '', checkId: check.id, enabled: check.enabled, note: check.lastError || check.note }
+  const paths: PathState[] = check.paths?.length ? check.paths : [own]
+  const first = paths[0] ?? own
+  const stateOf = (checkId: number, problem: string) => !check.enabled
     ? { cls: 'off', text: t('Switched off') }
-    : alarm
+    : app.alarms.some((a) => a.checkId === checkId)
       ? { cls: 'bad', text: t('Alarm') }
       : problem
         ? { cls: 'bad', text: problem }
         : { cls: 'ok', text: t('Running') }
+  const state = stateOf(first.checkId, paths.length === 1 ? (first.note || check.lastError || check.note || '') : '')
 
   const expires = check.certExpires ? Date.parse(check.certExpires) : NaN
   const daysLeft = Number.isFinite(expires) ? (expires - Date.now()) / 86400e3 : NaN
@@ -69,7 +74,16 @@ export function CheckCard({ check, target, from, to, selected, certWarnDays, onS
         <button type="button" class="check-title" aria-label={t('Show the graph of {label}', { label })} onClick={onSelect}>{label}</button>
         {selected && <span class="badge">{t('Shown below')}</span>}
       </header>
-      <p class="check-state"><span class={`state-dot ${state.cls}`} aria-hidden="true" /><span class="state-text">{state.text}</span></p>
+      {paths.length > 1 ? (
+        <ul class="check-paths" aria-label={t('Paths')}>
+          {paths.map((p) => {
+            const s = stateOf(p.checkId, p.note ?? '')
+            return <li key={p.pathId} class="check-state"><span class={`state-dot ${s.cls}`} aria-hidden="true" /><span class="state-text">{p.name}: {s.text}</span></li>
+          })}
+        </ul>
+      ) : (
+        <p class="check-state"><span class={`state-dot ${state.cls}`} aria-hidden="true" /><span class="state-text">{state.text}</span></p>
+      )}
       <div class="check-graph" onClick={onSelect}>
         <SmokeGraph
           compact

@@ -62,6 +62,18 @@ func ruleIPAddress(value string) *ruleError {
 	return nil
 }
 
+var hostNamePattern = regexp.MustCompile(`^([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)*[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.?$`)
+
+func ruleHostOrIP(value string) *ruleError {
+	if _, err := netip.ParseAddr(value); err == nil {
+		return nil
+	}
+	if len(value) <= 253 && hostNamePattern.MatchString(value) {
+		return nil
+	}
+	return &ruleError{fmt.Sprintf("%q is neither a host name nor an IP address.", value), "Enter a host name such as one.one.one.one or an IP address such as 1.1.1.1."}
+}
+
 var probeNamePattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*$`)
 
 func ruleProbeNames(value string) *ruleError {

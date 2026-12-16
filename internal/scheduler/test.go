@@ -26,12 +26,17 @@ type TestResult struct {
 // needs to judge the check: the times, the loss and the reason of a loss. A name that cannot be resolved counts as a
 // fully lost round with its reason in Note; a local problem (for example unreadable headers) is returned as error.
 func (s *Scheduler) Test(ctx context.Context, kind, address string, settings map[string]any) (TestResult, error) {
+	return s.TestFrom(ctx, kind, address, settings, "")
+}
+
+// TestFrom measures one round like Test, from the source address of a path when source is not empty.
+func (s *Scheduler) TestFrom(ctx context.Context, kind, address string, settings map[string]any, source string) (TestResult, error) {
 	pr := s.probes[kind]
 	if !config.ValidCheckKind(kind) || pr == nil {
 		return TestResult{}, apperr.New("unknown_check_kind", fmt.Sprintf("The check kind %q is not available.", kind),
 			fmt.Sprintf("Use one of: %s.", strings.Join(config.CheckKinds, ", ")))
 	}
-	opts, err := s.options(kind, address, settings)
+	opts, err := s.options(kind, address, settings, source)
 	if err != nil {
 		return TestResult{}, err
 	}
