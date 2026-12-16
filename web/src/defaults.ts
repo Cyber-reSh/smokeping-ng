@@ -123,3 +123,9 @@ export const CHECK_PRESETS: Array<{ id: string; label: string; fields: Record<st
     },
   },
 ]
+
+/** Seconds a toast that reports success or a note stays visible; error toasts stay until closed. */
+export const TOAST_SECONDS = 5
+
+/** Most entries the command palette lists per group. */
+export const PALETTE_RESULTS = 8
