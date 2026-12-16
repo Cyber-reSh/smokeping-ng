@@ -212,6 +212,74 @@ func Registry() []Setting {
 			Help: "IP address of this machine that DNS checks leave from. Empty lets the system choose. Single checks can override this.",
 		},
 		{
+			Key: "probe.imap.count", Default: "3", Kind: KindInt, Min: bound(1), Max: bound(10),
+			Help: "Number of sign-ins per round of an IMAP check. Every sign-in is a real login to the mailbox, so keep this low. A refused sign-in ends the round.",
+		},
+		{
+			Key: "probe.imap.interval_ms", Default: "1000", Kind: KindInt, Unit: "ms", Min: bound(10), Max: bound(60000),
+			Help: "Pause between two sign-ins of one round of an IMAP check in milliseconds.",
+		},
+		{
+			Key: "probe.imap.timeout_ms", Default: "10000", Kind: KindInt, Unit: "ms", Min: bound(100), Max: bound(60000),
+			Help: "How long one sign-in of an IMAP check may take in milliseconds, connection and TLS included, before it counts as lost.",
+		},
+		{
+			Key: "probe.imap.port", Default: "993", Kind: KindInt, Min: bound(1), Max: bound(65535),
+			Help: "The port an IMAP check connects to. Single checks can override this.",
+		},
+		{
+			Key: "probe.imap.tls", Default: "implicit", Kind: KindString, Options: []string{"implicit", "starttls"},
+			Help: "How IMAP checks encrypt: implicit starts TLS right away (port 993), starttls upgrades a plain connection with STARTTLS (port 143). A server without encryption is refused. Single checks can override this.",
+		},
+		{
+			Key: "probe.imap.verify_certificate", Default: "on", Kind: KindString, Options: []string{"on", "off"},
+			Help: "Checks the certificate of the mail server. An invalid certificate counts as a lost sign-in with the reason, and the password is not sent. Single checks can override this.",
+		},
+		{
+			Key: "probe.imap.ip_version", Default: "auto", Kind: KindString, Options: []string{"auto", "4", "6"},
+			Help: "Which IP version IMAP checks use. auto takes the first address the name resolves to. Single checks can override this.",
+		},
+		{
+			Key: "probe.imap.source_address", Default: "", Kind: KindString, AllowEmpty: true, rule: ruleIPAddress,
+			Help: "IP address of this machine that IMAP checks leave from. Empty lets the system choose. Single checks can override this.",
+		},
+		{
+			Key: "probe.jmap.count", Default: "3", Kind: KindInt, Min: bound(1), Max: bound(10),
+			Help: "Number of sign-ins per round of a JMAP check. Every sign-in is a real login to the mailbox, so keep this low. A refused sign-in ends the round.",
+		},
+		{
+			Key: "probe.jmap.interval_ms", Default: "1000", Kind: KindInt, Unit: "ms", Min: bound(10), Max: bound(60000),
+			Help: "Pause between two sign-ins of one round of a JMAP check in milliseconds.",
+		},
+		{
+			Key: "probe.jmap.timeout_ms", Default: "10000", Kind: KindInt, Unit: "ms", Min: bound(100), Max: bound(60000),
+			Help: "How long one sign-in of a JMAP check may take in milliseconds, connection and TLS included, before it counts as lost.",
+		},
+		{
+			Key: "probe.jmap.port", Default: "443", Kind: KindInt, Min: bound(1), Max: bound(65535),
+			Help: "The port a JMAP check connects to. Single checks can override this.",
+		},
+		{
+			Key: "probe.jmap.path", Default: "/.well-known/jmap", Kind: KindString, rule: ruleURLPath,
+			Help: "The path of the JMAP session resource. Single checks can override this.",
+		},
+		{
+			Key: "probe.jmap.verify_certificate", Default: "on", Kind: KindString, Options: []string{"on", "off"},
+			Help: "Checks the certificate of the mail server. An invalid certificate counts as a lost sign-in with the reason, and the password is not sent. Single checks can override this.",
+		},
+		{
+			Key: "probe.jmap.ip_version", Default: "auto", Kind: KindString, Options: []string{"auto", "4", "6"},
+			Help: "Which IP version JMAP checks use. auto takes the first address the name resolves to. Single checks can override this.",
+		},
+		{
+			Key: "probe.jmap.source_address", Default: "", Kind: KindString, AllowEmpty: true, rule: ruleIPAddress,
+			Help: "IP address of this machine that JMAP checks leave from. Empty lets the system choose. Single checks can override this.",
+		},
+		{
+			Key: "probe.mail.pause_after_refusal_minutes", Default: "30", Kind: KindInt, Unit: "min", Min: bound(0), Max: bound(1440),
+			Help: "After the mail server refused a sign-in, IMAP and JMAP checks stop signing in for this many minutes, so that the server does not block this machine. Changing the check ends the pause. 0 keeps signing in.",
+		},
+		{
 			Key: "store.write_queue_rounds", Restart: true, Default: "10000", Kind: KindInt, Min: bound(100), Max: bound(1000000),
 			Help: "How many finished rounds wait for the database at most. When the database falls behind and the queue is full, checks pause until there is room.",
 		},
@@ -228,8 +296,8 @@ func Registry() []Setting {
 			Help: "Rounds in a row a value must stay back inside the limit before an alarm ends. New alert rules in the interface begin with this number.",
 		},
 		{
-			Key: "alerts.default_check_kind", Default: "", Kind: KindString, AllowEmpty: true, Options: []string{"icmp", "tcp", "http", "dns"},
-			Help: "The kind of check that new alert rules apply to: icmp (ping), tcp, http or dns. Empty makes new rules apply to every kind of check.",
+			Key: "alerts.default_check_kind", Default: "", Kind: KindString, AllowEmpty: true, Options: []string{"icmp", "tcp", "http", "dns", "imap", "jmap"},
+			Help: "The kind of check that new alert rules apply to: icmp (ping), tcp, http, dns, imap or jmap. Empty makes new rules apply to every kind of check.",
 		},
 		{
 			Key: "alerts.max_rounds", Default: "100", Kind: KindInt, Min: bound(1), Max: bound(1000),
