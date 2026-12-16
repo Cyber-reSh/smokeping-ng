@@ -27,6 +27,26 @@ type Target struct {
 	Name      string    `json:"name"`
 	Address   string    `json:"address,omitempty"`
 	CreatedAt time.Time `json:"createdAt"`
+	// Selection holds the paths the checks of a host, or of every host in a folder, measure over; nil follows the
+	// folder above.
+	Selection *PathSelection `json:"selection,omitempty"`
+}
+
+const targetColumns = "id, COALESCE(parent_id, 0), kind, name, address, created_at, selection"
+
+func scanTarget(row rowScanner) (Target, error) {
+	var t Target
+	var ms int64
+	var sel string
+	if err := row.Scan(&t.ID, &t.ParentID, &t.Kind, &t.Name, &t.Address, &ms, &sel); err != nil {
+		return Target{}, err
+	}
+	t.CreatedAt = time.UnixMilli(ms).UTC()
+	var err error
+	if t.Selection, err = parseSelection(sel); err != nil {
+		return Target{}, fmt.Errorf("item %d has an unreadable path selection: %w", t.ID, err)
+	}
+	return t, nil
 }
 
 func notFound(what string, id int64) error {
@@ -107,26 +127,26 @@ func (s *Store) CreateTarget(ctx context.Context, t Target) (Target, error) {
 		return Target{}, err
 	}
 	t.ID, _ = res.LastInsertId()
+	if t.Kind == KindHost {
+		return t, s.SyncChecks(ctx)
+	}
 	return t, nil
 }
 
 // ListTargets returns every target ordered by parent, kind (folders first) and name.
 func (s *Store) ListTargets(ctx context.Context) ([]Target, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT id, COALESCE(parent_id, 0), kind, name, address, created_at FROM targets
-		 ORDER BY COALESCE(parent_id, 0), kind = 'host', name COLLATE NOCASE`)
+		"SELECT "+targetColumns+" FROM targets ORDER BY COALESCE(parent_id, 0), kind = 'host', name COLLATE NOCASE")
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var out []Target
 	for rows.Next() {
-		var t Target
-		var ms int64
-		if err := rows.Scan(&t.ID, &t.ParentID, &t.Kind, &t.Name, &t.Address, &ms); err != nil {
+		t, err := scanTarget(rows)
+		if err != nil {
 			return nil, err
 		}
-		t.CreatedAt = time.UnixMilli(ms).UTC()
 		out = append(out, t)
 	}
 	return out, rows.Err()
@@ -134,19 +154,11 @@ func (s *Store) ListTargets(ctx context.Context) ([]Target, error) {
 
 // GetTarget returns one target or ErrNotFound.
 func (s *Store) GetTarget(ctx context.Context, id int64) (Target, error) {
-	var t Target
-	var ms int64
-	err := s.db.QueryRowContext(ctx,
-		"SELECT id, COALESCE(parent_id, 0), kind, name, address, created_at FROM targets WHERE id = ?", id).
-		Scan(&t.ID, &t.ParentID, &t.Kind, &t.Name, &t.Address, &ms)
+	t, err := scanTarget(s.db.QueryRowContext(ctx, "SELECT "+targetColumns+" FROM targets WHERE id = ?", id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Target{}, notFound("item", id)
 	}
-	if err != nil {
-		return Target{}, err
-	}
-	t.CreatedAt = time.UnixMilli(ms).UTC()
-	return t, nil
+	return t, err
 }
 
 // RenameTarget changes the name of a target.
@@ -211,7 +223,10 @@ func (s *Store) MoveTarget(ctx context.Context, id, newParent int64) error {
 	if err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	return s.SyncChecks(ctx)
 }
 
 // DeleteTarget deletes a target with everything below it: subfolders, hosts, checks and rounds.
@@ -223,5 +238,26 @@ func (s *Store) DeleteTarget(ctx context.Context, id int64) error {
 	if n, _ := res.RowsAffected(); n == 0 {
 		return notFound("item", id)
 	}
-	return nil
+	return s.SyncChecks(ctx)
+}
+
+// SetTargetSelection stores the paths the checks of a host, or of every host in a folder, measure over; nil follows
+// the folder above.
+func (s *Store) SetTargetSelection(ctx context.Context, id int64, sel *PathSelection) error {
+	if _, err := s.kindOf(ctx, s.db, id); err != nil {
+		return err
+	}
+	if sel != nil {
+		if err := s.validSelection(ctx, *sel); err != nil {
+			return err
+		}
+	}
+	text, err := selectionText(sel)
+	if err != nil {
+		return err
+	}
+	if _, err := s.db.ExecContext(ctx, "UPDATE targets SET selection = ? WHERE id = ?", text, id); err != nil {
+		return err
+	}
+	return s.SyncChecks(ctx)
 }
