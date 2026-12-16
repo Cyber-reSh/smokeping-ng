@@ -149,7 +149,7 @@ func (s *Store) syncInherited(ctx context.Context) error {
 						return err
 					}
 					if _, err := tx.ExecContext(ctx,
-						"INSERT INTO checks (target_id, kind, step_seconds, enabled, settings, path_id, selection, source_id) VALUES (?, ?, ?, ?, ?, ?, '', ?)",
+						"INSERT OR IGNORE INTO checks (target_id, kind, step_seconds, enabled, settings, path_id, selection, source_id) VALUES (?, ?, ?, ?, ?, ?, '', ?)",
 						host.ID, tpl.Kind, tpl.StepSeconds, enabled, settings, ServerPathID, tpl.ID); err != nil {
 						return err
 					}

@@ -52,8 +52,16 @@ export function CheckCard({ check, target, from, to, selected, certWarnDays, onS
   const own: PathState = { pathId: 1, name: '', checkId: check.id, enabled: check.enabled, note: check.lastError || check.note }
   const paths: PathState[] = check.paths?.length ? check.paths : [own]
   const first = paths[0] ?? own
+  // Why an inherited check is off: the host switched it off, the host has its own check of that name, or the folder.
+  const offText = () => {
+    if (!inherited) return t('Switched off')
+    if (ended) return t('Measures no more')
+    if (check.optOut) return t('Switched off on this host')
+    if (app.checks.some((c) => c.targetId === check.targetId && !c.sourceId && labelOf(c) === label)) return t('Off: this host has its own {label}.', { label })
+    return t('Switched off at the folder')
+  }
   const stateOf = (checkId: number, problem: string) => !check.enabled
-    ? { cls: 'off', text: t('Switched off') }
+    ? { cls: 'off', text: offText() }
     : app.alarms.some((a) => a.checkId === checkId)
       ? { cls: 'bad', text: t('Alarm') }
       : problem

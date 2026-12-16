@@ -77,12 +77,23 @@ describe('checks on folders', () => {
     expect(calls.find((c) => c.method === 'PATCH' && c.url.endsWith('/checks/31'))?.body).toEqual({ enabled: false })
   })
 
+  it('says why an inherited check is off', async () => {
+    const own = { ...ping, paths: [{ pathId: 1, name: 'Server', checkId: 7, enabled: true }] }
+    serveFolders([own, { ...row, enabled: false }, { ...row, id: 32, sourceId: 33, label: 'TCP 22', kind: 'tcp', enabled: false, optOut: true }, { ...row, id: 34, sourceId: 35, label: 'TCP 80', kind: 'tcp', enabled: false }])
+    render(<App />)
+    const cards = await screen.findAllByRole('article', { name: 'Ping' })
+    expect(within(cards[1]!).getByText('Off: this host has its own Ping.')).toBeTruthy()
+    expect(within(await screen.findByRole('article', { name: 'TCP 22' })).getByText('Switched off on this host')).toBeTruthy()
+    expect(within(screen.getByRole('article', { name: 'TCP 80' })).getByText('Switched off at the folder')).toBeTruthy()
+  })
+
   it('offers to delete a card whose folder no longer hands it down', async () => {
     const calls = serveFolders([{ ...row, enabled: false, inheritedEnded: true }])
     vi.stubGlobal('confirm', () => true)
     render(<App />)
     const card = await screen.findByRole('article', { name: 'Ping' })
     expect(within(card).getByText(/No longer inherited from the folder\. Its measurements stay until you delete it\./)).toBeTruthy()
+    expect(within(card).getByText('Measures no more')).toBeTruthy()
     fireEvent.click(within(card).getByRole('button', { name: 'Delete' }))
     await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.url.endsWith('/checks/31'))).toBe(true))
   })

@@ -339,3 +339,27 @@ func TestCloneHostCopiesTheHostSelection(t *testing.T) {
 		t.Errorf("the copy inherits the folder ping once: %+v", rows)
 	}
 }
+
+func TestConcurrentSyncsMakeOneInheritedRow(t *testing.T) {
+	s := openTemp(t)
+	ctx := context.Background()
+	f := mustTarget(t, s, 0, KindFolder, "F", "")
+	h := mustTarget(t, s, f.ID, KindHost, "h", "192.0.2.1")
+	res, err := s.db.ExecContext(ctx, "INSERT INTO checks (target_id, kind, step_seconds, enabled, settings, path_id, selection) VALUES (?, 'icmp', 0, 1, '{}', 1, '')", f.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	source, _ := res.LastInsertId()
+	errs := make(chan error, 8)
+	for i := 0; i < 8; i++ {
+		go func() { errs <- s.SyncChecks(ctx) }()
+	}
+	for i := 0; i < 8; i++ {
+		if err := <-errs; err != nil {
+			t.Errorf("sync: %v", err)
+		}
+	}
+	if rows := inherited(t, s, h.ID, source); len(rows) != 1 {
+		t.Errorf("host has %d rows of the folder check, want one", len(rows))
+	}
+}

@@ -29,7 +29,9 @@ asks first. Over the API the deletion then needs `?confirm=true`.
 ## Choosing the paths of a check
 
 As soon as there is more than the path Server, the form of a check shows **Paths** with a tick per path and per path
-group. Tick every path the check should measure over. A check needs at least one path.
+group. By default **Use the paths of the host** is ticked: the check measures over the paths of its host, or of the
+folder the host is in (see [folders.md](folders.md#paths-of-hosts-and-folders)). Remove that tick and tick every path
+the check should measure over. A check with its own paths needs at least one.
 
 - Removing the tick of a path stops its measurements and keeps the measured data. Ticking it again continues on the
   same line.

@@ -14,6 +14,7 @@ Current version: **0.1.0**. Status: stage 1 (core) is complete; the later stages
 - **Path trace.** When an alarm starts, Smokeping-ng measures the route to the host hop by hop and adds the path to the notification; a button on the host page does the same on demand. See [docs/traceroute.md](docs/traceroute.md).
 - **Ping, TCP, HTTP and DNS checks** next to each other on one host. Every check gives round-trip times and loss per round and draws the same smoke graph; websites, APIs and MCP servers have presets, and a test button measures one round before you save. Ping rounds hold 20 pings by default. All rounds are rolled up for long ranges (3 hours up to 360 days). See [docs/checks.md](docs/checks.md).
 - **Paths.** One check can measure its host over several uplinks of the server at once, each from its own source address, with a line per path in one graph, alarms that name the path and one message per check. Path groups bundle uplinks. See [docs/paths.md](docs/paths.md).
+- **Folders as host groups.** Checks and paths set on a folder reach every host inside, also in subfolders; a host keeps its own checks and can switch an inherited one off. See [docs/folders.md](docs/folders.md).
 - **Cloning.** A host can be cloned with its checks and alert rules, and a check can be copied to another host. See [docs/checks.md](docs/checks.md#cloning).
 - **A web interface** with folders, dark mode, setup and sign-in, and a settings page for every behavior of the server.
 - **A REST API** under `/api/v1` for everything the interface does.
