@@ -200,6 +200,8 @@ def main(argv=None):
     parser.add_argument("--conf", type=Path, default=DEFAULT_CONF, help="settings file (NAME=value)")
     parser.add_argument("--key", type=Path, help="private RSA key of the source (PEM)")
     parser.add_argument("--unsigned", action="store_true", help="build without signature, for tests only")
+    parser.add_argument("--published-key", type=Path,
+                        help="public key the firewalls trust (packaging/opnsense/spng.pub); the key must fit it")
     parser.add_argument("--mtime", type=int, default=int(os.environ.get("SOURCE_DATE_EPOCH", time.time())))
     args = parser.parse_args(argv)
     try:
@@ -210,6 +212,11 @@ def main(argv=None):
         if key is None and not args.unsigned:
             raise SettingsError("The package source must be signed: give --key or set SPNG_REPO_KEY_B64. "
                                 "Use --unsigned only for tests.")
+        if key is not None and args.published_key is not None:
+            if repo.public_key(key).strip() != args.published_key.read_bytes().replace(b"\r\n", b"\n").strip():
+                raise SettingsError("The signing key does not fit the published public key %s. Firewalls would refuse "
+                                    "the source. Put the right key into SPNG_REPO_KEY_B64, or replace %s together "
+                                    "with the key." % (args.published_key, args.published_key))
         if not args.spng.is_file():
             raise SettingsError("The program file %s is missing. Give the FreeBSD build of spng with --spng."
                                 % args.spng)

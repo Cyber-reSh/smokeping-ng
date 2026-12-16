@@ -186,3 +186,22 @@ class CommandLineTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PublishedKeyTest(unittest.TestCase):
+    def test_published_pubkey_matches_the_format(self):
+        pem = (ROOT / "spng.pub").read_bytes()
+        key = serialization.load_pem_public_key(pem)
+        self.assertEqual(key.key_size, 4096)
+
+    def test_a_key_that_does_not_fit_the_published_one_is_refused(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp)
+        spng = tmp / "spng"
+        spng.write_bytes(BINARY)
+        key_file = tmp / "key.pem"
+        key_file.write_bytes(test_key())
+        code = build.main(["--spng", str(spng), "--version", "1.0.0", "--out", str(tmp / "out"), "--key",
+                           str(key_file), "--published-key", str(ROOT / "spng.pub")])
+        self.assertEqual(code, 1)
+        self.assertFalse((tmp / "out").exists())
