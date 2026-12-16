@@ -102,7 +102,7 @@ export function ImportMeasurements() {
     <section class="page">
       <header class="page-head">
         <div>
-          <p class="crumb"><a href="/import" onClick={linkClick}>{t('Import hosts')}</a></p>
+          <nav class="crumbs" aria-label={t('Breadcrumb')}><ol><li><a href="/import" onClick={linkClick}>{t('Import hosts')}</a></li></ol></nav>
           <h1>{t('Import SmokePing measurements')}</h1>
           <p class="muted">{t('Take over the history of the graphs from the RRD files of SmokePing. The hosts must exist in Smokeping-ng already: import the hosts first, then their measurements.')}</p>
         </div>

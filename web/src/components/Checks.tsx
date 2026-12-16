@@ -16,7 +16,7 @@ interface Props {
   onSelect: (id: number) => void
 }
 
-/** The checks of a host as cards, with the form to add or edit one. */
+/** The checks of a host as rows of one list, with the form to add or edit one. */
 export function Checks({ target, selectedId, from, to, onSelect }: Props) {
   const app = useApp()
   const checks = app.checks.filter((c) => c.targetId === target.id)
@@ -32,9 +32,9 @@ export function Checks({ target, selectedId, from, to, onSelect }: Props) {
       {editing === 'new' && <CheckForm key="new" target={target} globals={globals} onClose={close} />}
       {editing && editing !== 'new' && 'clone' in editing && <CheckForm key={`clone-${editing.clone.id}`} target={target} source={editing.clone} globals={globals} onClose={close} />}
       {editing && editing !== 'new' && !('clone' in editing) && <CheckForm key={editing.id} target={target} check={editing} globals={globals} onClose={close} />}
-      <div class="check-cards">
+      {checks.length > 0 && <ul class="check-rows">
         {checks.map((c) => (
-          <CheckCard
+          <li key={c.id}><CheckCard
             key={c.id}
             check={c}
             target={target}
@@ -45,9 +45,9 @@ export function Checks({ target, selectedId, from, to, onSelect }: Props) {
             onSelect={() => onSelect(c.id)}
             onEdit={() => setEditing(c)}
             onClone={() => setEditing({ clone: c })}
-          />
+          /></li>
         ))}
-      </div>
+      </ul>}
       {editing === null && <div class="actions"><button type="button" onClick={() => setEditing('new')}>{t('Add check')}</button></div>}
     </section>
   )

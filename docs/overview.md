@@ -7,17 +7,28 @@ shows its hosts as lines with a small smoke graph, the worst on top.
 
 ## The states
 
-| State | Color | Meaning |
+| State | Mark | Meaning |
 |---|---|---|
-| Answers | green | The newest rounds stay within the limits below. |
-| Degraded | amber | Loss reached the degraded limit, or the median round-trip time is above the slow limit. |
-| Down | red | Loss reached the down limit. With the default of 100 % this means no answer at all. |
-| Cannot measure | red | The check itself fails, for example because the server may not send pings. The text says why. |
+| Answers | green circle | The newest rounds stay within the limits below. |
+| Degraded | amber triangle | Loss reached the degraded limit, or the median round-trip time is above the slow limit. |
+| Down | red square | Loss reached the down limit. With the default of 100 % this means no answer at all. |
+| Cannot measure | red square outline | The check itself fails, for example because the server may not send pings. The text says why. |
 | No data | grey ring | No round has arrived yet, or the newest round is older than the stale limit. |
-| Switched off | grey | The check is switched off. |
+| Switched off | faint grey ring | The check is switched off. |
+
+Each state has its own shape, so the mark reads without its color. Lists of hosts and checks show the state as a badge
+with its name, followed by the numbers: `Down` · `no answers`, or `Degraded` · `median 41 ms, 15 % loss`.
 
 A host takes the worst state of its checks and paths. A folder takes the worst state of the hosts below it.
-"What the colors mean" under the list on the left shows the same table in the interface.
+"What the colors mean" under the endpoints in the sidebar shows the same table in the interface.
+
+## The interface
+
+The sidebar on the left holds the pages (Overview, Compare, Paths, Alarms, Settings), **Add endpoint**, the import and
+the tree of endpoints with their marks. On a phone it opens with the menu button; the bar at the top also shows the
+number of active alarms. A host or folder page names its place above the title, with links to the overview and to
+each folder above it. On a phone the graph toolbar shows the ranges as `3 h`, `30 h`, `10 d` and `360 d`; custom
+range, logarithmic scale and the link of the graph sit in its menu **…**.
 
 ## Settings
 

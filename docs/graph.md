@@ -40,7 +40,7 @@ The longest range is 360 days; the shortest zoom is 2 minutes (`MIN_SPAN_SECONDS
 
 ## Comparing hosts
 
-The page **Compare** (top bar) shows several hosts in one graph. The median round trip time of every host is a line in
+The page **Compare** (sidebar) shows several hosts in one graph. The median round trip time of every host is a line in
 its own color on shared axes, so that a slow link and a fast one can be read against each other.
 
 - **Choosing hosts.** The list under "Choose hosts" holds all hosts; tick up to 8. A host page has the button

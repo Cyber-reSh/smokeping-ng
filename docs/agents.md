@@ -12,7 +12,7 @@ The agent only talks to the server: every `agent.poll_seconds` it asks over HTTP
 
 ## Adding an agent
 
-1. Open **Paths** in the top bar.
+1. Open **Paths** in the sidebar.
 2. Choose **Agent at another place**, enter a **Name**, for example `Office`, and press **Add path**.
 3. The server shows the token of the agent and two commands that set it up. **The token is shown only now**; the
    server keeps a fingerprint of it. Copy one of the commands.
@@ -83,7 +83,7 @@ apply there.
   ping checks the address of its host, the other kinds every connection they make (a DNS check the resolver). A check
   outside gets a gap and a note that names the address and the setting.
 - **Checks with credentials.** An HTTP check with headers or a body can carry passwords or tokens. The agent skips
-  such checks and the card says why, until **May run checks with credentials** is switched on at the path.
+  such checks and the row of the check says why, until **May run checks with credentials** is switched on at the path.
 - **Path traces.** When an alarm starts on a row of the agent, the server asks the agent to trace the route, so the
   notification shows the way from the agent's place.
 - **Clock.** The server refuses a delivery when the clock of the agent differs by more than

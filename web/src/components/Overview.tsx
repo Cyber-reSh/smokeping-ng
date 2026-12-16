@@ -5,9 +5,9 @@ import { estimateStepSeconds } from '../graph/math'
 import { t, tn } from '../i18n'
 import { linkClick } from '../router'
 import { pathOf, useApp } from '../state'
-import { countBelow, describeRow, severityOf, summarize, worst, type HostState, type HostSummary } from '../status'
+import { countBelow, detailOf, severityOf, summarize, worst, type HostState, type HostSummary } from '../status'
 import { SmokeGraph } from './SmokeGraph'
-import { StateDot } from './Tree'
+import { StateBadge, StateDot } from './Tree'
 
 /** Loads once the element comes near the screen, so a folder with hundreds of hosts asks only for what is seen. */
 function useNearScreen<T extends Element>(): [preact.RefObject<T | null>, boolean] {
@@ -56,19 +56,19 @@ export function HostLine({ target, summary, showPath }: { target: Target; summar
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [near, rowId, target.id, app.checks, app.overviewHours])
   const step = main?.check.stepSeconds || app.stepSeconds
-  const text = main ? describeRow(summary.state, main.row, step) : t('No check')
+  const text = main ? detailOf(summary.state, main.row, step) : t('No check')
   const alarm = app.alarms.some((a) => a.targetId === target.id)
   return (
     <li ref={ref} class={`host-line state-${summary.state}`}>
       <a href={`/targets/${target.id}`} onClick={linkClick} class="host-line-head">
-        <StateDot state={summary.state} />
         <span class="host-line-name">
           <strong>{target.name}</strong>
           <span class="muted small">{showPath && target.parentId ? `${pathOf(app.targets, target.parentId)} · ` : ''}{target.address}</span>
         </span>
         <span class="host-line-state">
-          {alarm && <span class="badge badge-bad">{t('Alarm')}</span>}
-          <span>{text}</span>
+          <StateBadge state={summary.state} />
+          {alarm && <span class="state-badge state-down">{t('Alarm')}</span>}
+          {text && <span>{text}</span>}
         </span>
       </a>
       <div class="host-line-graph" aria-hidden="true">

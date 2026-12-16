@@ -1,5 +1,6 @@
 import type { ActiveAlert, Check, Target } from '../api'
 import { linkClick } from '../router'
+import { Icon } from './Icon'
 import { t } from '../i18n'
 import { hostLabel, LEGEND_STATES, stateHelp, stateName, summarize, type HostState } from '../status'
 
@@ -15,6 +16,11 @@ interface Props {
 /** The colored mark of a state; the words go to screen readers or stand next to it. */
 export function StateDot({ state, label }: { state: HostState; label?: string }) {
   return <span class={`dot dot-${state}`} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : 'true'} />
+}
+
+/** The state as a word on its color, with the dot; for lists where the reader scans for problems. */
+export function StateBadge({ state }: { state: HostState }) {
+  return <span class={`state-badge state-${state}`}><span class={`dot dot-${state}`} aria-hidden="true" />{stateName(state)}</span>
 }
 
 /** What the colors of the marks mean. */
@@ -37,7 +43,7 @@ export function Tree({ targets, checks, alarms = [], selected, stepSeconds = 30 
   const byId = new Map(targets.map((x) => [x.id, x]))
   const alarming = new Set<number>()
   for (const a of alarms) for (let cur = byId.get(a.targetId); cur; cur = cur.parentId ? byId.get(cur.parentId) : undefined) alarming.add(cur.id)
-  const marker = (id: number) => alarming.has(id) && <span class="badge badge-bad" role="img" aria-label={t('Alarm active')}>!</span>
+  const marker = (id: number) => alarming.has(id) && <span class="badge badge-bad badge-icon" role="img" aria-label={t('Alarm active')}><Icon name="alarms" /></span>
   const render = (parent: number) => {
     const items = (children.get(parent) ?? []).slice().sort((a, b) => (a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === 'folder' ? -1 : 1))
     if (items.length === 0) return null

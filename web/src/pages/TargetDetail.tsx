@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks'
 import { api, type SeriesResponse, type Target } from '../api'
 import { Alert } from '../components/Alert'
+import { Icon } from '../components/Icon'
 import { GraphToolbar } from '../components/GraphToolbar'
 import { Checks } from '../components/Checks'
 import { Traces } from '../components/Traces'
@@ -17,8 +18,8 @@ import { linkClick, navigate } from '../router'
 import { CloneHost } from '../components/CloneHost'
 import { TargetPaths } from '../components/TargetPaths'
 import { FolderCard, HostLines } from '../components/Overview'
-import { StateDot } from '../components/Tree'
-import { hostLabel, summarize } from '../status'
+import { StateBadge } from '../components/Tree'
+import { detailOf, hostLabel, summarize } from '../status'
 import { pathOf, useApp } from '../state'
 
 export function TargetDetail({ id }: { id: number }) {
@@ -38,18 +39,40 @@ function Actions({ target }: { target: Target }) {
     if (!confirm(t('Delete {what}? This cannot be undone.', { what }))) return
     try { await api.deleteTarget(target.id); await app.reload(); navigate('/') } catch (e) { setError(e) }
   }
+  const menu = useRef<HTMLDetailsElement>(null)
+  // Closes the menu before its action opens a dialog or asks for confirmation.
+  const pick = (action: () => void) => () => { if (menu.current) menu.current.open = false; action() }
   return (
     <>
-      <div class="actions">
-        <button type="button" onClick={() => setEditing('rename')}>{t('Rename')}</button>
-        <button type="button" onClick={() => setEditing('move')}>{t('Move')}</button>
-        {target.kind === 'host' && <button type="button" onClick={() => setCloning(true)}>{t('Clone host')}</button>}
-        <button type="button" class="danger" onClick={remove}>{t('Delete')}</button>
-      </div>
+      <details class="menu down" ref={menu}>
+        <summary aria-label={t('More actions for {label}', { label: target.name })} title={t('More actions')}><Icon name="more" /></summary>
+        <div class="menu-items">
+          <button type="button" onClick={pick(() => setEditing('rename'))}>{t('Rename')}</button>
+          <button type="button" onClick={pick(() => setEditing('move'))}>{t('Move')}</button>
+          {target.kind === 'host' && <button type="button" onClick={pick(() => setCloning(true))}>{t('Clone host')}</button>}
+          <button type="button" class="danger" onClick={pick(() => void remove())}>{t('Delete')}</button>
+        </div>
+      </details>
       {cloning && <CloneHost source={target} onClose={() => setCloning(false)} />}
       {editing && <EditTarget target={target} mode={editing} onClose={() => setEditing(null)} />}
       <Alert error={error} />
     </>
+  )
+}
+
+/** Where an item sits: links to the overview and to each folder above it. */
+function Crumbs({ target }: { target: Target }) {
+  const app = useApp()
+  const byId = new Map(app.targets.map((x) => [x.id, x]))
+  const chain: Target[] = []
+  for (let cur = byId.get(target.parentId); cur; cur = cur.parentId ? byId.get(cur.parentId) : undefined) chain.unshift(cur)
+  return (
+    <nav class="crumbs" aria-label={t('Breadcrumb')}>
+      <ol>
+        <li><a href="/" onClick={linkClick}>{t('Overview')}</a></li>
+        {chain.map((f) => <li key={f.id}><a href={`/targets/${f.id}`} onClick={linkClick}>{f.name}</a></li>)}
+      </ol>
+    </nav>
   )
 }
 
@@ -62,17 +85,17 @@ function FolderView({ target }: { target: Target }) {
   return (
     <section class="page page-wide">
       <header class="page-head">
-        <div><p class="crumb">{pathOf(app.targets, target.parentId) || t('Top level')}</p><h1>{target.name}</h1></div>
-        <Actions target={target} />
-      </header>
-      <div class="actions">
-        <button type="button" class="primary" onClick={() => app.openAdd(target.id)}>{t('Add endpoint here')}</button>
-        <a class="button" href={`/import?folder=${target.id}`} onClick={linkClick}>{t('Import hosts here')}</a>
+        <div><Crumbs target={target} /><h1>{target.name}</h1></div>
+        <div class="head-actions">
         {below.length > 1 && <a class="button" href={`/compare?hosts=${below.slice(0, COMPARE_MAX_HOSTS).join(',')}`} onClick={linkClick}>{t('Compare the hosts in this folder')}</a>}
-      </div>
+        <a class="button" href={`/import?folder=${target.id}`} onClick={linkClick}>{t('Import hosts here')}</a>
+        <button type="button" class="primary" onClick={() => app.openAdd(target.id)}>{t('Add endpoint here')}</button>
+        <Actions target={target} />
+        </div>
+      </header>
       {kids.length === 0 && <p class="muted">{t('This folder is empty.')}</p>}
-      {folders.length > 0 && <ul class="folder-cards">{folders.map((f) => <FolderCard key={f.id} folder={f} />)}</ul>}
-      {hosts.length > 0 && <HostLines hosts={hosts} label={t('Hosts in {name}', { name: target.name })} />}
+      {folders.length > 0 && <><h2 class="section-title first">{t('Folders')}</h2><ul class="folder-cards">{folders.map((f) => <FolderCard key={f.id} folder={f} />)}</ul></>}
+      {hosts.length > 0 && <><h2 class={`section-title${folders.length ? '' : ' first'}`}>{t('Hosts')}</h2><HostLines hosts={hosts} label={t('Hosts in {name}', { name: target.name })} /></>}
       <section class="folder-checks" aria-label={t('Checks for every host in this folder')}>
         <h2>{t('Checks for every host in this folder')}</h2>
         <p class="muted small">{t('Every host in this folder and its subfolders measures these checks with its own address. A host keeps its own check of the same kind and name.')}</p>
@@ -200,10 +223,10 @@ function HostView({ target }: { target: Target }) {
   const stepSeconds = estimateStepSeconds(data?.points ?? [], data?.bucketSeconds || check?.stepSeconds || 30)
   const heading = describeRange(view, (id) => t('Last {range}', { range: t(rangeLabel(id)) }), (ms) => new Date(ms).toLocaleString())
   return (
-    <section class="page">
+    <section class="page page-wide">
       <header class="page-head">
         <div>
-          <p class="crumb">{pathOf(app.targets, target.parentId) || t('Top level')}</p>
+          <Crumbs target={target} />
           <h1>{target.name}</h1>
           <p class="muted">{target.address} · <span>{check?.enabled ? t('{label} every {n} s', { label: labelOf(check), n: data?.probe?.stepSeconds ?? (check.stepSeconds || stepSeconds) }) : t('No active check')}</span></p>
         </div>
@@ -212,7 +235,10 @@ function HostView({ target }: { target: Target }) {
           <Actions target={target} />
         </div>
       </header>
-      <p class={`host-state state-${summary.state}`}><StateDot state={summary.state} />{hostLabel(summary, check?.stepSeconds || app.stepSeconds)}</p>
+      <p class={`host-state state-${summary.state}`} aria-label={hostLabel(summary, check?.stepSeconds || app.stepSeconds)}>
+        <StateBadge state={summary.state} />
+        {summary.main && summary.state !== 'off' && <span class="muted">{detailOf(summary.state, summary.main.row, check?.stepSeconds || app.stepSeconds)}</span>}
+      </p>
       <GraphToolbar gv={gv} smokeSwitch={!all}>
         {measured.length > 1 && (
           <label class="inline">{t('Path')}
