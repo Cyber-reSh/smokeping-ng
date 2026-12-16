@@ -2,6 +2,7 @@ import type { ActiveAlert } from '../api'
 import { ALARM_NOTICE_NAMES } from '../defaults'
 import { t } from '../i18n'
 import { linkClick } from '../router'
+import { Icon } from './Icon'
 
 /** Names the alarms that are active now, above every page. Shows nothing while all is well. */
 export function AlarmNotice({ alarms }: { alarms: ActiveAlert[] }) {
@@ -9,18 +10,20 @@ export function AlarmNotice({ alarms }: { alarms: ActiveAlert[] }) {
   const shown = alarms.slice(0, ALARM_NOTICE_NAMES)
   const more = alarms.length - shown.length
   return (
-    <div class="notices">
-      <div class="alert alert-error" role="status">
+    <div class="border-b border-bad/25 bg-bad-soft px-6 py-2.5 text-[13px] text-bad">
+      <div class="mx-auto flex max-w-[1400px] flex-wrap items-center gap-x-1.5" role="status">
+        <Icon name="alarms" class="mr-1" />
         <strong>{alarms.length === 1 ? t('1 alarm is active.') : t('{count} alarms are active.', { count: alarms.length })}</strong>{' '}
-        {shown.map((a, i) => (
-          <span key={`${a.ruleId}-${a.checkId}`}>
-            {i > 0 && ', '}
-            <a href={`/targets/${a.targetId}`} onClick={linkClick}>{a.targetName}</a>
-          </span>
-        ))}
-        {more > 0 && ' ' + t('and {count} more', { count: more })}
-        {' · '}
-        <a href="/alerts" onClick={linkClick}>{t('Open alarms')}</a>
+        <span>
+          {shown.map((a, i) => (
+            <span key={`${a.ruleId}-${a.checkId}`}>
+              {i > 0 && ', '}
+              <a class="font-medium underline-offset-2 hover:underline" href={`/targets/${a.targetId}`} onClick={linkClick}>{a.targetName}</a>
+            </span>
+          ))}
+          {more > 0 && ' ' + t('and {count} more', { count: more })}
+        </span>
+        <a class="ml-auto font-medium underline underline-offset-2" href="/alerts" onClick={linkClick}>{t('Open alarms')}</a>
       </div>
     </div>
   )

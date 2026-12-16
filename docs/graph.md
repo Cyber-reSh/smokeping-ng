@@ -1,6 +1,7 @@
 # The graph and its tools
 
-The detail page of every endpoint shows the smoke graph and a toolbar above it.
+The tab **Graph** of every host shows the smoke graph in a frame with its toolbar on top and the numbers of the range
+below it. A host with several checks or paths gets a choice for each in the toolbar.
 
 ## What the graph shows
 
@@ -25,12 +26,12 @@ is measured (for example "20 ICMP echo pings every 30 s"). The numbers cover the
 | Tool | What it does |
 | --- | --- |
 | 3 hours, 30 hours, 10 days, 360 days | Preset ranges that end now. |
-| Custom range | Two date and time fields. Wrong input gets an explanation, for example when the start lies after the end. |
+| Custom range | Opens two date and time fields. Wrong input gets an explanation, for example when the start lies after the end. |
 | Drag across the graph | Zooms into the dragged section. |
 | Zoom in, Zoom out | Halves or doubles the range around its middle. |
 | Earlier, Later | Moves the range by half of its length. |
 | Back to live | Returns to the preset range ending now. |
-| Copy link | Copies a link that opens exactly this view. |
+| Copy link | Copies a link that opens exactly this view and confirms it with a short message. |
 | Save as image | Downloads a PNG with title, range, graph, legend and probe line. |
 
 Keyboard (graph focused): arrow left and right move the range, `+` and `-` zoom, `0` or `Home` return to the preset,
@@ -46,8 +47,8 @@ its own color on shared axes, so that a slow link and a fast one can be read aga
 - **Choosing hosts.** The list under "Choose hosts" holds all hosts; tick up to 8. A host page has the button
   "Compare with other hosts", a folder page has "Compare the hosts in this folder".
 - **Table.** Under the graph every host has a row with average, highest, lowest and latest median and the packet
-  loss of the range. The checkbox in the row switches the line on or off (the axis adapts), "Remove" takes the host
-  out of the comparison.
+  loss of the range. The checkbox in the row switches the line on or off (the axis adapts), the cross takes the host
+  out of the comparison. The search above the list finds a host by name or address.
 - **Loss.** A round with lost packets gets a short mark in the lowest lane of the graph (one lane per host) and, when
   the rounds lie far apart, a hollow ring on the line. A round without any answer is a faint column in the host's
   color and breaks the line.

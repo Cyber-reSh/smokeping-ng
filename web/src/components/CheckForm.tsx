@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'preact/hooks'
+import { Button, cn } from '../ui/Button'
+import { Sheet } from '../ui/Dialog'
+import { inputClass } from '../ui/Feedback'
 import { api, type Check, type CheckTestResult, type Path, type PathGroup, type PathSelection, type SettingItem, type Target } from '../api'
 import { CHECK_KINDS, CHECK_PRESETS, DNS_TYPES } from '../defaults'
-import { fieldsOf, KIND_FIELDS, resultText, settingsOf, type Fields } from '../checks'
+import { fieldsOf, KIND_FIELDS, labelOf, resultText, settingsOf, type Fields } from '../checks'
 import { fmtMs } from '../graph/legend'
 import { t } from '../i18n'
 import { pathOf, useApp } from '../state'
@@ -70,7 +73,7 @@ export function CheckForm({ target, check, source, globals, onClose }: Props) {
     const source = followed(kind, key)
     if (!source) return null
     const v = global(source)
-    return <span class="muted small">{v === '' ? t('empty: let the system choose') : t('empty: {value}{unit}', { value: v, unit })}</span>
+    return <span class="text-xs font-normal text-muted-foreground">{v === '' ? t('empty: let the system choose') : t('empty: {value}{unit}', { value: v, unit })}</span>
   }
   const set = (key: string, value: string) => { setF({ ...f, [key]: value }); setResult(null) }
   const input = (key: string) => (e: Event) => set(key, (e.currentTarget as HTMLInputElement).value)
@@ -131,62 +134,62 @@ export function CheckForm({ target, check, source, globals, onClose }: Props) {
 
   const has = (key: string) => (KIND_FIELDS[kind] ?? []).includes(key)
   const text = (key: string, label: string, props: Record<string, unknown> = {}) => has(key) && (
-    <label>{label}
-      <input type="text" value={f[key] ?? ''} spellcheck={false} onInput={input(key)} {...props} />
+    <label class="grid content-start gap-1.5 text-sm font-medium">{label}
+      <input class={inputClass} type="text" value={f[key] ?? ''} spellcheck={false} onInput={input(key)} {...props} />
       {hint(key)}
     </label>
   )
   const number = (key: string, label: string, props: Record<string, unknown> = {}) => has(key) && (
-    <label>{label}
-      <input type="number" inputMode="numeric" value={f[key] ?? ''} onInput={input(key)} {...props} />
+    <label class="grid content-start gap-1.5 text-sm font-medium">{label}
+      <input class={inputClass} type="number" inputMode="numeric" value={f[key] ?? ''} onInput={input(key)} {...props} />
       {hint(key)}
     </label>
   )
   const choice = (key: string, label: string, options: Array<{ id: string; label: string }>) => has(key) && (
-    <label>{label}
-      <select value={f[key] ?? ''} onChange={input(key)}>
+    <label class="grid content-start gap-1.5 text-sm font-medium">{label}
+      <select class={inputClass} value={f[key] ?? ''} onChange={input(key)}>
         {options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
       </select>
       {hint(key)}
     </label>
   )
   const area = (key: string, label: string, rows: number, note: string) => has(key) && (
-    <label class="wide">{label}
-      <textarea rows={rows} value={f[key] ?? ''} spellcheck={false} onInput={input(key)} />
-      <span class="muted small">{note}</span>
+    <label class="grid gap-1.5 text-sm font-medium">{label}
+      <textarea class={cn(inputClass, 'h-auto py-2 font-mono text-xs')} rows={rows} value={f[key] ?? ''} spellcheck={false} onInput={input(key)} />
+      <span class="text-xs font-normal text-muted-foreground">{note}</span>
     </label>
   )
   const countLabel = { icmp: t('Pings per round'), tcp: t('Connections per round'), http: t('Requests per round'), dns: t('Queries per round') }[kind] ?? t('Attempts per round')
   const plain = (list: string[]) => list.map((x) => ({ id: x, label: x }))
 
+  const title = check ? t('Edit {label}', { label: check.label || labelOf(check) }) : source ? t('Copy of {label}', { label: source.label }) : t('Add check')
   return (
-    <form class="check-form" aria-label={t('Check settings')} onSubmit={save} noValidate>
-      {source && <h3>{t('Copy of {label}', { label: source.label })}</h3>}
+    <Sheet title={title} description={t('Leave a field empty to follow the global setting named under it. Changes apply from the next round.')} onClose={onClose}>
+    <form class="space-y-5" aria-label={t('Check settings')} onSubmit={save} noValidate>
       {!check && !source && (
-        <div class="presets">
-          <span class="muted small">{t('Start from')}</span>
-          {CHECK_PRESETS.map((p) => <button type="button" key={p.id} onClick={() => preset(p.id)}>{t(p.label)}</button>)}
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-xs text-muted-foreground">{t('Start from')}</span>
+          {CHECK_PRESETS.map((p) => <Button size="sm" key={p.id} onClick={() => preset(p.id)}>{t(p.label)}</Button>)}
         </div>
       )}
-      <p class="muted small">{t('Leave a field empty to follow the global setting named under it. Changes apply from the next round.')}</p>
-      <div class="check-grid">
+      <div class="grid gap-4 sm:grid-cols-2">
         {source && (
-          <div class="field">
+          <div class="grid content-start gap-1.5 text-sm font-medium">
             <label for="check-host">{t('Host')}</label>
-            <select id="check-host" value={hostId} onChange={(e) => { setHostId(Number((e.currentTarget as HTMLSelectElement).value)); setResult(null) }}>
+            <select class={inputClass} id="check-host" value={hostId} onChange={(e) => { setHostId(Number((e.currentTarget as HTMLSelectElement).value)); setResult(null) }}>
               {hosts.map((h) => <option key={h.id} value={h.id}>{pathOf(app.targets, h.id)}</option>)}
             </select>
           </div>
         )}
-        <div class="field">
+        <div class="grid content-start gap-1.5 text-sm font-medium">
           <label for="check-kind">{t('Kind')}</label>
-          <select id="check-kind" value={kind} disabled={!!check || !!source} onChange={(e) => changeKind((e.currentTarget as HTMLSelectElement).value)}>
+          <select class={inputClass} id="check-kind" value={kind} disabled={!!check || !!source} onChange={(e) => changeKind((e.currentTarget as HTMLSelectElement).value)}>
             {CHECK_KINDS.map((k) => <option key={k.id} value={k.id}>{t(k.label)}</option>)}
           </select>
         </div>
-        <label>{t('Step in seconds')}
-          <input type="number" inputMode="numeric" value={step} min={5} onInput={(e) => { setStep((e.currentTarget as HTMLInputElement).value); setResult(null) }} />
-          <span class="muted small">{t('empty: {value}{unit}', { value: global('check.step_seconds'), unit: ' s' })}</span>
+        <label class="grid content-start gap-1.5 text-sm font-medium">{t('Step in seconds')}
+          <input class={inputClass} type="number" inputMode="numeric" value={step} min={5} onInput={(e) => { setStep((e.currentTarget as HTMLInputElement).value); setResult(null) }} />
+          <span class="text-xs font-normal text-muted-foreground">{t('empty: {value}{unit}', { value: global('check.step_seconds'), unit: ' s' })}</span>
         </label>
         {choice('scheme', t('Scheme'), plain(SCHEMES))}
         {number('port', t('Port'), { min: 1, max: 65535, placeholder: kind === 'http' ? (f.scheme === 'http' ? '80' : '443') : '22' })}
@@ -218,15 +221,18 @@ export function CheckForm({ target, check, source, globals, onClose }: Props) {
       )}
       {area('headers', t('Headers'), 3, t('One header per line, written Name: value. A saved value is shown as •••••• and stays as it is until you type a new one.'))}
       {area('body', t('Body'), 4, t('Sent with the request. Use it with the method POST.'))}
-      <div class="actions">
-        <button type="submit" class="primary" disabled={busy}>{t('Save check')}</button>
-        {!onFolder && <button type="button" disabled={busy} onClick={test}>{t('Test now')}</button>}
-        <button type="button" disabled={busy} onClick={onClose}>{t('Cancel')}</button>
-        {check && kind === 'icmp' && <button type="button" disabled={busy} onClick={clear}>{t('Follow the global settings')}</button>}
-      </div>
-      {onFolder && <p class="muted small">{t('Test it on a host of the folder.')}</p>}
-      {result && <p class={`test-result ${result.rtts.length ? 'ok' : 'bad'}`} role="status">{resultText(result, fmtMs)}</p>}
+      {onFolder && <p class="text-xs text-muted-foreground">{t('Test it on a host of the folder.')}</p>}
+      {result && <p class={cn('rounded-lg border px-3 py-2 text-[13px]', result.rtts.length ? 'border-ok/25 bg-ok-soft text-ok' : 'border-bad/25 bg-bad-soft text-bad')} role="status">{resultText(result, fmtMs)}</p>}
       <Alert error={error} />
+      <div class="sticky -bottom-4 -mx-5 flex flex-wrap items-center gap-2 border-t bg-card px-5 py-3">
+        {check && kind === 'icmp' && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void clear()}>{t('Follow the global settings')}</Button>}
+        <div class="ml-auto flex flex-wrap gap-2">
+          <Button disabled={busy} onClick={onClose}>{t('Cancel')}</Button>
+          {!onFolder && <Button disabled={busy} onClick={test}>{t('Test now')}</Button>}
+          <Button type="submit" variant="default" disabled={busy}>{t('Save check')}</Button>
+        </div>
+      </div>
     </form>
+    </Sheet>
   )
 }

@@ -3,11 +3,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from './App'
 import { Tree } from './components/Tree'
 import { describe as describeRule } from './pages/Alerts'
+import { answer, pick } from './test-api'
 
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
   history.pushState(null, '', '/')
+})
+
+// jsdom has no modal dialogs; the panels of rules and channels open as one.
+beforeEach(() => {
+  HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.setAttribute('open', '') }
+  HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) { this.removeAttribute('open') }
 })
 
 const json = (status: number, body: unknown) => () => new Response(status === 204 ? null : JSON.stringify(body), { status })
@@ -49,14 +56,14 @@ describe('alarm notice and tree', () => {
     serve()
     render(<App />)
     const notice = await screen.findByText('1 alarm is active.')
-    expect(notice.closest('.alert')?.textContent).toContain('Core / Router')
+    expect(notice.closest('[role="status"]')?.textContent).toContain('Core / Router')
     expect(screen.getByRole('link', { name: 'Open alarms' }).getAttribute('href')).toBe('/alerts')
     expect(screen.getByRole('link', { name: /Alarms/ }).textContent).toContain('1')
   })
   it('shows nothing while no alarm is active', async () => {
     serve({}, [])
     render(<App />)
-    await screen.findByText('Router')
+    await screen.findAllByText('Router')
     expect(screen.queryByText(/alarm is active|alarms are active/)).toBeNull()
   })
   it('marks the host and the folder above it', () => {
@@ -103,9 +110,9 @@ describe('alarms page', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Add rule' }))
     const form = await screen.findByRole('form', { name: 'Add rule' })
     fireEvent.click(within(form).getByRole('button', { name: 'Slow answers' }))
-    expect(form.querySelector('.rule-preview')?.textContent).toContain('Median above 100 ms for 3 rounds in a row')
+    expect(form.querySelector('[aria-live="polite"]')?.textContent).toContain('Median above 100 ms for 3 rounds in a row')
     fireEvent.input(within(form).getByLabelText('Rounds in a row to start'), { target: { value: '1' } })
-    expect(form.querySelector('.rule-preview')?.textContent).toContain('for 1 round in a row')
+    expect(form.querySelector('[aria-live="polite"]')?.textContent).toContain('for 1 round in a row')
     fireEvent.submit(form)
     await waitFor(() => expect(calls.some((c) => c.startsWith('POST /api/v1/alert-rules'))).toBe(true))
     const body = JSON.parse(calls.find((c) => c.startsWith('POST /api/v1/alert-rules'))!.split(' ').slice(2).join(' '))
@@ -134,20 +141,19 @@ describe('alarms page', () => {
   it('turns a rule off with one click', async () => {
     const calls = serve({ 'PATCH /api/v1/alert-rules/5': json(200, { rule: { ...rule, enabled: false } }) })
     render(<App />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Turn off' }))
+    fireEvent.click(await screen.findByRole('switch', { name: /^Active: / }))
     await waitFor(() => expect(calls.some((c) => c.startsWith('PATCH /api/v1/alert-rules/5') && c.includes('"enabled":false'))).toBe(true))
   })
 
   it('deletes a rule only after confirmation', async () => {
     const calls = serve({ 'DELETE /api/v1/alert-rules/5': json(204, null) })
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
     render(<App />)
-    const button = await screen.findByRole('button', { name: 'Delete' })
-    fireEvent.click(button)
+    await pick(/^More actions for /, 'Delete')
+    await answer(false)
     expect(calls.some((c) => c.startsWith('DELETE'))).toBe(false)
-    fireEvent.click(button)
+    await pick(/^More actions for /, 'Delete')
+    await answer(true)
     await waitFor(() => expect(calls.some((c) => c.startsWith('DELETE /api/v1/alert-rules/5'))).toBe(true))
-    expect(confirmSpy).toHaveBeenCalledTimes(2)
   })
 })
 
@@ -164,7 +170,7 @@ describe('the kind of check of a rule', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Add rule' }))
     const form = await screen.findByRole('form', { name: 'Add rule' })
     expect((within(form).getByLabelText('Kind of check') as HTMLSelectElement).value).toBe('http')
-    expect(form.querySelector('.rule-preview')?.textContent).toContain('It looks at HTTP checks only.')
+    expect(form.querySelector('[aria-live="polite"]')?.textContent).toContain('It looks at HTTP checks only.')
   })
 
   it('the rule form sends the chosen kind', async () => {
@@ -176,7 +182,7 @@ describe('the kind of check of a rule', () => {
     expect([...kind.options].map((o) => o.textContent)).toEqual(['Every kind of check', 'Ping', 'TCP', 'HTTP', 'DNS'])
     expect(kind.value).toBe('')
     fireEvent.change(kind, { target: { value: 'tcp' } })
-    expect(form.querySelector('.rule-preview')?.textContent).toContain('It looks at TCP checks only.')
+    expect(form.querySelector('[aria-live="polite"]')?.textContent).toContain('It looks at TCP checks only.')
     fireEvent.submit(form)
     await waitFor(() => expect(calls.some((c) => c.startsWith('POST /api/v1/alert-rules'))).toBe(true))
     expect(posted(calls)).toMatchObject({ checkKind: 'tcp', targetId: 0 })

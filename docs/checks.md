@@ -18,7 +18,7 @@ It appears in the row of the check, in alarm messages and in the history.
 
 ## Adding a check
 
-Open the host and press **Add check**. Pick the kind, fill in the fields of the kind and press **Test now** to
+Open the host, switch to the tab **Checks** and press **Add check**. The form opens as a panel from the right. Pick the kind, fill in the fields of the kind and press **Test now** to
 measure one round without saving anything. The result reads "3 of 3 answered, median 12.4 ms", or it names the reason
 of a lost round, for example "Connection refused: nothing listens on port 22."
 

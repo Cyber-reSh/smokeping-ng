@@ -66,9 +66,30 @@ export class FakeResizeObserver { observe() {} disconnect() {} unobserve() {} }
 export function prepare(path = '/targets/2'): void {
   vi.stubGlobal('ResizeObserver', FakeResizeObserver)
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+  // jsdom has no modal dialogs; these stand in for the browser's.
+  if (typeof HTMLDialogElement.prototype.showModal !== 'function') HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', '') }
+  if (typeof HTMLDialogElement.prototype.close !== 'function') HTMLDialogElement.prototype.close = function () { this.removeAttribute('open') }
   history.pushState(null, '', path)
 }
 
 export const ping = { id: 7, targetId: 2, kind: 'icmp', stepSeconds: 0, enabled: true, label: 'Ping' }
 export const tcp = { id: 8, targetId: 2, kind: 'tcp', stepSeconds: 0, enabled: true, label: 'TCP 22', settings: { port: 22 } }
 export const https = { id: 9, targetId: 2, kind: 'http', stepSeconds: 0, enabled: true, label: 'HTTPS /health', settings: { scheme: 'https', path: '/health' } }
+
+/** Opens the menu with the given label and runs the item with the given name. */
+export async function pick(menu: string | RegExp, item: string | RegExp): Promise<void> {
+  const { fireEvent, screen } = await import('@testing-library/preact')
+  fireEvent.click(await screen.findByRole('button', { name: menu }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: item }))
+}
+
+/** Answers the open confirmation: yes presses its action, no presses Cancel. Types the name first when asked. */
+export async function answer(yes: boolean): Promise<void> {
+  const { fireEvent, screen, within } = await import('@testing-library/preact')
+  const dialog = await screen.findByRole('dialog')
+  const box = within(dialog).queryByRole('textbox')
+  const name = dialog.textContent?.match(/Type (.+) to confirm\./)?.[1]
+  if (box && name) fireEvent.input(box, { target: { value: name } })
+  const buttons = within(dialog).getAllByRole('button').filter((b) => b.getAttribute('aria-label') !== 'Close')
+  fireEvent.click(yes ? buttons.at(-1)! : within(dialog).getByRole('button', { name: 'Cancel' }))
+}

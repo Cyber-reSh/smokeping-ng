@@ -5,9 +5,11 @@ import { estimateStepSeconds } from '../graph/math'
 import { t, tn } from '../i18n'
 import { linkClick } from '../router'
 import { pathOf, useApp } from '../state'
-import { countBelow, detailOf, severityOf, summarize, worst, type HostState, type HostSummary } from '../status'
+import { countBelow, detailOf, severityOf, stateName, summarize, worst, type HostState, type HostSummary } from '../status'
+import { cn } from '../ui/Button'
+import { TONE_TEXT } from '../ui/Controls'
 import { SmokeGraph } from './SmokeGraph'
-import { StateBadge, StateDot } from './Tree'
+import { StateDot, toneOf } from './Tree'
 
 /** Loads once the element comes near the screen, so a folder with hundreds of hosts asks only for what is seen. */
 function useNearScreen<T extends Element>(): [preact.RefObject<T | null>, boolean] {
@@ -33,8 +35,13 @@ export function worstFirst(hosts: Target[], summaries: Map<number, HostSummary>)
   })
 }
 
-/** One host on an overview: its state in words and a small smoke graph of its main check. */
-export function HostLine({ target, summary, showPath }: { target: Target; summary: HostSummary; showPath?: boolean }) {
+/** A number for a card: one decimal below ten, whole numbers above, the same as the legend of the graph. */
+function fmt(n: number): string {
+  return String(Number(n.toFixed(n < 10 ? 1 : 0)))
+}
+
+/** One host as a card: state, median and loss in numbers, and a smoke graph of its main check. */
+export function HostTile({ target, summary, showPath, hours, large }: { target: Target; summary: HostSummary; showPath?: boolean; hours: number; large?: boolean }) {
   const app = useApp()
   const [ref, near] = useNearScreen<HTMLLIElement>()
   const [data, setData] = useState<SeriesResponse | null>(null)
@@ -42,7 +49,7 @@ export function HostLine({ target, summary, showPath }: { target: Target; summar
   const main = summary.main
   const rowId = main?.row.checkId
   const to = Date.now()
-  const from = to - app.overviewHours * 3600e3
+  const from = to - hours * 3600e3
   // Reload with every reload of the list, so the small graphs follow the states next to them.
   useEffect(() => {
     if (!near || !rowId) return
@@ -54,28 +61,56 @@ export function HostLine({ target, summary, showPath }: { target: Target; summar
     return () => { current = false }
     // the list of checks changes with every reload
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [near, rowId, target.id, app.checks, app.overviewHours])
+  }, [near, rowId, target.id, app.checks, hours])
   const step = main?.check.stepSeconds || app.stepSeconds
   const text = main ? detailOf(summary.state, main.row, step) : t('No check')
   const alarm = app.alarms.some((a) => a.targetId === target.id)
+  const status = main?.row.status
+  const tone = toneOf(summary.state)
+  const median = status?.medianMs !== undefined && status.medianMs !== null ? `${fmt(status.medianMs)} ms` : '–'
+  const loss = status?.loss !== undefined && status.loss !== null ? t('{loss} % loss', { loss: fmt(status.loss) }) : ''
+  const where = [showPath && target.parentId ? pathOf(app.targets, target.parentId) : '', target.address].filter(Boolean).join(' · ')
   return (
-    <li ref={ref} class={`host-line state-${summary.state}`}>
-      <a href={`/targets/${target.id}`} onClick={linkClick} class="host-line-head">
-        <span class="host-line-name">
-          <strong>{target.name}</strong>
-          <span class="muted small">{showPath && target.parentId ? `${pathOf(app.targets, target.parentId)} · ` : ''}{target.address}</span>
-        </span>
-        <span class="host-line-state">
-          <StateBadge state={summary.state} />
-          {alarm && <span class="state-badge state-down">{t('Alarm')}</span>}
-          {text && <span>{text}</span>}
-        </span>
+    <li ref={ref} class="min-w-0">
+      <a href={`/targets/${target.id}`} onClick={linkClick} title={target.name}
+        class="group block h-full rounded-xl border bg-card p-4 shadow-xs transition-[border-color,box-shadow] hover:border-input hover:shadow-sm">
+        <div class="flex items-start gap-2.5">
+          <StateDot state={summary.state} label={undefined} />
+          <div class="-mt-1 min-w-0 flex-1">
+            <p class="truncate font-medium">{target.name}</p>
+            <p class="truncate text-xs text-muted-foreground">{where}</p>
+          </div>
+          <div class="-mt-1 shrink-0 text-right">
+            <p class="font-semibold num">{median}</p>
+            {loss && <p class={cn('text-xs num', status?.loss ? TONE_TEXT[tone === 'ok' ? 'warn' : tone] : 'text-muted-foreground')}>{loss}</p>}
+          </div>
+        </div>
+        <div class="mt-3" aria-hidden="true">
+          {main
+            ? <SmokeGraph compact height={large ? 'h-24' : 'h-12'} title={target.name} rangeText="" points={data?.points ?? []} loading={!loaded} from={from} to={to}
+                stepSeconds={estimateStepSeconds(data?.points ?? [], data?.bucketSeconds || step)} lossSteps={app.lossSteps} />
+            : <div class={cn('grid place-items-center rounded-md bg-muted text-xs text-muted-foreground', large ? 'h-24' : 'h-12')}>{t('No check')}</div>}
+        </div>
+        {(summary.state !== 'ok' || alarm) && (
+          <p class={cn('mt-2 flex flex-wrap items-center gap-x-2 text-xs', TONE_TEXT[tone === 'ok' ? 'bad' : tone])}>
+            <span class="font-medium">{stateName(summary.state)}</span>
+            {text && <span>{text}</span>}
+            {alarm && <span class="rounded bg-bad-soft px-1.5 font-medium text-bad">{t('Alarm')}</span>}
+          </p>
+        )}
       </a>
-      <div class="host-line-graph" aria-hidden="true">
-        {main && <SmokeGraph compact title={target.name} rangeText="" points={data?.points ?? []} loading={!loaded} from={from} to={to}
-          stepSeconds={estimateStepSeconds(data?.points ?? [], data?.bucketSeconds || step)} lossSteps={app.lossSteps} />}
-      </div>
     </li>
+  )
+}
+
+/** Hosts as cards, the worst first. */
+export function HostTiles({ hosts, label, showPath, hours, large }: { hosts: Target[]; label: string; showPath?: boolean; hours?: number; large?: boolean }) {
+  const app = useApp()
+  const summaries = new Map(hosts.map((h) => [h.id, summarize(app.checks, h.id)]))
+  return (
+    <ul aria-label={label} class={cn('grid gap-4', large ? 'md:grid-cols-2 xl:grid-cols-3' : 'sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4')}>
+      {worstFirst(hosts, summaries).map((h) => <HostTile key={h.id} target={h} summary={summaries.get(h.id)!} showPath={showPath} hours={hours ?? app.overviewHours} large={large} />)}
+    </ul>
   )
 }
 
@@ -87,10 +122,14 @@ export function FolderCard({ folder }: { folder: Target }) {
   const state: HostState = total ? worst((Object.keys(counts) as HostState[]).filter((k) => counts[k] > 0)) : 'nodata'
   const parts = (['down', 'error', 'degraded', 'nodata'] as HostState[]).filter((k) => counts[k] > 0)
   return (
-    <li>
-      <a href={`/targets/${folder.id}`} onClick={linkClick} class={`folder-card state-${state}`}>
-        <span class="folder-card-name"><StateDot state={state} />{folder.name}</span>
-        <span class="muted small">{tn(total, '{n} host', '{n} hosts', { n: total })}{parts.map((k) => ` · ${counts[k]} ${stateWord(k)}`).join('')}</span>
+    <li class="min-w-0">
+      <a href={`/targets/${folder.id}`} onClick={linkClick} title={folder.name}
+        class="flex h-full items-center gap-3 rounded-xl border bg-card px-4 py-3 shadow-xs transition-[border-color,box-shadow] hover:border-input hover:shadow-sm">
+        <StateDot state={state} />
+        <span class="min-w-0 flex-1">
+          <span class="block truncate font-medium">{folder.name}</span>
+          <span class="block text-xs text-muted-foreground">{tn(total, '{n} host', '{n} hosts', { n: total })}{parts.map((k) => ` · ${counts[k]} ${stateWord(k)}`).join('')}</span>
+        </span>
       </a>
     </li>
   )
@@ -104,15 +143,4 @@ function stateWord(s: HostState): string {
     case 'nodata': return t('without data')
     default: return ''
   }
-}
-
-/** Hosts as lines with small graphs, the worst first. */
-export function HostLines({ hosts, label, showPath }: { hosts: Target[]; label: string; showPath?: boolean }) {
-  const app = useApp()
-  const summaries = new Map(hosts.map((h) => [h.id, summarize(app.checks, h.id)]))
-  return (
-    <ul class="host-lines" aria-label={label}>
-      {worstFirst(hosts, summaries).map((h) => <HostLine key={h.id} target={h} summary={summaries.get(h.id)!} showPath={showPath} />)}
-    </ul>
-  )
 }

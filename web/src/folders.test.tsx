@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from './App'
-import { ping, prepare, serve, type Call } from './test-api'
+import { answer, ping, prepare, serve, type Call } from './test-api'
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
 
@@ -35,7 +35,7 @@ function serveFolders(checks: Array<Record<string, unknown>>, answer?: (c: Call)
   })
 }
 
-beforeEach(() => prepare())
+beforeEach(() => prepare('/targets/2?tab=checks'))
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
@@ -72,7 +72,7 @@ describe('checks on folders', () => {
     expect(within(card).getByRole('link', { name: 'From folder Customers' }).getAttribute('href')).toBe('/targets/3')
     expect(within(card).queryByRole('button', { name: 'Edit' })).toBeNull()
     expect(within(card).queryByRole('button', { name: 'Delete' })).toBeNull()
-    fireEvent.click(within(card).getByRole('checkbox', { name: 'Active on this host' }))
+    fireEvent.click(within(card).getByRole('switch', { name: 'Active on this host' }))
     await waitFor(() => expect(calls.some((c) => c.method === 'PATCH' && c.url.endsWith('/checks/31'))).toBe(true))
     expect(calls.find((c) => c.method === 'PATCH' && c.url.endsWith('/checks/31'))?.body).toEqual({ enabled: false })
   })
@@ -89,12 +89,12 @@ describe('checks on folders', () => {
 
   it('offers to delete a card whose folder no longer hands it down', async () => {
     const calls = serveFolders([{ ...row, enabled: false, inheritedEnded: true }])
-    vi.stubGlobal('confirm', () => true)
     render(<App />)
     const card = await screen.findByRole('article', { name: 'Ping' })
     expect(within(card).getByText(/No longer inherited from the folder\. Its measurements stay until you delete it\./)).toBeTruthy()
     expect(within(card).getByText('Measures no more')).toBeTruthy()
     fireEvent.click(within(card).getByRole('button', { name: 'Delete' }))
+    await answer(true)
     await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.url.endsWith('/checks/31'))).toBe(true))
   })
 
@@ -114,6 +114,7 @@ describe('checks on folders', () => {
 
   it('saves the paths of a host', async () => {
     const calls = serveFolders([ping])
+    prepare('/targets/2?tab=paths')
     render(<App />)
     const picker = await screen.findByRole('group', { name: 'Paths of this host' })
     fireEvent.click(within(picker).getByRole('checkbox', { name: 'Use the paths of the folder above' }))

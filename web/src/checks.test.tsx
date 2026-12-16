@@ -1,9 +1,9 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from './App'
-import { https, ping, prepare, serve, tcp } from './test-api'
+import { answer, https, pick, ping, prepare, serve, tcp } from './test-api'
 
-beforeEach(() => prepare())
+beforeEach(() => prepare('/targets/2?tab=checks'))
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
@@ -35,7 +35,7 @@ describe('the check cards of a host', () => {
     const c = await card('TCP 22')
     expect(within(c).getByText('Connection refused: nothing listens on port 22.')).toBeTruthy()
     expect(within(c).getByText('Cannot measure')).toBeTruthy()
-    expect(c.querySelector('.dot-error')).toBeTruthy()
+    expect(c.querySelector('[data-state="error"]')).toBeTruthy()
   })
 
   it('shows an alarm of the check', async () => {
@@ -60,8 +60,9 @@ describe('the check cards of a host', () => {
     render(<App />)
     const c = await card('TCP 22')
     fireEvent.click(within(c).getByRole('button', { name: 'Show the graph of TCP 22' }))
-    await waitFor(() => expect(location.search).toContain('check=8'))
+    await waitFor(() => expect(location.search).toBe('?check=8'))
     await waitFor(() => expect(calls.some((x) => /\/series\?/.test(x.url) && x.url.includes('check=8') && x.url.includes('max_points=1024'))).toBe(true))
+    fireEvent.click(screen.getByRole('tab', { name: /Checks/ }))
     expect(within(await card('TCP 22')).getByText('Shown in the graph')).toBeTruthy()
   })
 
@@ -75,7 +76,7 @@ describe('the check cards of a host', () => {
   it('switches a check off with its toggle', async () => {
     const calls = serve({ checks: [ping, tcp] })
     render(<App />)
-    fireEvent.click(within(await card('TCP 22')).getByLabelText('Active'))
+    fireEvent.click(within(await card('TCP 22')).getByRole('switch', { name: 'Active' }))
     await waitFor(() => expect(calls.find((x) => x.method === 'PATCH')?.body).toEqual({ enabled: false }))
     expect(calls.find((x) => x.method === 'PATCH')?.url).toMatch(/\/checks\/8$/)
   })
@@ -88,14 +89,15 @@ describe('the check cards of a host', () => {
 
   it('deletes a check after confirmation', async () => {
     const calls = serve({ checks: [ping, tcp] })
-    const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
     render(<App />)
-    const c = await card('TCP 22')
-    fireEvent.click(within(c).getByRole('button', { name: 'Delete' }))
-    expect(ask).toHaveBeenCalledOnce()
+    await card('TCP 22')
+    await pick('More actions for TCP 22', 'Delete')
+    expect(await screen.findByRole('dialog', { name: 'Delete the check "TCP 22"?' })).toBeTruthy()
+    await answer(false)
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: /Delete the check/ })).toBeNull())
     expect(calls.some((x) => x.method === 'DELETE')).toBe(false)
-    ask.mockReturnValue(true)
-    fireEvent.click(within(c).getByRole('button', { name: 'Delete' }))
+    await pick('More actions for TCP 22', 'Delete')
+    await answer(true)
     await waitFor(() => expect(calls.find((x) => x.method === 'DELETE')?.url).toMatch(/\/checks\/8$/))
   })
 

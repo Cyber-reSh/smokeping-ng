@@ -1,8 +1,13 @@
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useState } from 'preact/hooks'
+import type { ComponentChildren } from 'preact'
 import { MAX_SPAN_HOURS, MIN_SPAN_SECONDS, NARROW_QUERY, PAN_BUTTON_SHARE, RANGES, ZOOM_FACTOR } from '../defaults'
 import type { GraphView } from '../graph/useGraphView'
 import { DEFAULT_RANGE } from '../graph/useGraphView'
 import { t } from '../i18n'
+import { Button, buttonClass, cn } from '../ui/Button'
+import { Segmented, Switch } from '../ui/Controls'
+import { inputClass, toast } from '../ui/Feedback'
+import { Popover } from '../ui/Menu'
 import { Icon } from './Icon'
 
 /** The value of an <input type="datetime-local"> for a time: local time without seconds. */
@@ -25,17 +30,11 @@ function useNarrow(): boolean {
   return narrow
 }
 
-/** Range presets, custom range, move and zoom buttons, scale and smoke switches and the link of the view. */
-export function GraphToolbar({ gv, smokeSwitch = true, children }: { gv: GraphView; smokeSwitch?: boolean; children?: preact.ComponentChildren }) {
-  const [custom, setCustom] = useState(false)
+/** The form of a custom range inside its popover; explains a wrong range next to the fields. */
+function CustomRange({ gv, onDone }: { gv: GraphView; onDone: () => void }) {
   const [note, setNote] = useState('')
-  const { view, bounds, live, log, smoke, minMs, maxMs, show } = gv
-  const narrow = useNarrow()
-  const options = useRef<HTMLDetailsElement>(null)
-  // Closes the options menu before its action runs.
-  const pick = (action: () => void) => () => { if (options.current) options.current.open = false; action() }
-
-  const applyCustom = (e: Event) => {
+  const { bounds, minMs, maxMs, show } = gv
+  const apply = (e: Event) => {
     e.preventDefault()
     const form = e.currentTarget as HTMLFormElement
     const from = new Date((form.elements.namedItem('from') as HTMLInputElement).value).getTime()
@@ -45,77 +44,67 @@ export function GraphToolbar({ gv, smokeSwitch = true, children }: { gv: GraphVi
     if (to - from > maxMs) return setNote(t('The longest range is {days} days. Choose a shorter one.', { days: Math.round(MAX_SPAN_HOURS / 24) }))
     if (to - from < minMs) return setNote(t('The shortest range is {seconds} seconds. Choose a longer one.', { seconds: MIN_SPAN_SECONDS }))
     setNote('')
-    setCustom(false)
     show({ from, to })
+    onDone()
   }
+  return (
+    <form onSubmit={apply} aria-label={t('Custom range')} class="grid w-72 gap-3">
+      <label class="grid gap-1.5 text-sm font-medium">{t('From')}<input class={inputClass} name="from" type="datetime-local" defaultValue={localInput(bounds.from)} /></label>
+      <label class="grid gap-1.5 text-sm font-medium">{t('To')}<input class={inputClass} name="to" type="datetime-local" defaultValue={localInput(bounds.to)} /></label>
+      {note && <p role="alert" class="text-xs text-bad">{note}</p>}
+      <Button type="submit" variant="default">{t('Show range')}</Button>
+    </form>
+  )
+}
+
+/**
+ * The tools of a graph in one row: range presets, a custom range, earlier and later, zoom, back to live,
+ * the switches for scale and smoke and the link of the view. `heading` names the shown range.
+ */
+export function GraphToolbar({ gv, smokeSwitch = true, heading, children }: { gv: GraphView; smokeSwitch?: boolean; heading?: string; children?: ComponentChildren }) {
+  const { view, bounds, live, log, smoke, minMs, maxMs, show } = gv
+  const narrow = useNarrow()
 
   const copyLink = async () => {
     try {
       await navigator.clipboard.writeText(location.href)
-      setNote(t('The link to this graph is copied. It opens exactly this range.'))
+      toast(t('The link to this graph is copied. It opens exactly this range.'), { kind: 'ok' })
     } catch {
-      prompt(t('Copy the link to this graph'), location.href)
+      toast(t('The browser did not allow copying. Select the address in the address bar and copy it there.'), { kind: 'error', detail: location.href })
     }
   }
-
-  const moveZoom = (
-    <>
-          <button type="button" class="icon" aria-label={t('Earlier')} title={t('Earlier (arrow left on the graph)')} onClick={() => gv.pan(-PAN_BUTTON_SHARE)}><Icon name="earlier" /></button>
-          <button type="button" class="icon" aria-label={t('Later')} title={t('Later (arrow right on the graph)')} onClick={() => gv.pan(PAN_BUTTON_SHARE)} disabled={live || bounds.to >= Date.now()}><Icon name="later" /></button>
-          <button type="button" class="icon" aria-label={t('Zoom in')} title={t('Zoom in (+ on the graph)')} onClick={() => gv.zoomBy(1 / ZOOM_FACTOR, 0.5)} disabled={bounds.to - bounds.from <= minMs}><Icon name="plus" /></button>
-          <button type="button" class="icon" aria-label={t('Zoom out')} title={t('Zoom out (− on the graph)')} onClick={() => gv.zoomBy(ZOOM_FACTOR, 0.5)} disabled={bounds.to - bounds.from >= maxMs}><Icon name="minus" /></button>
-    </>
-  )
-  const presets = RANGES.map((r) => (
-    <button key={r.id} type="button" aria-pressed={'preset' in view && view.preset === r.id} aria-label={narrow ? t(r.label) : undefined} onClick={() => show({ preset: r.id })}>{narrow ? t(r.short) : t(r.label)}</button>
-  ))
-
+  const icon = buttonClass('ghost', 'icon-sm')
   return (
-    <>
-      {narrow ? (
-        <div class="graph-tools narrow">
-          <div class="ranges segmented" role="group" aria-label={t('Time range')}>{presets}</div>
-          <div class="tool-group" role="group" aria-label={t('Move and zoom')}>
-            {moveZoom}
-            {smokeSwitch && <button type="button" aria-pressed={smoke} onClick={() => show(view, { smoke: !smoke }, true)}>{t('Smoke')}</button>}
-            <details class="menu down" ref={options}>
-              <summary aria-label={t('Graph options')} title={t('Graph options')}><Icon name="more" /></summary>
-              <div class="menu-items">
-                <button type="button" aria-pressed={custom || !live} onClick={pick(() => setCustom(!custom))}>{t('Custom range')}</button>
-                <button type="button" aria-pressed={log} onClick={pick(() => show(view, { log: !log }, true))}>{t('Logarithmic scale')}</button>
-                <button type="button" onClick={pick(() => void copyLink())}>{t('Copy link')}</button>
-              </div>
-            </details>
-          </div>
-          {!live && <button type="button" onClick={() => show({ preset: DEFAULT_RANGE })}>{t('Back to live')}</button>}
-          {children}
-        </div>
-      ) : (
-      <div class="graph-tools">
-        <div class="ranges segmented" role="group" aria-label={t('Time range')}>
-          {presets}
-          <button type="button" aria-pressed={custom || !live} onClick={() => setCustom(!custom)}>{t('Custom range')}</button>
-        </div>
-        <div class="tool-group" role="group" aria-label={t('Move and zoom')}>
-          {moveZoom}
-          {!live && <button type="button" onClick={() => show({ preset: DEFAULT_RANGE })}>{t('Back to live')}</button>}
-        </div>
-        <div class="tool-group" role="group" aria-label={t('Display')}>
-          <button type="button" aria-pressed={log} title={t('Logarithmic scale')} onClick={() => show(view, { log: !log }, true)}>{t('Logarithmic scale')}</button>
-          {smokeSwitch && <button type="button" aria-pressed={smoke} onClick={() => show(view, { smoke: !smoke }, true)}>{t('Smoke')}</button>}
-          {children}
-          <button type="button" onClick={copyLink}>{t('Copy link')}</button>
-        </div>
+    <div class="flex flex-wrap items-center gap-2 border-b px-3 py-2.5">
+      <Segmented label={t('Time range')} value={'preset' in view ? view.preset : null} onChange={(id) => show({ preset: id })} compact={narrow}
+        options={RANGES.map((r) => ({ id: r.id, label: t(r.label), short: t(r.short) }))} />
+      <Popover label={t('Custom range')} trigger={(open, toggle) => (
+        <button type="button" aria-pressed={open || !live} aria-haspopup="dialog" onClick={toggle}
+          class={cn(buttonClass('ghost', 'sm'), (open || !live) && 'bg-muted text-foreground')}>
+          <Icon name="calendar" /><span class={narrow ? 'sr-only' : ''}>{t('Custom range')}</span>
+        </button>
+      )}>
+        {(close) => <CustomRange gv={gv} onDone={close} />}
+      </Popover>
+      <div role="group" aria-label={t('Move and zoom')} class="flex items-center rounded-md border">
+        <button type="button" class={icon} aria-label={t('Earlier')} title={t('Earlier (arrow left on the graph)')} onClick={() => gv.pan(-PAN_BUTTON_SHARE)}><Icon name="earlier" /></button>
+        <button type="button" class={icon} aria-label={t('Later')} title={t('Later (arrow right on the graph)')} onClick={() => gv.pan(PAN_BUTTON_SHARE)} disabled={live || bounds.to >= Date.now()}><Icon name="later" /></button>
+        <button type="button" class={icon} aria-label={t('Zoom in')} title={t('Zoom in (+ on the graph)')} onClick={() => gv.zoomBy(1 / ZOOM_FACTOR, 0.5)} disabled={bounds.to - bounds.from <= minMs}><Icon name="plus" /></button>
+        <button type="button" class={icon} aria-label={t('Zoom out')} title={t('Zoom out (− on the graph)')} onClick={() => gv.zoomBy(ZOOM_FACTOR, 0.5)} disabled={bounds.to - bounds.from >= maxMs}><Icon name="minus" /></button>
       </div>
+      {!live && (
+        <button type="button" onClick={() => show({ preset: DEFAULT_RANGE })}
+          class="inline-flex h-7 items-center gap-1.5 rounded-full bg-brand-soft px-3 text-xs font-medium text-brand hover:underline">
+          {t('Back to live')}
+        </button>
       )}
-      {custom && (
-        <form class="custom-range" onSubmit={applyCustom} aria-label={t('Custom range')}>
-          <label>{t('From')}<input name="from" type="datetime-local" defaultValue={localInput(bounds.from)} /></label>
-          <label>{t('To')}<input name="to" type="datetime-local" defaultValue={localInput(bounds.to)} /></label>
-          <button type="submit" class="primary">{t('Show range')}</button>
-        </form>
-      )}
-      {note && <p class="muted" role="status">{note}</p>}
-    </>
+      {heading && <h2 class="min-w-0 truncate text-[13px] font-normal text-muted-foreground">{heading}</h2>}
+      <div class="ml-auto flex flex-wrap items-center gap-x-4 gap-y-2">
+        {children}
+        <Switch label={t('Logarithmic scale')} checked={log} onChange={(next) => show(view, { log: next }, true)} />
+        {smokeSwitch && <Switch label={t('Smoke')} checked={smoke} onChange={(next) => show(view, { smoke: next }, true)} />}
+        <button type="button" class={icon} aria-label={t('Copy link')} title={t('Copy the link to exactly this view')} onClick={() => void copyLink()}><Icon name="link" /></button>
+      </div>
+    </div>
   )
 }

@@ -35,6 +35,8 @@ function serve() {
       [/\/api\/v1\/settings$/, { settings: [], problems: [] }],
       [/\/api\/v1\/health$/, { health: { checks: 1, maxParallel: 100, late: 0, skipping: 0, utilization: 0.1, problems: [] } }],
       [/\/api\/v1\/alerts/, { active: [], events: [] }],
+      [/\/targets\/2\/traces/, { traces: [] }],
+      [/\/api\/v1\/paths$/, { paths: [], groups: [] }],
       [/\/series\?/, { targetId: 2, checkId: 7, bucketSeconds: 0, from: '', to: '', lastError: '', probe: { kind: 'icmp', count: 20, stepSeconds: 30 }, points: [point(0, 10, 0), point(30, 30, 0.1), point(60, 20, 0)] }],
     ]
     const hit = map.find(([re]) => re.test(url))
@@ -64,6 +66,47 @@ describe('graph legend', () => {
   })
 })
 
+describe('the tabs of a host', () => {
+  it('opens the tab named in the address and writes the chosen tab into it', async () => {
+    serve()
+    history.pushState(null, '', '/targets/2?tab=checks')
+    render(<App />)
+    const tabs = await screen.findByRole('tablist', { name: 'Sections of router' })
+    expect(within(tabs).getByRole('tab', { name: /Checks/ }).getAttribute('aria-selected')).toBe('true')
+    expect(await screen.findByRole('region', { name: 'Checks' })).toBeTruthy()
+    expect(screen.queryByRole('img', { name: /Round trip time/ })).toBeNull()
+    fireEvent.click(within(tabs).getByRole('tab', { name: 'Graph' }))
+    await waitFor(() => expect(location.search).toBe(''))
+    expect(await screen.findByRole('img', { name: /Round trip time/ })).toBeTruthy()
+    fireEvent.click(within(tabs).getByRole('tab', { name: 'Traces' }))
+    await waitFor(() => expect(location.search).toBe('?tab=traces'))
+  })
+
+  it('opens the traces for a link to one trace', async () => {
+    serve()
+    history.pushState(null, '', '/targets/2?trace=10')
+    render(<App />)
+    expect((await screen.findByRole('tab', { name: 'Traces' })).getAttribute('aria-selected')).toBe('true')
+  })
+
+  it('keeps the range of the graph when it changes the tab', async () => {
+    serve()
+    history.pushState(null, '', '/targets/2?range=30h')
+    render(<App />)
+    fireEvent.click(await screen.findByRole('tab', { name: /Checks/ }))
+    await waitFor(() => expect(location.search).toBe('?range=30h&tab=checks'))
+  })
+
+  it('shows the graph of a check picked on the checks tab', async () => {
+    serve()
+    history.pushState(null, '', '/targets/2?tab=checks')
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: /Show the graph of/ }))
+    await waitFor(() => expect(location.search).toBe('?check=7'))
+    expect(await screen.findByRole('img', { name: /Round trip time/ })).toBeTruthy()
+  })
+})
+
 describe('graph tools write into the address', () => {
   it('opens a preset, keeps it in the link and loads that range', async () => {
     const urls = serve()
@@ -83,8 +126,8 @@ describe('graph tools write into the address', () => {
     const call = new URL(seriesCalls(urls)[0] as string, 'http://x').searchParams
     expect(call.get('from')).toBe('2026-12-14T10:00:00.000Z')
     expect(call.get('to')).toBe('2026-12-14T11:00:00.000Z')
-    expect((await screen.findByRole('button', { name: 'Logarithmic scale' })).getAttribute('aria-pressed')).toBe('true')
-    expect(screen.getByRole('button', { name: 'Smoke' }).getAttribute('aria-pressed')).toBe('false')
+    expect((await screen.findByRole('switch', { name: 'Logarithmic scale' })).getAttribute('aria-checked')).toBe('true')
+    expect(screen.getByRole('switch', { name: 'Smoke' }).getAttribute('aria-checked')).toBe('false')
     expect(screen.getByRole('button', { name: 'Back to live' })).toBeTruthy()
   })
 
@@ -92,12 +135,12 @@ describe('graph tools write into the address', () => {
     serve()
     render(<App />)
     await ready()
-    fireEvent.click(await screen.findByRole('button', { name: 'Logarithmic scale' }))
+    fireEvent.click(await screen.findByRole('switch', { name: 'Logarithmic scale' }))
     await waitFor(() => expect(location.search).toBe('?scale=log'))
-    fireEvent.click(screen.getByRole('button', { name: 'Smoke' }))
+    fireEvent.click(screen.getByRole('switch', { name: 'Smoke' }))
     await waitFor(() => expect(location.search).toBe('?scale=log&smoke=off'))
-    fireEvent.click(screen.getByRole('button', { name: 'Logarithmic scale' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Smoke' }))
+    fireEvent.click(screen.getByRole('switch', { name: 'Logarithmic scale' }))
+    fireEvent.click(screen.getByRole('switch', { name: 'Smoke' }))
     await waitFor(() => expect(location.search).toBe(''))
   })
 

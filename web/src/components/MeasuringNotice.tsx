@@ -5,11 +5,11 @@ import { linkClick } from '../router'
 export function MeasuringNotice({ problems }: { problems: string[] }) {
   if (!problems.length) return null
   return (
-    <div class="notices">
+    <div class="border-b border-warn/25 bg-warn-soft px-6 py-2.5 text-[13px] text-warn">
       {problems.map((p) => (
-        <div class="alert alert-warning" role="status" key={p}>
-          <strong>{t('Measuring falls behind.')}</strong> {p}{' '}
-          <a href="/settings" onClick={linkClick}>{t('Open settings')}</a>
+        <div class="mx-auto flex max-w-[1400px] flex-wrap items-center gap-x-1.5" role="status" key={p}>
+          <strong class="font-semibold">{t('Measuring falls behind.')}</strong> {p}
+          <a class="ml-auto font-medium underline underline-offset-2" href="/settings" onClick={linkClick}>{t('Open settings')}</a>
         </div>
       ))}
     </div>

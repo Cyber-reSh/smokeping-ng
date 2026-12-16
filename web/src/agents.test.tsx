@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from './App'
-import { ping, prepare, serve, type Call } from './test-api'
+import { answer, pick, ping, prepare, serve, type Call } from './test-api'
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
 
@@ -38,6 +38,7 @@ describe('agents on the paths page', () => {
   it('adds an agent and shows its token once with the commands', async () => {
     const calls = serveAgents([server])
     render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Add path' }))
     const form = await screen.findByRole('form', { name: 'Add path' })
     fireEvent.click(within(form).getByLabelText('Agent at another place'))
     expect(within(form).queryByLabelText('Source address')).toBeNull()
@@ -80,20 +81,21 @@ describe('agents on the paths page', () => {
     const calls = serveAgents([server, office])
     render(<App />)
     const row = await screen.findByRole('listitem', { name: 'Office' })
-    fireEvent.click(within(row).getByLabelText('May run checks with credentials'))
+    fireEvent.click(within(row).getByRole('switch', { name: 'May run checks with credentials' }))
     await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true))
     expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ allowCredentials: true })
   })
 
   it('issues a new token and revokes it after asking', async () => {
     const calls = serveAgents([server, office])
-    const asked = vi.spyOn(window, 'confirm').mockReturnValue(true)
     render(<App />)
-    const row = await screen.findByRole('listitem', { name: 'Office' })
-    fireEvent.click(within(row).getByRole('button', { name: 'Issue a new token' }))
-    expect(asked.mock.calls[0]?.[0]).toContain('stops working')
+    await screen.findByRole('listitem', { name: 'Office' })
+    await pick('More actions for Office', 'Issue a new token')
+    expect((await screen.findByRole('dialog')).textContent).toContain('stops working')
+    await answer(true)
     expect((await screen.findByRole('region', { name: 'Set up the agent Office' })).textContent).toContain('spng_secret')
-    fireEvent.click(within(row).getByRole('button', { name: 'Revoke token' }))
+    await pick('More actions for Office', 'Revoke token')
+    await answer(true)
     await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.url.endsWith('/paths/3/token'))).toBe(true))
   })
 })

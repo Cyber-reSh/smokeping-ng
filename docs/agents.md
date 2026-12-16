@@ -13,7 +13,8 @@ The agent only talks to the server: every `agent.poll_seconds` it asks over HTTP
 ## Adding an agent
 
 1. Open **Paths** in the sidebar.
-2. Choose **Agent at another place**, enter a **Name**, for example `Office`, and press **Add path**.
+2. Press **Add path**, choose **Agent at another place** in the panel, enter a **Name**, for example `Office`, and
+   press **Add path** at the bottom of the panel.
 3. The server shows the token of the agent and two commands that set it up. **The token is shown only now**; the
    server keeps a fingerprint of it. Copy one of the commands.
 4. Choose the path on the checks the agent should measure, as with every path, or on a folder so that every host in
@@ -108,9 +109,9 @@ never called in raises no message.
 
 ## Tokens
 
-- **Issue a new token** at the path replaces the token. The old one stops working at once; the agent needs the new
+- **Issue a new token** in the menu **⋯** of the path replaces the token. The old one stops working at once; the agent needs the new
   one, for example with a second `spng agent install`.
-- **Revoke token** stops the agent. The path then shows **No token: no agent can measure this path.**
+- **Revoke token** in the same menu stops the agent. The path then shows **No token: no agent can measure this path.**
 - A wrong or revoked token is answered with `401`. The agent logs that and keeps asking, so a new token in its
   configuration takes effect after a restart of the service.
 
