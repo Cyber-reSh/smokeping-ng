@@ -1,0 +1,51 @@
+name: Bug report
+description: Something does not work as described in the documentation.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for taking the time. Please leave out passwords, tokens, notification addresses and the real
+        addresses of your hosts; `example.org` and `192.0.2.10` work fine as stand-ins.
+        Security problems belong in a [private report](https://github.com/brightcolor/smokeping-ng/security/advisories/new).
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you saw, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Add a host with a DNS check
+        2. Open the host page
+        3. ...
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Shown at the bottom of the sidebar, or by `spng version`.
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How it runs
+      options:
+        - Docker image
+        - Single file installed with spng install
+        - Single file started by hand
+        - Agent (service or container)
+        - OPNsense plugin os-spng-agent
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log lines
+      description: The lines around the problem from the server or agent log.
+      render: text
