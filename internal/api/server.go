@@ -59,6 +59,7 @@ type Deps struct {
 	Alerts    Alerts            // nil when alarms are not wired, for example in tests
 	Notify    Notifier          // nil when notifications are not wired; the channel paths then answer with a readable error
 	Trace     Tracing           // nil when path traces are not wired; the trace paths then answer trace_disabled
+	Agents    AgentHub          // nil when agents are not wired; the agent paths then answer agents_disabled
 	Sealer    *secret.Cipher    // seals the header values of HTTP checks; nil refuses to save headers
 	Probe     probe.Probe       // used for the test pings when an endpoint is added
 	Resolver  detect.Resolver   // nil means the system resolver
@@ -77,6 +78,8 @@ type server struct {
 var knownPaths = []*regexp.Regexp{
 	regexp.MustCompile(`^/api/v1/(status|setup|session|health|detect|targets|settings|alerts|alert-rules|notification-channels|notification-tests|imports|paths|path-groups)$`),
 	regexp.MustCompile(`^/api/v1/paths/(\d+|test)$`),
+	regexp.MustCompile(`^/api/v1/paths/\d+/token$`),
+	regexp.MustCompile(`^/api/v1/agent/(jobs|results|traces)$`),
 	regexp.MustCompile(`^/api/v1/path-groups/[^/]+$`),
 	regexp.MustCompile(`^/api/v1/imports/(preview|rrd|rrd/match)$`),
 	regexp.MustCompile(`^/api/v1/checks/(\d+|test)$`),
@@ -148,6 +151,11 @@ func NewServer(d Deps) http.Handler {
 	mux.HandleFunc("POST /api/v1/paths/test", s.authed(s.testPath))
 	mux.HandleFunc("PATCH /api/v1/paths/{id}", s.authed(s.patchPath))
 	mux.HandleFunc("DELETE /api/v1/paths/{id}", s.authed(s.deletePath))
+	mux.HandleFunc("POST /api/v1/paths/{id}/token", s.authed(s.issueToken))
+	mux.HandleFunc("DELETE /api/v1/paths/{id}/token", s.authed(s.revokeToken))
+	mux.HandleFunc("GET /api/v1/agent/jobs", s.agentAuthed(s.agentJobs))
+	mux.HandleFunc("POST /api/v1/agent/results", s.agentAuthed(s.agentResults))
+	mux.HandleFunc("POST /api/v1/agent/traces", s.agentAuthed(s.agentTraces))
 	mux.HandleFunc("GET /api/v1/path-groups", s.authed(s.listPathGroups))
 	mux.HandleFunc("POST /api/v1/path-groups", s.authed(s.createPathGroup))
 	mux.HandleFunc("PATCH /api/v1/path-groups/{id}", s.authed(s.patchPathGroup))

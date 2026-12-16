@@ -119,6 +119,12 @@ func (s *server) statesOf(c store.Check, pc pathContext) []pathState {
 			continue
 		}
 		note, _ := s.Scheduler.LastError(row.ID)
+		if p := pc.paths[row.PathID]; p.Kind == store.PathAgent {
+			note = ""
+			if s.Agents != nil {
+				note = s.agentNote(row, p, s.Now())
+			}
+		}
 		rows = append(rows, pathState{PathID: row.PathID, Name: pc.paths[row.PathID].Name, CheckID: row.ID, Enabled: c.Enabled, Note: note})
 	}
 	sort.Slice(rows, func(i, j int) bool { return strings.ToLower(rows[i].Name) < strings.ToLower(rows[j].Name) })
@@ -165,9 +171,14 @@ func sourceAddress(v string) (string, error) {
 }
 
 type pathRequest struct {
-	Name          *string `json:"name"`
-	SourceAddress *string `json:"sourceAddress"`
+	Name             *string `json:"name"`
+	Kind             *string `json:"kind"`
+	SourceAddress    *string `json:"sourceAddress"`
+	AllowCredentials *bool   `json:"allowCredentials"`
 }
+
+var errAgentSource = apperr.New("invalid_source_address", "A path of an agent leaves from the address of the agent and takes no source address.",
+	"Leave the source address empty, or add a path of the kind server for another uplink of this server.")
 
 func (s *server) createPath(w http.ResponseWriter, r *http.Request, _ auth.User) {
 	var req pathRequest
@@ -178,6 +189,13 @@ func (s *server) createPath(w http.ResponseWriter, r *http.Request, _ auth.User)
 	p := store.Path{Kind: store.PathServer}
 	if req.Name != nil {
 		p.Name = *req.Name
+	}
+	if req.Kind != nil {
+		p.Kind = *req.Kind
+	}
+	if p.Kind == store.PathAgent && req.SourceAddress != nil && strings.TrimSpace(*req.SourceAddress) != "" {
+		writeError(w, r, errAgentSource)
+		return
 	}
 	if req.SourceAddress != nil {
 		src, err := sourceAddress(*req.SourceAddress)
@@ -190,6 +208,22 @@ func (s *server) createPath(w http.ResponseWriter, r *http.Request, _ auth.User)
 	made, err := s.Store.CreatePath(r.Context(), p)
 	if err != nil {
 		writeError(w, r, err)
+		return
+	}
+	if made.Kind == store.PathAgent {
+		if req.AllowCredentials != nil && *req.AllowCredentials {
+			if err := s.Store.SetAgentCredentials(r.Context(), made.ID, true); err != nil {
+				writeError(w, r, err)
+				return
+			}
+		}
+		token, err := s.Store.IssueAgentToken(r.Context(), made.ID)
+		if err != nil {
+			writeError(w, r, err)
+			return
+		}
+		made, _ = s.Store.GetPath(r.Context(), made.ID)
+		writeJSON(w, http.StatusCreated, map[string]any{"path": pathView{Path: made}, "token": token, "setup": setupFor(r, token, s.Version)})
 		return
 	}
 	s.reloadScheduler(r.Context())
@@ -214,6 +248,16 @@ func (s *server) patchPath(w http.ResponseWriter, r *http.Request, _ auth.User) 
 	}
 	if req.Name != nil {
 		p.Name = *req.Name
+	}
+	if req.AllowCredentials != nil {
+		if err := s.Store.SetAgentCredentials(r.Context(), id, *req.AllowCredentials); err != nil {
+			writeError(w, r, err)
+			return
+		}
+	}
+	if p.Kind == store.PathAgent && req.SourceAddress != nil && strings.TrimSpace(*req.SourceAddress) != "" {
+		writeError(w, r, errAgentSource)
+		return
 	}
 	if req.SourceAddress != nil {
 		if p.SourceAddress, err = sourceAddress(*req.SourceAddress); err != nil {
