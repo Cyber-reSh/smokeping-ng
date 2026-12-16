@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from './App'
 import { ping, prepare, serve, tcp, type Call } from './test-api'
 
-beforeEach(() => prepare())
+beforeEach(() => prepare('/targets/2?tab=checks'))
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
@@ -86,6 +86,7 @@ describe('ping settings of a check', () => {
   })
 
   it('names what the graph measures: size, IP version and source address', async () => {
+    prepare('/targets/2')
     serve({ checks: [plain], probe: { packetSize: 900, ipVersion: '6', sourceAddress: '2001:db8::5' } })
     render(<App />)
     expect(await screen.findByText(/20 ICMP echo pings every 30 s, 900 bytes each, IPv6 only, from 2001:db8::5/)).toBeTruthy()

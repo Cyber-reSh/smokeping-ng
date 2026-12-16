@@ -68,8 +68,9 @@ export function Segmented({ label, options, value, onChange, compact, class: cls
 export interface TabItem { id: string; label: string; count?: number }
 
 /** Tabs after the WAI pattern: arrow keys, Home and End move between them, the panel follows. */
-export function Tabs({ label, tabs, value, onChange, children, class: cls }: { label: string; tabs: TabItem[]; value: string; onChange: (id: string) => void; children?: ComponentChildren; class?: string }) {
-  const base = useId()
+export function Tabs({ label, tabs, value, onChange, children, class: cls, id }: { label: string; tabs: TabItem[]; value: string; onChange: (id: string) => void; children?: ComponentChildren; class?: string; /** Base of the ids, for a panel the page renders itself as `${id}-panel`. */ id?: string }) {
+  const generated = useId()
+  const base = id ?? generated
   const list = useRef<HTMLDivElement>(null)
   const move = (e: KeyboardEvent, i: number) => {
     const last = tabs.length - 1

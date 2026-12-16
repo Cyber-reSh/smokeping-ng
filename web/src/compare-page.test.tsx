@@ -100,7 +100,7 @@ describe('compare page', () => {
     render(<App />)
     fireEvent.click(await screen.findByRole('button', { name: '30 hours' }))
     await waitFor(() => expect(location.search).toBe('?hosts=2,3&range=30h'))
-    fireEvent.click(screen.getByRole('button', { name: 'Logarithmic scale' }))
+    fireEvent.click(screen.getByRole('switch', { name: 'Logarithmic scale' }))
     await waitFor(() => expect(location.search).toBe('?hosts=2,3&range=30h&scale=log'))
   })
 

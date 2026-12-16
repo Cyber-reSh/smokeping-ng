@@ -66,6 +66,9 @@ export class FakeResizeObserver { observe() {} disconnect() {} unobserve() {} }
 export function prepare(path = '/targets/2'): void {
   vi.stubGlobal('ResizeObserver', FakeResizeObserver)
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+  // jsdom has no modal dialogs; these stand in for the browser's.
+  if (typeof HTMLDialogElement.prototype.showModal !== 'function') HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', '') }
+  if (typeof HTMLDialogElement.prototype.close !== 'function') HTMLDialogElement.prototype.close = function () { this.removeAttribute('open') }
   history.pushState(null, '', path)
 }
 

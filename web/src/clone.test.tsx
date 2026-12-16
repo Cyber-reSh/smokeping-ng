@@ -29,7 +29,7 @@ function serveClone(checks: Array<Record<string, unknown>>, answer?: (c: Call) =
 }
 
 beforeEach(() => {
-  prepare()
+  prepare('/targets/2?tab=checks')
   HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', '') }
   HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); this.dispatchEvent(new Event('close')) }
 })
@@ -41,7 +41,7 @@ afterEach(() => {
 })
 
 const cloneHost = async () => {
-  await pick(/More actions for/, 'Clone host')
+  await pick('More actions for router', 'Clone host')
   return screen.findByRole('dialog', { name: 'Clone host' })
 }
 
@@ -83,7 +83,8 @@ describe('cloning a host', () => {
 describe('cloning a check', () => {
   const secret = { ...https, settings: { scheme: 'https', path: '/health', headers: ['X-Key: ••••••'] } }
   const openCopy = async () => {
-    fireEvent.click(within(await screen.findByRole('article', { name: 'HTTPS /health' })).getByRole('button', { name: 'Clone' }))
+    await screen.findByRole('article', { name: 'HTTPS /health' })
+    await pick('More actions for HTTPS /health', 'Clone')
     return screen.findByRole('form', { name: 'Check settings' })
   }
 

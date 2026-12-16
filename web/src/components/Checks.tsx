@@ -3,7 +3,9 @@ import { api, type Check, type SettingItem, type Target } from '../api'
 import { FALLBACK_CERT_WARN_DAYS } from '../defaults'
 import { t } from '../i18n'
 import { useApp } from '../state'
+import { Button } from '../ui/Button'
 import { CheckCard } from './CheckCard'
+import { Icon } from './Icon'
 import { CheckForm } from './CheckForm'
 
 interface Props {
@@ -28,11 +30,11 @@ export function Checks({ target, selectedId, from, to, onSelect }: Props) {
   const certWarnDays = Number.isFinite(warn) && warn > 0 ? warn : FALLBACK_CERT_WARN_DAYS
   const close = () => setEditing(null)
   return (
-    <section class="checks" aria-label={t('Checks')}>
+    <section class="space-y-3" aria-label={t('Checks')}>
       {editing === 'new' && <CheckForm key="new" target={target} globals={globals} onClose={close} />}
       {editing && editing !== 'new' && 'clone' in editing && <CheckForm key={`clone-${editing.clone.id}`} target={target} source={editing.clone} globals={globals} onClose={close} />}
       {editing && editing !== 'new' && !('clone' in editing) && <CheckForm key={editing.id} target={target} check={editing} globals={globals} onClose={close} />}
-      {checks.length > 0 && <ul class="check-rows">
+      {checks.length > 0 && <ul class="space-y-3">
         {checks.map((c) => (
           <li key={c.id}><CheckCard
             key={c.id}
@@ -48,7 +50,7 @@ export function Checks({ target, selectedId, from, to, onSelect }: Props) {
           /></li>
         ))}
       </ul>}
-      {editing === null && <div class="actions"><button type="button" onClick={() => setEditing('new')}>{t('Add check')}</button></div>}
+      {editing === null && <Button variant="outline" onClick={() => setEditing('new')}><Icon name="plus" />{t('Add check')}</Button>}
     </section>
   )
 }

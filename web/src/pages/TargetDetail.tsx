@@ -14,7 +14,8 @@ import { describeRange } from '../graph/range'
 import { labelOf as rangeLabel, useGraphView } from '../graph/useGraphView'
 import { labelOf } from '../checks'
 import { t, tn } from '../i18n'
-import { Button, buttonClass } from '../ui/Button'
+import { Button, buttonClass, cn } from '../ui/Button'
+import { Empty, Tabs, TONE_TEXT } from '../ui/Controls'
 import { Dialog } from '../ui/Dialog'
 import { Field, confirmAction, inputClass, toast } from '../ui/Feedback'
 import { Menu } from '../ui/Menu'
@@ -23,14 +24,22 @@ import { linkClick, navigate } from '../router'
 import { CloneHost } from '../components/CloneHost'
 import { TargetPaths } from '../components/TargetPaths'
 import { FolderCard, HostTiles } from '../components/Overview'
-import { StateBadge } from '../components/Tree'
+import { StateBadge, toneOf } from '../components/Tree'
 import { detailOf, hostLabel, summarize } from '../status'
 import { childrenOf, pathOf, useApp } from '../state'
 
 export function TargetDetail({ id }: { id: number }) {
   const app = useApp()
   const target = app.targets.find((x) => x.id === id)
-  if (!target) return <section class="page"><Alert error={t('This item does not exist (any more). Pick another one in the list.')} kind="warning" /></section>
+  if (!target) {
+    return (
+      <Page>
+        <PageHeader title={t('Not found')} />
+        <Empty title={t('This item does not exist (any more). Pick another one in the list.')}
+          action={<a class={buttonClass('outline')} href="/" onClick={linkClick}>{t('Open the overview')}</a>} />
+      </Page>
+    )
+  }
   return target.kind === 'folder' ? <FolderView target={target} /> : <HostView target={target} />
 }
 
@@ -234,8 +243,19 @@ function HostView({ target }: { target: Target }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target.id, bounds, rowKey])
 
+  // A link to one trace, as in a notification, opens the traces.
+  const tab = HOST_TABS.find((x) => x === gv.params.get('tab')) ?? (gv.params.get('trace') ? 'traces' : 'graph')
+  // A tab other than the graph sits in the address with the view, so a link opens the same tab.
+  const openTab = (id: string) => {
+    const q = new URLSearchParams(location.search)
+    if (id === 'graph') q.delete('tab')
+    else q.set('tab', id)
+    const s = q.toString()
+    navigate(`${here}${s ? `?${s}` : ''}`)
+  }
+
   useEffect(() => { setData(null); setMany({}) }, [target.id, rowKey])
-  useEffect(() => { void load() }, [load])
+  useEffect(() => { if (tab === 'graph') void load() }, [load, tab])
   const series: CompareSeries[] = all ? measured.map((p, i) => {
     const points = many[p.checkId]?.points ?? []
     return {
@@ -249,70 +269,87 @@ function HostView({ target }: { target: Target }) {
 
   const stepSeconds = estimateStepSeconds(data?.points ?? [], data?.bucketSeconds || check?.stepSeconds || 30)
   const heading = describeRange(view, (id) => t('Last {range}', { range: t(rangeLabel(id)) }), (ms) => new Date(ms).toLocaleString())
+  const step = check?.stepSeconds || app.stepSeconds
+  const select = cn(inputClass, 'h-8 w-auto py-0 pr-8 text-[13px]')
+  const toolbar = (
+    <GraphToolbar gv={gv} smokeSwitch={!all} heading={heading}>
+      {hostChecks.length > 1 && (
+        <label class="flex items-center gap-2 text-[13px] text-muted-foreground">{t('Check')}
+          <select class={select} value={String(check?.id ?? '')} onChange={(e) => gv.show(gv.view, { extra: { check: e.currentTarget.value } })}>
+            {hostChecks.map((c) => <option key={c.id} value={String(c.id)}>{labelOf(c)}</option>)}
+          </select>
+        </label>
+      )}
+      {measured.length > 1 && (
+        <label class="flex items-center gap-2 text-[13px] text-muted-foreground">{t('Path')}
+          <select class={select} value={all ? 'all' : String(rowId)} onChange={(e) => choosePath(e.currentTarget.value)}>
+            <option value="all">{t('All paths')}</option>
+            {measured.map((p) => <option key={p.checkId} value={String(p.checkId)}>{p.name}</option>)}
+          </select>
+        </label>
+      )}
+    </GraphToolbar>
+  )
+  const tabs = [
+    { id: 'graph', label: t('Graph') },
+    { id: 'checks', label: t('Checks'), count: hostChecks.length },
+    { id: 'paths', label: t('Paths') },
+    { id: 'traces', label: t('Traces') },
+  ]
   return (
-    <section class="page page-wide">
-      <header class="page-head">
-        <div>
-          <Crumbs target={target} />
-          <h1>{target.name}</h1>
-          <p class="muted">{target.address} · <span>{check?.enabled ? t('{label} every {n} s', { label: labelOf(check), n: data?.probe?.stepSeconds ?? (check.stepSeconds || stepSeconds) }) : t('No active check')}</span></p>
-        </div>
-        <div class="head-actions">
-          <a class="button" href={`/compare?hosts=${target.id}`} onClick={linkClick}>{t('Compare with other hosts')}</a>
+    <Page>
+      <PageHeader crumbs={<Crumbs target={target} />} title={target.name}
+        badge={
+          <span class="inline-flex" aria-label={hostLabel(summary, step)}><StateBadge state={summary.state} /></span>
+        }
+        description={<>{summary.main && summary.state !== 'off' && summary.state !== 'ok' && <span class={TONE_TEXT[toneOf(summary.state)]}>{detailOf(summary.state, summary.main.row, step)} · </span>}{target.address} · <span>{check?.enabled ? t('{label} every {n} s', { label: labelOf(check), n: data?.probe?.stepSeconds ?? (check.stepSeconds || stepSeconds) }) : t('No active check')}</span></>}
+        actions={<>
+          <a class={buttonClass('outline')} href={`/compare?hosts=${target.id}`} onClick={linkClick} aria-label={t('Compare with other hosts')}><Icon name="compare" />{t('Compare')}</a>
           <Actions target={target} />
-        </div>
-      </header>
-      <p class={`host-state state-${summary.state}`} aria-label={hostLabel(summary, check?.stepSeconds || app.stepSeconds)}>
-        <StateBadge state={summary.state} />
-        {summary.main && summary.state !== 'off' && <span class="muted">{detailOf(summary.state, summary.main.row, check?.stepSeconds || app.stepSeconds)}</span>}
-      </p>
-      <GraphToolbar gv={gv} smokeSwitch={!all}>
-        {measured.length > 1 && (
-          <label class="inline">{t('Path')}
-            <select value={all ? 'all' : String(rowId)} onChange={(e) => choosePath(e.currentTarget.value)}>
-              <option value="all">{t('All paths')}</option>
-              {measured.map((p) => <option key={p.checkId} value={String(p.checkId)}>{p.name}</option>)}
-            </select>
-          </label>
-        )}
-      </GraphToolbar>
-      {data?.lastError && <Alert error={t('The last measurement could not run: {reason}', { reason: data.lastError })} kind="warning" />}
-      <Alert error={error} />
-      <h2 class="graph-title">{heading}</h2>
-      {all ? (
-        <CompareGraph
-          series={series}
-          from={bounds.from}
-          to={bounds.to}
-          logScale={log}
-          rangeText={heading}
-          paths
-          onToggle={(id) => setHidden(hidden.includes(id) ? hidden.filter((x) => x !== id) : [...hidden, id])}
-          onZoom={(from, to) => show({ from, to })}
-          onZoomBy={gv.zoomBy}
-          onPan={gv.pan}
-          onReset={gv.reset}
-        />
-      ) : <SmokeGraph
-        title={[target.name, check && check.kind !== 'icmp' ? labelOf(check) : '', measured.length > 1 && picked ? t('via {path}', { path: picked.name }) : ''].filter(Boolean).join(' ')}
-        rangeText={heading}
-        points={data?.points ?? []}
-        from={bounds.from}
-        to={bounds.to}
-        stepSeconds={stepSeconds}
-        lossSteps={app.lossSteps}
-        probe={data?.probe}
-        logScale={log}
-        showSmoke={smoke}
-        onZoom={(from, to) => show({ from, to })}
-        onZoomBy={gv.zoomBy}
-        onPan={gv.pan}
-        onReset={gv.reset}
-      />}
-      <h2 class="section-title">{t('Checks')}</h2>
-      <Checks target={target} selectedId={check?.id} from={bounds.from} to={bounds.to} onSelect={(id) => gv.show(gv.view, { extra: { check: String(id) } })} />
-      <TargetPaths target={target} />
-      <Traces targetId={target.id} />
-    </section>
+        </>}>
+        <Tabs id={`host-${target.id}`} label={t('Sections of {name}', { name: target.name })} tabs={tabs} value={tab} onChange={openTab} />
+      </PageHeader>
+      <div role="tabpanel" id={`host-${target.id}-panel`} aria-labelledby={`host-${target.id}-${tab}`} class="space-y-4">
+        {tab === 'graph' && <>
+          {data?.lastError && <Alert error={t('The last measurement could not run: {reason}', { reason: data.lastError })} kind="warning" />}
+          <Alert error={error} />
+          {all ? (
+            <div class="overflow-hidden rounded-xl border bg-card shadow-xs">
+              {toolbar}
+              <div class="p-3">
+                <CompareGraph series={series} from={bounds.from} to={bounds.to} logScale={log} rangeText={heading} paths
+                  onToggle={(id) => setHidden(hidden.includes(id) ? hidden.filter((x) => x !== id) : [...hidden, id])}
+                  onZoom={(from, to) => show({ from, to })} onZoomBy={gv.zoomBy} onPan={gv.pan} onReset={gv.reset} />
+              </div>
+            </div>
+          ) : <SmokeGraph
+            toolbar={toolbar}
+            title={[target.name, check && check.kind !== 'icmp' ? labelOf(check) : '', measured.length > 1 && picked ? t('via {path}', { path: picked.name }) : ''].filter(Boolean).join(' ')}
+            rangeText={heading}
+            points={data?.points ?? []}
+            from={bounds.from}
+            to={bounds.to}
+            stepSeconds={stepSeconds}
+            lossSteps={app.lossSteps}
+            probe={data?.probe}
+            logScale={log}
+            showSmoke={smoke}
+            onZoom={(from, to) => show({ from, to })}
+            onZoomBy={gv.zoomBy}
+            onPan={gv.pan}
+            onReset={gv.reset}
+          />}
+        </>}
+        {tab === 'checks' && <Checks target={target} selectedId={check?.id} from={bounds.from} to={bounds.to} onSelect={(id) => gv.show(gv.view, { extra: { check: String(id) } })} />}
+        {tab === 'paths' && <TargetPaths target={target} empty={
+          <Empty title={t('This host is measured from the server only.')}
+            body={t('Add an agent or another path on the Paths page to measure it from a second place as well.')}
+            action={<a class={buttonClass('outline')} href="/paths" onClick={linkClick}>{t('Open paths')}</a>} />
+        } />}
+        {tab === 'traces' && <Traces targetId={target.id} />}
+      </div>
+    </Page>
   )
 }
+
+const HOST_TABS = ['graph', 'checks', 'paths', 'traces'] as const

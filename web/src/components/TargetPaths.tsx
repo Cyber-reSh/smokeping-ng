@@ -7,16 +7,17 @@ import { Alert } from './Alert'
 import { PathPicker } from './PathPicker'
 
 /** The paths every check of a host, or of every host in a folder, measures over unless the check chooses its own. */
-export function TargetPaths({ target }: { target: Target }) {
+export function TargetPaths({ target, empty = null }: { target: Target; /** Shown while there is no second path to choose. */ empty?: preact.ComponentChildren }) {
   const app = useApp()
   const [choices, setChoices] = useState<{ paths: Path[]; groups: PathGroup[] }>({ paths: [], groups: [] })
   const [value, setValue] = useState<PathSelection | null>(target.selection ?? null)
   const [error, setError] = useState<unknown>(null)
   const [saved, setSaved] = useState(false)
   const [busy, setBusy] = useState(false)
-  useEffect(() => { api.paths().then(setChoices).catch(() => undefined) }, [])
+  const [loaded, setLoaded] = useState(false)
+  useEffect(() => { api.paths().then(setChoices).catch(() => undefined).finally(() => setLoaded(true)) }, [])
   useEffect(() => { setValue(target.selection ?? null) }, [target.id, target.selection])
-  if (choices.paths.length < 2 && choices.groups.length === 0) return null
+  if (choices.paths.length < 2 && choices.groups.length === 0) return loaded ? <>{empty}</> : null
 
   const save = async () => {
     setError(null)

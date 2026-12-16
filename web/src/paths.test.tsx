@@ -38,7 +38,7 @@ function servePaths(checks: Array<Record<string, unknown>>, answer?: (c: Call) =
   })
 }
 
-beforeEach(() => prepare())
+beforeEach(() => prepare('/targets/2?tab=checks'))
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
@@ -132,6 +132,7 @@ describe('paths of a check', () => {
   })
 
   it('draws every path in one graph and opens one path on request', async () => {
+    prepare('/targets/2')
     const calls = servePaths([multi])
     render(<App />)
     const choice = await screen.findByLabelText('Path') as HTMLSelectElement

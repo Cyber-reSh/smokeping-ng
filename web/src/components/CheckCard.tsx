@@ -9,7 +9,11 @@ import { linkClick } from '../router'
 import { useApp } from '../state'
 import { Alert } from './Alert'
 import { SmokeGraph } from './SmokeGraph'
-import { Icon } from './Icon'
+import { Button, cn } from '../ui/Button'
+import { Dot, Switch, TONE_TEXT } from '../ui/Controls'
+import { confirmAction } from '../ui/Feedback'
+import { Menu } from '../ui/Menu'
+import { toneOf } from './Tree'
 import { detailOf, stateName, stateOfRow, type HostState, type Row } from '../status'
 
 interface Props {
@@ -77,10 +81,10 @@ export function CheckCard({ check, target, from, to, selected, certWarnDays, onS
   }
   const stateLine = (s: ReturnType<typeof stateOf>, name?: string) => (
     <>
-      {name && <span class="check-path-name">{name}</span>}
-      <span class={`state-badge state-${s.cls}`}><span class={`dot dot-${s.cls}`} aria-hidden="true" />{s.badge}</span>
-      {s.text && <span class="state-text">{s.text}</span>}
-      {s.note ? <span class="state-note">{s.note}</span> : null}
+      {name && <span class="font-medium text-foreground">{name}</span>}
+      <span class={cn('inline-flex items-center gap-1.5 font-medium', TONE_TEXT[toneOf(s.cls)])}><Dot tone={toneOf(s.cls)} state={s.cls} />{s.badge}</span>
+      {s.text && <span>{s.text}</span>}
+      {s.note ? <span class="text-bad">{s.note}</span> : null}
     </>
   )
   const rows: Row[] = paths.map((p) => ({ checkId: p.checkId, name: p.name, status: p.status, problem: p.note ?? '' }))
@@ -98,75 +102,69 @@ export function CheckCard({ check, target, from, to, selected, certWarnDays, onS
   const toggle = () => act(() => api.patchCheck(check.id, { enabled: !check.enabled }))
   // An inherited check is switched for this host only; the folder keeps it for the others.
   const toggleHere = () => act(() => api.patchCheck(check.id, { enabled: Boolean(check.optOut) }))
-  const remove = () => {
-    const question = onFolder
-      ? t('Delete the check "{label}" of this folder? The hosts inside stop measuring it; their measurements stay until you delete the check there.', { label })
-      : t('Delete the check "{label}"? Its measurements are deleted with it. This cannot be undone.', { label })
-    if (!confirm(question)) return
-    void act(() => api.deleteCheck(check.id))
+  const remove = async () => {
+    const ok = await confirmAction({
+      title: t('Delete the check "{label}"?', { label }),
+      body: onFolder
+        ? t('The hosts inside stop measuring it; their measurements stay until you delete the check there.')
+        : t('Its measurements are deleted with it. This cannot be undone.'),
+      action: t('Delete check'),
+      danger: true,
+    })
+    if (ok) await act(() => api.deleteCheck(check.id))
   }
   const reach = onFolder ? hostsBelow(app.targets, target.id).length : 0
 
   const stepSeconds = estimateStepSeconds(data?.points ?? [], data?.bucketSeconds || check.stepSeconds || 30)
+  const line = 'flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground'
   return (
-    <article class={`check-row${selected ? ' selected' : ''}${onFolder ? ' on-folder' : ''}`} aria-label={label} aria-current={selected ? 'true' : undefined}>
-      <div class="check-main">
-      <p class="check-head">
-        <button type="button" class="check-title" aria-label={t('Show the graph of {label}', { label })} onClick={onSelect}>{label}</button>
-        {selected && <span class="sr-only">{t('Shown in the graph')}</span>}
-      </p>
-      {from_ && !ended && <p class="small inherited"><a href={`/targets/${from_.targetId}`} onClick={linkClick}>{t('From folder {name}', { name: from_.name })}</a></p>}
-      {ended && <p class="small muted">{t('No longer inherited from the folder. Its measurements stay until you delete it.')}</p>}
-      {onFolder ? (
-        <p class="check-state"><span class={`dot dot-${check.enabled ? 'ok' : 'off'}`} aria-hidden="true" /><span class="state-text">{check.enabled ? t('Measures on every host in this folder: {count}.', { count: reach }) : t('Switched off')}</span></p>
-      ) : paths.length > 1 ? (
-        <ul class="check-paths" aria-label={t('Paths')}>
-          {rows.map((r, i) => {
-            const s = stateOf(r)
-            return <li key={paths[i]!.pathId} class="check-state">{stateLine(s, r.name)}</li>
-          })}
-        </ul>
-      ) : (
-        <p class="check-state">{stateLine(state)}</p>
-      )}
-      {Number.isFinite(expires) && (
-        <p class={`cert small${near ? ' warn' : ' muted'}`}>{t('Certificate expires {date}', { date: new Date(expires).toLocaleDateString() })}</p>
-      )}
+    <article aria-label={label} aria-current={selected ? 'true' : undefined}
+      class={cn('grid gap-x-5 gap-y-3 rounded-xl border bg-card p-4 shadow-xs md:items-center',
+        onFolder ? 'md:grid-cols-[minmax(0,1fr)_auto]' : 'md:grid-cols-[minmax(0,18rem)_minmax(0,1fr)_auto]',
+        selected && 'border-brand/50 ring-1 ring-brand/25')}>
+      <div class="min-w-0 space-y-1">
+        <p class="flex flex-wrap items-center gap-2">
+          <button type="button" class="truncate text-left font-medium hover:underline" aria-label={t('Show the graph of {label}', { label })} onClick={onSelect}>{label}</button>
+          {selected && <span class="rounded bg-brand-soft px-1.5 text-xs font-medium text-brand">{t('Shown in the graph')}</span>}
+        </p>
+        {from_ && !ended && <p class="text-xs"><a class="text-brand hover:underline" href={`/targets/${from_.targetId}`} onClick={linkClick}>{t('From folder {name}', { name: from_.name })}</a></p>}
+        {ended && <p class="text-xs text-muted-foreground">{t('No longer inherited from the folder. Its measurements stay until you delete it.')}</p>}
+        {onFolder ? (
+          <p class={line}><Dot tone={check.enabled ? 'ok' : 'none'} state={check.enabled ? 'ok' : 'off'} /><span>{check.enabled ? t('Measures on every host in this folder: {count}.', { count: reach }) : t('Switched off')}</span></p>
+        ) : paths.length > 1 ? (
+          <ul class="space-y-0.5" aria-label={t('Paths')}>
+            {rows.map((r, i) => <li key={paths[i]!.pathId} class={line}>{stateLine(stateOf(r), r.name)}</li>)}
+          </ul>
+        ) : (
+          <p class={line}>{stateLine(state)}</p>
+        )}
+        {Number.isFinite(expires) && (
+          <p class={cn('text-xs', near ? 'font-medium text-warn' : 'text-muted-foreground')}>{t('Certificate expires {date}', { date: new Date(expires).toLocaleDateString() })}</p>
+        )}
       </div>
       {!onFolder && (
-        <div class="check-graph" onClick={onSelect} aria-hidden="true">
-          <SmokeGraph
-            compact
-            title={label}
-            rangeText=""
-            points={data?.points ?? []}
-            from={from}
-            to={to}
-            stepSeconds={stepSeconds}
-            lossSteps={app.lossSteps}
-          />
+        <div class="min-w-0 cursor-pointer" onClick={onSelect} aria-hidden="true">
+          <SmokeGraph compact height="h-12" title={label} rangeText="" points={data?.points ?? []} from={from} to={to} stepSeconds={stepSeconds} lossSteps={app.lossSteps} />
         </div>
       )}
-      <div class="check-actions">
+      <div class="flex flex-wrap items-center gap-2 md:justify-end">
         {ended ? (
-          <button type="button" class="danger" onClick={remove}>{t('Delete')}</button>
+          <Button variant="outline" size="sm" class="text-bad" onClick={() => void remove()}>{t('Delete')}</Button>
         ) : inherited ? (
-          <label class="toggle"><input type="checkbox" checked={!check.optOut} onChange={toggleHere} /> {t('Active on this host')}</label>
+          <Switch label={t('Active on this host')} checked={!check.optOut} onChange={() => void toggleHere()} />
         ) : (
           <>
-            <label class="toggle"><input type="checkbox" checked={check.enabled} onChange={toggle} /> {t('Active')}</label>
-            <button type="button" onClick={onEdit}>{t('Edit')}</button>
-            <details class="menu">
-              <summary aria-label={t('More actions for {label}', { label })}><Icon name="more" /></summary>
-              <div class="menu-items">
-                {!onFolder && <button type="button" onClick={onClone}>{t('Clone')}</button>}
-                <button type="button" class="danger" onClick={remove}>{t('Delete')}</button>
-              </div>
-            </details>
+            <Switch label={t('Active')} checked={check.enabled} onChange={() => void toggle()} />
+            <Button variant="outline" size="sm" onClick={onEdit}>{t('Edit')}</Button>
+            <Menu label={t('More actions for {label}', { label })} size="icon-sm" align="end" items={[
+              !onFolder && { label: t('Clone'), icon: 'copy', onSelect: onClone },
+              'separator',
+              { label: t('Delete'), icon: 'trash', danger: true, onSelect: () => void remove() },
+            ]} />
           </>
         )}
       </div>
-      {error ? <div class="check-error"><Alert error={error} /></div> : null}
+      {error ? <div class="md:col-span-full"><Alert error={error} /></div> : null}
     </article>
   )
 }
