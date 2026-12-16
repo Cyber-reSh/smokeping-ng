@@ -308,3 +308,99 @@ func TestJMAPOptionsFollowTheSettings(t *testing.T) {
 		t.Errorf("sign-in = %+v, want the path and the body limit of the settings", m)
 	}
 }
+
+func TestEveryKindGetsTheDeniedNetworks(t *testing.T) {
+	for _, kind := range []string{"icmp", "tcp", "http", "dns", "imap", "jmap"} {
+		f := &probe.Fake{Results: []probe.Result{ok3}}
+		e := newEnv(t, allKinds(f), map[string]string{"target.denied_networks": "198.51.100.0/24"})
+		e.addCheck(t, kind, "192.0.2.9", map[string]any{"port": 80, "username": "probe", "password": "pw"})
+		e.oneRound(t, f)
+		g := f.LastOptions().Guard
+		if g == nil {
+			t.Errorf("%s: the guard must be set from target.denied_networks", kind)
+			continue
+		}
+		if g(netip.MustParseAddr("198.51.100.4")) == nil || g(netip.MustParseAddr("192.0.2.9")) != nil {
+			t.Errorf("%s: the guard must refuse 198.51.100.4 and allow 192.0.2.9", kind)
+		}
+	}
+}
+
+func TestTheDefaultKeepsChecksAwayFromLoopbackAndMetadata(t *testing.T) {
+	f := &probe.Fake{Results: []probe.Result{ok3}}
+	e := newEnv(t, allKinds(f), nil)
+	e.addCheck(t, "icmp", "192.0.2.9", nil)
+	e.oneRound(t, f)
+	g := f.LastOptions().Guard
+	if g == nil {
+		t.Fatal("the default of target.denied_networks must give a guard")
+	}
+	for _, a := range []string{"127.0.0.1", "169.254.169.254", "::1", "0.0.0.0", "fe80::1"} {
+		if g(netip.MustParseAddr(a)) == nil {
+			t.Errorf("%s must be refused by default", a)
+		}
+	}
+	for _, a := range []string{"10.0.0.1", "192.168.1.1", "203.0.113.5"} {
+		if err := g(netip.MustParseAddr(a)); err != nil {
+			t.Errorf("%s must stay allowed by default: %v", a, err)
+		}
+	}
+}
+
+func TestNoListsGiveNoGuard(t *testing.T) {
+	f := &probe.Fake{Results: []probe.Result{ok3}}
+	e := newEnv(t, allKinds(f), map[string]string{"target.denied_networks": ""})
+	e.addCheck(t, "icmp", "192.0.2.9", nil)
+	e.oneRound(t, f)
+	if f.LastOptions().Guard != nil {
+		t.Error("without allowed and denied networks there is no guard")
+	}
+}
+
+func TestTestRunsShareTheBudgetOfTheAddress(t *testing.T) {
+	f := &probe.Fake{Results: []probe.Result{ok3, ok3, ok3}}
+	e := newEnv(t, allKinds(f), map[string]string{"target.max_connections_per_second": "1", "target.rate_window_seconds": "5"})
+	ctx := context.Background()
+	if _, err := e.sched.Test(ctx, "tcp", "192.0.2.20", map[string]any{"port": 80, "count": 5}); err != nil {
+		t.Fatalf("the first round fits into 5 connections: %v", err)
+	}
+	_, err := e.sched.Test(ctx, "tcp", "192.0.2.20", map[string]any{"port": 443, "count": 1})
+	if err == nil || !strings.Contains(err.Error(), "target.max_connections_per_second") {
+		t.Fatalf("err = %v, want the rate limit of the address", err)
+	}
+	if f.Calls() != 1 {
+		t.Errorf("probe calls = %d, a refused round must not run", f.Calls())
+	}
+	if _, err := e.sched.Test(ctx, "tcp", "192.0.2.21", map[string]any{"port": 80, "count": 5}); err != nil {
+		t.Errorf("another address has its own budget: %v", err)
+	}
+	e.sched.SetValues(settings(t, map[string]string{"target.max_connections_per_second": "0"}))
+	if _, err := e.sched.Test(ctx, "tcp", "192.0.2.20", map[string]any{"port": 80, "count": 5}); err != nil {
+		t.Errorf("0 switches the limit off at once: %v", err)
+	}
+}
+
+func TestManyChecksOnOneAddressLeaveGapsWithTheReason(t *testing.T) {
+	f := &probe.Fake{Results: []probe.Result{ok3, ok3, ok3, ok3}}
+	e := newEnv(t, allKinds(f), map[string]string{"target.max_packets_per_second": "1", "target.rate_window_seconds": "20", "probe.icmp.count": "20"})
+	a := e.addHost(t, "A", "192.0.2.30", 60)
+	b := e.addHost(t, "B", "192.0.2.30", 60)
+	e.run(t)
+	e.idle(t, 3) // two checks plus the maintenance loop
+	e.clock.Advance(60 * time.Second)
+	reason := func() string {
+		for _, c := range []store.Check{a, b} {
+			if msg, ok := e.sched.LastError(c.ID); ok && strings.Contains(msg, "target.max_packets_per_second") {
+				return msg
+			}
+		}
+		return ""
+	}
+	waitFor(t, "a refused round", func() bool { return f.Calls() >= 1 && reason() != "" })
+	if f.Calls() != 1 {
+		t.Errorf("probe calls = %d, want 1: the second check finds the budget of the address used up", f.Calls())
+	}
+	if !strings.Contains(reason(), "192.0.2.30") {
+		t.Errorf("reason = %q, want the address", reason())
+	}
+}

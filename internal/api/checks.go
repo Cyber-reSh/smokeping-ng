@@ -406,6 +406,10 @@ func (s *server) addCheck(w http.ResponseWriter, r *http.Request, _ auth.User) {
 		writeError(w, r, err)
 		return
 	}
+	if err := s.roomForChecks(r.Context(), host.Address, 1); err != nil {
+		writeError(w, r, err)
+		return
+	}
 	enabled := req.Enabled == nil || *req.Enabled
 	c, err := s.Store.CreateCheck(r.Context(), store.Check{TargetID: id, Kind: req.Kind, StepSeconds: step, Enabled: enabled, Settings: own, Selection: req.Selection})
 	if err != nil {
@@ -488,4 +492,36 @@ func (s *server) testCheck(w http.ResponseWriter, r *http.Request, _ auth.User) 
 		result["certExpires"] = res.CertExpires.UTC().Format(time.RFC3339)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"result": result})
+}
+
+// roomForChecks refuses adding n checks when they would go beyond check.max_checks or, for a host with an address,
+// beyond check.max_checks_per_address.
+func (s *server) roomForChecks(ctx context.Context, address string, n int) error {
+	if n <= 0 {
+		return nil
+	}
+	vals := s.Settings.Current()
+	if most := vals.Int("check.max_checks"); most > 0 {
+		have, err := s.Store.CountChecks(ctx)
+		if err != nil {
+			return err
+		}
+		if have+n > most {
+			return apperr.New("too_many_checks",
+				fmt.Sprintf("Smokeping-ng holds %d checks, and %d more would go beyond %d, the limit of the setting check.max_checks.", have, n, most),
+				"Remove checks you no longer need, or let an administrator raise check.max_checks.")
+		}
+	}
+	if most := vals.Int("check.max_checks_per_address"); most > 0 && strings.TrimSpace(address) != "" {
+		have, err := s.Store.CountChecksAt(ctx, address)
+		if err != nil {
+			return err
+		}
+		if have+n > most {
+			return apperr.New("too_many_checks",
+				fmt.Sprintf("The address %s has %d checks, and %d more would go beyond %d, the limit of the setting check.max_checks_per_address.", strings.TrimSpace(address), have, n, most),
+				"Remove checks of this address you no longer need, or let an administrator raise check.max_checks_per_address.")
+		}
+	}
+	return nil
 }

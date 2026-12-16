@@ -40,6 +40,9 @@ func (s *Scheduler) TestFrom(ctx context.Context, kind, address string, settings
 	if err != nil {
 		return TestResult{}, err
 	}
+	if err := s.charge(ctx, kind, address, opts); err != nil {
+		return TestResult{}, err
+	}
 	res, err := pr.Run(ctx, address, opts)
 	switch {
 	case err == nil:

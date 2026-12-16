@@ -40,6 +40,7 @@ func (s *server) importOptions() importer.Options {
 		MaxEntries:      vals.Int("import.max_entries"),
 		PingProbes:      vals.List("import.smokeping_ping_probes"),
 		AllowedNetworks: vals.List("target.allowed_networks"),
+		DeniedNetworks:  vals.List("target.denied_networks"),
 	}
 }
 
@@ -191,8 +192,8 @@ func (s *server) runImport(w http.ResponseWriter, r *http.Request, _ auth.User) 
 			fail(err.Error())
 			continue
 		}
-		if ok, err := detect.AddressAllowed(address, opts.AllowedNetworks); err != nil || !ok {
-			fail(fmt.Sprintf("%s lies outside the networks Smokeping-ng may monitor. An administrator can allow the network in the setting target.allowed_networks.", address))
+		if err := detect.AddressRefusal(address, opts.AllowedNetworks, opts.DeniedNetworks); err != nil {
+			fail(err.Error())
 			continue
 		}
 		parent, problem := req.ParentID, ""
@@ -224,6 +225,10 @@ func (s *server) runImport(w http.ResponseWriter, r *http.Request, _ auth.User) 
 		}
 		if _, taken := tr.child(parent, name); taken {
 			fail(fmt.Sprintf("An item named %q already exists in this folder. Choose another name or leave the entry out.", name))
+			continue
+		}
+		if err := s.roomForChecks(ctx, address, 1); err != nil {
+			fail(err.Error())
 			continue
 		}
 		made, err := s.Store.CreateTarget(ctx, store.Target{ParentID: parent, Kind: store.KindHost, Name: name, Address: address})

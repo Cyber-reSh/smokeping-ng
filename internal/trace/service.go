@@ -11,6 +11,7 @@ import (
 
 	"github.com/brightcolor/smokeping-ng/internal/apperr"
 	"github.com/brightcolor/smokeping-ng/internal/config"
+	"github.com/brightcolor/smokeping-ng/internal/probe"
 	"github.com/brightcolor/smokeping-ng/internal/store"
 )
 
@@ -301,7 +302,16 @@ func (s *Service) measure(ctx context.Context, targetID int64, path store.Path, 
 	}
 	tctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
-	res, terr := tracer.Trace(tctx, tg.Address, opts)
+	// A trace leaves no connection the guard could watch, so the address of the host is judged before it starts,
+	// for a trace from an agent too: the agent applies its own networks on top.
+	var res Result
+	guard, terr := probe.TargetGuard(s.values().List("target.allowed_networks"), s.values().List("target.denied_networks"))
+	if terr == nil {
+		terr = probe.CheckAddress(tctx, tg.Address, guard)
+	}
+	if terr == nil {
+		res, terr = tracer.Trace(tctx, tg.Address, opts)
+	}
 	if ctx.Err() != nil {
 		return Record{}, ctx.Err()
 	}

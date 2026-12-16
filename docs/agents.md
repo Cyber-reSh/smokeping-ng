@@ -86,17 +86,20 @@ The agent measures ping, TCP, HTTP and DNS checks with the settings of the check
 server would. A check of the agent leaves from the agent's own address, so a source address of the check does not
 apply there.
 
-- **Allowed networks.** TCP, HTTP and DNS checks of the agent stay inside the server setting
-  `target.allowed_networks`, as on the server. When the agent has an `allow` list, every check stays inside it too: a
+- **Allowed networks.** Every check of the agent stays inside the server settings `target.allowed_networks` and
+  `target.denied_networks`, as on the server. When the agent has an `allow` list, every check stays inside it too: a
   ping checks the address of its host, the other kinds every connection they make (a DNS check the resolver). A check
   outside gets a gap and a note that names the address and the setting.
+- **Load per address.** The agent receives `target.max_packets_per_second`, `target.max_connections_per_second` and
+  `target.rate_window_seconds` from the server and keeps its own rounds within them, per address. A round beyond the
+  budget leaves a gap with the reason. See [checks.md](checks.md#protection-of-targets).
 - **Checks with credentials.** An HTTP check with headers or a body can carry passwords or tokens, and an IMAP or JMAP
   check always carries a password or token. The agent skips such checks and the row of the check says why, until
   **May run checks with credentials** is switched on at the path. A mail check on an agent pauses on its own after a
   refused sign-in, like on the server.
 - **Path traces.** When an alarm starts on a row of the agent, the server asks the agent to trace the route, so the
   notification shows the way from the agent's place. A trace stays inside the same networks as the checks: the
-  server's `target.allowed_networks` and the agent's `allow` list. For an address outside, the agent answers with a
+  server's `target.allowed_networks` and `target.denied_networks` and the agent's `allow` list. For an address outside, the agent answers with a
   note and sends no packet. The agent also keeps hops, test packets and waiting within the upper limits of the
   `trace.*` settings, whatever the server asks for.
 - **Clock.** The server refuses a delivery when the clock of the agent differs by more than

@@ -72,6 +72,7 @@ type Deps struct {
 type server struct {
 	Deps
 	setupDone atomic.Bool
+	actions   *actionLimiter // tests, traces and port searches per account
 }
 
 // knownPaths lists the shapes of the API paths, so that a wrong method can be told from an unknown path.
@@ -105,7 +106,7 @@ func NewServer(d Deps) http.Handler {
 	if d.Ports == nil {
 		d.Ports = detect.TCPProber{}
 	}
-	s := &server{Deps: d}
+	s := &server{Deps: d, actions: newActionLimiter()}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.health)
@@ -123,12 +124,12 @@ func NewServer(d Deps) http.Handler {
 	mux.HandleFunc("POST /api/v1/targets/{id}/clone", s.authed(s.cloneTarget))
 	mux.HandleFunc("PATCH /api/v1/checks/{id}", s.authed(s.patchCheck))
 	mux.HandleFunc("DELETE /api/v1/checks/{id}", s.authed(s.deleteCheck))
-	mux.HandleFunc("POST /api/v1/checks/test", s.authed(s.testCheck))
+	mux.HandleFunc("POST /api/v1/checks/test", s.authed(s.throttled(s.testCheck)))
 	mux.HandleFunc("GET /api/v1/targets/{id}/series", s.authed(s.series))
-	mux.HandleFunc("POST /api/v1/targets/{id}/traces", s.authed(s.traceTarget))
+	mux.HandleFunc("POST /api/v1/targets/{id}/traces", s.authed(s.throttled(s.traceTarget)))
 	mux.HandleFunc("GET /api/v1/targets/{id}/traces", s.authed(s.listTraces))
 	mux.HandleFunc("GET /api/v1/traces/{id}", s.authed(s.getTrace))
-	mux.HandleFunc("POST /api/v1/detect", s.authed(s.detect))
+	mux.HandleFunc("POST /api/v1/detect", s.authed(s.throttled(s.detect)))
 	mux.HandleFunc("POST /api/v1/imports/preview", s.authed(s.previewImport))
 	mux.HandleFunc("POST /api/v1/imports", s.authed(s.runImport))
 	mux.HandleFunc("POST /api/v1/imports/rrd/match", s.authed(s.matchRRD))
@@ -145,10 +146,10 @@ func NewServer(d Deps) http.Handler {
 	mux.HandleFunc("POST /api/v1/notification-channels", s.authed(s.createChannel))
 	mux.HandleFunc("PATCH /api/v1/notification-channels/{id}", s.authed(s.patchChannel))
 	mux.HandleFunc("DELETE /api/v1/notification-channels/{id}", s.authed(s.deleteChannel))
-	mux.HandleFunc("POST /api/v1/notification-tests", s.authed(s.testChannel))
+	mux.HandleFunc("POST /api/v1/notification-tests", s.authed(s.throttled(s.testChannel)))
 	mux.HandleFunc("GET /api/v1/paths", s.authed(s.listPaths))
 	mux.HandleFunc("POST /api/v1/paths", s.authed(s.createPath))
-	mux.HandleFunc("POST /api/v1/paths/test", s.authed(s.testPath))
+	mux.HandleFunc("POST /api/v1/paths/test", s.authed(s.throttled(s.testPath)))
 	mux.HandleFunc("PATCH /api/v1/paths/{id}", s.authed(s.patchPath))
 	mux.HandleFunc("DELETE /api/v1/paths/{id}", s.authed(s.deletePath))
 	mux.HandleFunc("POST /api/v1/paths/{id}/token", s.authed(s.issueToken))

@@ -60,6 +60,14 @@ func Registry() []Setting {
 			Help: "Maximum number of checks that measure at the same moment. A round in progress costs little memory, so the default fits thousands of checks. Lower it on small devices, raise it for tens of thousands of checks.",
 		},
 		{
+			Key: "check.max_checks", Default: "10000", Kind: KindInt, Min: bound(0), Max: bound(1000000),
+			Help: "Most checks that can be added in all, on hosts and folders. Rows for paths and the copies a folder hands to its hosts do not count. 0 switches the limit off.",
+		},
+		{
+			Key: "check.max_checks_per_address", Default: "50", Kind: KindInt, Min: bound(0), Max: bound(100000),
+			Help: "Most checks that can be added for one address, over all hosts with that address. Together with target.max_connections_per_second this keeps one address from being flooded. 0 switches the limit off.",
+		},
+		{
 			Key: "health.late_start_seconds", Default: "5", Kind: KindInt, Unit: "s", Min: bound(1), Max: bound(600),
 			Help: "A round that starts this many seconds after its planned time counts as late and raises a warning.",
 		},
@@ -276,8 +284,8 @@ func Registry() []Setting {
 			Help: "IP address of this machine that JMAP checks leave from. Empty lets the system choose. Single checks can override this.",
 		},
 		{
-			Key: "probe.mail.pause_after_refusal_minutes", Default: "30", Kind: KindInt, Unit: "min", Min: bound(0), Max: bound(1440),
-			Help: "After the mail server refused a sign-in, IMAP and JMAP checks stop signing in for this many minutes, so that the server does not block this machine. Changing the check ends the pause. 0 keeps signing in.",
+			Key: "probe.mail.pause_after_refusal_minutes", Default: "30", Kind: KindInt, Unit: "min", Min: bound(5), Max: bound(1440),
+			Help: "After the mail server refused a sign-in, IMAP and JMAP checks stop signing in for this many minutes, so that the server does not block this machine and the check cannot be used to try passwords. Changing the check ends the pause.",
 		},
 		{
 			Key: "store.write_queue_rounds", Restart: true, Default: "10000", Kind: KindInt, Min: bound(100), Max: bound(1000000),
@@ -457,7 +465,23 @@ func Registry() []Setting {
 		},
 		{
 			Key: "target.allowed_networks", Default: "", Kind: KindList, AllowEmpty: true, rule: ruleCIDRs,
-			Help: "Networks that may be monitored, as CIDR list. Empty allows every network.",
+			Help: "Networks that may be monitored, as CIDR list. Empty allows every network that target.denied_networks does not refuse.",
+		},
+		{
+			Key: "target.denied_networks", Default: "0.0.0.0/8, 127.0.0.0/8, 169.254.0.0/16, ::/128, ::1/128, fe80::/10", Kind: KindList, AllowEmpty: true, rule: ruleCIDRs,
+			Help: "Networks that are never monitored, as CIDR list, even when target.allowed_networks contains them. The default keeps checks away from this machine itself (loopback) and from link-local addresses such as the metadata service of a cloud server (169.254.169.254).",
+		},
+		{
+			Key: "target.max_packets_per_second", Default: "100", Kind: KindInt, Min: bound(0), Max: bound(100000),
+			Help: "Most ping packets all checks together send to one address per second, averaged over target.rate_window_seconds. A round that would go beyond it is skipped and the check says why. 0 switches the limit off.",
+		},
+		{
+			Key: "target.max_connections_per_second", Default: "20", Kind: KindInt, Min: bound(0), Max: bound(10000),
+			Help: "Most connections, requests, DNS queries and sign-ins all checks together send to one address per second, averaged over target.rate_window_seconds. A round that would go beyond it is skipped and the check says why. 0 switches the limit off.",
+		},
+		{
+			Key: "target.rate_window_seconds", Default: "10", Kind: KindInt, Unit: "s", Min: bound(1), Max: bound(300),
+			Help: "Seconds over which the limits per address are averaged. A longer window lets larger rounds through now and then; the average stays the same.",
 		},
 		{
 			Key: "import.max_entries", Default: "1000", Kind: KindInt, Min: bound(1), Max: bound(100000),
@@ -530,6 +554,10 @@ func Registry() []Setting {
 		{
 			Key: "api.max_series_points", Default: "5000", Kind: KindInt, Min: bound(100), Max: bound(50000),
 			Help: "Upper limit for the number of points one graph request may return.",
+		},
+		{
+			Key: "api.max_tests_per_minute", Default: "30", Kind: KindInt, Min: bound(0), Max: bound(10000),
+			Help: "Most test rounds, traces, port searches, path tests and test notifications one account may start per minute. They send traffic at once, so the limit keeps a stolen session from using this machine against others. 0 switches the limit off.",
 		},
 		{
 			Key: "session.cookie_name", Default: "spng_session", Kind: KindString, rule: ruleCookieName,

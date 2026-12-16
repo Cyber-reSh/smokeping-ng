@@ -222,6 +222,10 @@ func (s *server) createTarget(w http.ResponseWriter, r *http.Request, _ auth.Use
 		return
 	}
 
+	if err := s.roomForChecks(r.Context(), t.Address, len(checks)); err != nil {
+		writeError(w, r, err)
+		return
+	}
 	created, err := s.Store.CreateTarget(r.Context(), t)
 	if err != nil {
 		writeError(w, r, err)
@@ -300,6 +304,21 @@ func (s *server) cloneTarget(w http.ResponseWriter, r *http.Request, _ auth.User
 	}
 	if strings.TrimSpace(t.Name) == "" {
 		t.Name = address
+	}
+	own, err := s.Store.ListChecksForTarget(r.Context(), id)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	copies := 0
+	for _, c := range own {
+		if c.ParentID == 0 && c.SourceID == 0 {
+			copies++ // the clone copies the own checks; paths and folder rows are made again
+		}
+	}
+	if err := s.roomForChecks(r.Context(), address, copies); err != nil {
+		writeError(w, r, err)
+		return
 	}
 	host, checks, rules, err := s.Store.CloneHost(r.Context(), id, t)
 	if err != nil {

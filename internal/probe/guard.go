@@ -1,6 +1,7 @@
 package probe
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"net/netip"
@@ -39,6 +40,62 @@ func NetworkGuard(networks []string) (Guard, error) {
 		}
 		return notAllowed(plain)
 	}, nil
+}
+
+// TargetGuard builds the guard of the settings target.allowed_networks and target.denied_networks. A denied
+// network wins over an allowed one; an empty allow list allows every address that is not denied. Without both lists
+// there is no guard (nil).
+func TargetGuard(allowed, denied []string) (Guard, error) {
+	if len(allowed) == 0 && len(denied) == 0 {
+		return nil, nil
+	}
+	allow, err := NetworkGuard(allowed)
+	if err != nil {
+		return nil, err
+	}
+	refused := make([]netip.Prefix, 0, len(denied))
+	for _, n := range denied {
+		p, err := netip.ParsePrefix(n)
+		if err != nil {
+			return nil, apperr.New("invalid_setting",
+				fmt.Sprintf("target.denied_networks contains %q, which is not a network in CIDR notation.", n),
+				"Correct the setting, for example 169.254.0.0/16.")
+		}
+		refused = append(refused, p)
+	}
+	return func(ip netip.Addr) error {
+		plain := ip.WithZone("").Unmap()
+		for _, p := range refused {
+			if p.Contains(plain) {
+				return apperr.New("network_denied",
+					fmt.Sprintf("The address %s lies in %s, a network Smokeping-ng must not monitor.", plain, p),
+					"An administrator can remove the network from the setting target.denied_networks.")
+			}
+		}
+		return allow(plain)
+	}, nil
+}
+
+// CheckAddress applies the guard to the address of a host before a round that has no connection the guard could
+// watch, for example a ping or a trace. Every address a name resolves to must pass. A name that does not resolve is
+// left to the probe, which reports it as an unreachable host.
+func CheckAddress(ctx context.Context, address string, g Guard) error {
+	if g == nil {
+		return nil
+	}
+	if ip, err := netip.ParseAddr(address); err == nil {
+		return g(ip)
+	}
+	ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip", address)
+	if err != nil {
+		return nil
+	}
+	for _, ip := range ips {
+		if err := g(ip); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func notAllowed(ip netip.Addr) error {

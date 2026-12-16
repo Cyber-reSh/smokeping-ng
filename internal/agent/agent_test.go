@@ -99,7 +99,7 @@ func TestAllowListRefusesOtherAddresses(t *testing.T) {
 		t.Errorf("outside: %v, want a reason naming --allow", err)
 	}
 	f := &probe.Fake{Results: []probe.Result{{Sent: 3, RTTs: []time.Duration{time.Millisecond}}}}
-	r := measure(context.Background(), map[string]probe.Probe{"icmp": f}, agenthub.Job{ID: 4, Kind: "icmp", Address: "198.51.100.1", Options: probe.Options{Count: 3}}, nil, g, t0)
+	r := measure(context.Background(), map[string]probe.Probe{"icmp": f}, agenthub.Job{ID: 4, Kind: "icmp", Address: "198.51.100.1", Options: probe.Options{Count: 3}}, nil, g, nil, t0)
 	if r.Sent != 0 || !strings.Contains(r.Problem, "--allow") || f.Calls() != 0 {
 		t.Errorf("round = %+v after %d probes, want a gap with the reason and no ping", r, f.Calls())
 	}
@@ -107,21 +107,21 @@ func TestAllowListRefusesOtherAddresses(t *testing.T) {
 
 func TestMeasureTurnsProbeResultsIntoRounds(t *testing.T) {
 	ok := &probe.Fake{Results: []probe.Result{{Sent: 3, RTTs: []time.Duration{2 * time.Millisecond, 4 * time.Millisecond}}}}
-	r := measure(context.Background(), map[string]probe.Probe{"icmp": ok}, agenthub.Job{ID: 4, Kind: "icmp", Address: "192.0.2.1", Options: probe.Options{Count: 3}}, nil, nil, t0)
+	r := measure(context.Background(), map[string]probe.Probe{"icmp": ok}, agenthub.Job{ID: 4, Kind: "icmp", Address: "192.0.2.1", Options: probe.Options{Count: 3}}, nil, nil, nil, t0)
 	if r.CheckID != 4 || !r.At.Equal(t0) || r.Sent != 3 || len(r.RTTs) != 2 || r.RTTs[1] != 4 || r.Problem != "" {
 		t.Errorf("round = %+v", r)
 	}
 	unres := &probe.Fake{Err: probe.ErrHostUnresolvable}
-	r = measure(context.Background(), map[string]probe.Probe{"icmp": unres}, agenthub.Job{ID: 4, Kind: "icmp", Address: "nowhere.invalid", Options: probe.Options{Count: 3}}, nil, nil, t0)
+	r = measure(context.Background(), map[string]probe.Probe{"icmp": unres}, agenthub.Job{ID: 4, Kind: "icmp", Address: "nowhere.invalid", Options: probe.Options{Count: 3}}, nil, nil, nil, t0)
 	if r.Sent != 3 || len(r.RTTs) != 0 || r.Problem == "" {
 		t.Errorf("unresolvable = %+v, want a fully lost round with the reason", r)
 	}
 	broken := &probe.Fake{Err: probe.ErrNoPermission}
-	r = measure(context.Background(), map[string]probe.Probe{"icmp": broken}, agenthub.Job{ID: 4, Kind: "icmp", Options: probe.Options{Count: 3}}, nil, nil, t0)
+	r = measure(context.Background(), map[string]probe.Probe{"icmp": broken}, agenthub.Job{ID: 4, Kind: "icmp", Options: probe.Options{Count: 3}}, nil, nil, nil, t0)
 	if r.Sent != 0 || !strings.Contains(r.Problem, "ping") {
 		t.Errorf("no rights = %+v, want a gap with the reason", r)
 	}
-	r = measure(context.Background(), map[string]probe.Probe{}, agenthub.Job{ID: 4, Kind: "smtp"}, nil, nil, t0)
+	r = measure(context.Background(), map[string]probe.Probe{}, agenthub.Job{ID: 4, Kind: "smtp"}, nil, nil, nil, t0)
 	if r.Sent != 0 || !strings.Contains(r.Problem, "smtp") {
 		t.Errorf("unknown kind = %+v", r)
 	}
@@ -293,7 +293,7 @@ func TestTheAllowListLeavesDNSChecksToTheResolver(t *testing.T) {
 	}
 	f := &probe.Fake{Results: []probe.Result{{Sent: 1, RTTs: []time.Duration{time.Millisecond}}}}
 	// A DNS check asks its resolver for the name; the guard applies to the resolver inside the probe.
-	r := measure(context.Background(), map[string]probe.Probe{"dns": f}, agenthub.Job{ID: 4, Kind: "dns", Address: "198.51.100.1", Options: probe.Options{Count: 1}}, nil, g, t0)
+	r := measure(context.Background(), map[string]probe.Probe{"dns": f}, agenthub.Job{ID: 4, Kind: "dns", Address: "198.51.100.1", Options: probe.Options{Count: 1}}, nil, g, nil, t0)
 	if f.Calls() != 1 || r.Sent != 1 || r.Problem != "" {
 		t.Errorf("round = %+v after %d probes, want the probe to decide", r, f.Calls())
 	}
@@ -359,5 +359,22 @@ func TestBoundTraceFollowsTheRegistry(t *testing.T) {
 	}
 	if got := limits.bound(trace.Options{MaxHops: 5}); got.MaxHops != 5 || got.ProbesPerHop != 0 {
 		t.Errorf("values inside the limits and zero values must stay: %+v", got)
+	}
+}
+
+func TestALimitedRoundLeavesAGapWithTheReason(t *testing.T) {
+	f := &probe.Fake{Results: []probe.Result{{Sent: 3, RTTs: []time.Duration{time.Millisecond}}}}
+	l := probe.NewLimiter(func() time.Time { return t0 })
+	l.Set(2, 2, time.Second)
+	job := agenthub.Job{ID: 4, Kind: "icmp", Address: "192.0.2.1", Options: probe.Options{Count: 2}}
+	if r := measure(context.Background(), map[string]probe.Probe{"icmp": f}, job, nil, nil, l, t0); r.Problem != "" {
+		t.Fatalf("the first round fits: %+v", r)
+	}
+	r := measure(context.Background(), map[string]probe.Probe{"icmp": f}, job, nil, nil, l, t0)
+	if !strings.Contains(r.Problem, "target.max_packets_per_second") || r.Sent != 0 {
+		t.Errorf("round = %+v, want a gap naming the limit", r)
+	}
+	if f.Calls() != 1 {
+		t.Errorf("probe calls = %d, a limited round must not run", f.Calls())
 	}
 }
