@@ -20,10 +20,11 @@ interface Props {
   certWarnDays: number
   onSelect: () => void
   onEdit: () => void
+  onClone: () => void
 }
 
 /** One check of a host: the name, how it is doing, a small smoke graph and the actions. */
-export function CheckCard({ check, target, from, to, selected, certWarnDays, onSelect, onEdit }: Props) {
+export function CheckCard({ check, target, from, to, selected, certWarnDays, onSelect, onEdit, onClone }: Props) {
   const app = useApp()
   const [data, setData] = useState<SeriesResponse | null>(null)
   const [error, setError] = useState<unknown>(null)
@@ -87,6 +88,7 @@ export function CheckCard({ check, target, from, to, selected, certWarnDays, onS
       <div class="check-actions">
         <label class="toggle"><input type="checkbox" checked={check.enabled} onChange={toggle} /> {t('Active')}</label>
         <button type="button" onClick={onEdit}>{t('Edit')}</button>
+        <button type="button" onClick={onClone}>{t('Clone')}</button>
         <button type="button" class="danger" onClick={remove}>{t('Delete')}</button>
       </div>
       <Alert error={error} />
