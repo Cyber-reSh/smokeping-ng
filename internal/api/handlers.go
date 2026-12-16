@@ -184,6 +184,58 @@ func (s *server) createTarget(w http.ResponseWriter, r *http.Request, _ auth.Use
 	writeJSON(w, http.StatusCreated, map[string]any{"target": created, "checks": made})
 }
 
+type cloneTargetRequest struct {
+	Name     string `json:"name"`
+	Address  string `json:"address"`
+	ParentID *int64 `json:"parentId"`
+}
+
+// cloneTarget creates a host from an existing one with copies of its checks and alert rules. The copy lands in the
+// folder of the source unless parentId says otherwise; an empty name becomes the address.
+func (s *server) cloneTarget(w http.ResponseWriter, r *http.Request, _ auth.User) {
+	id, err := parseID(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	var req cloneTargetRequest
+	if err := decode(w, r, &req); err != nil {
+		writeError(w, r, err)
+		return
+	}
+	source, err := s.hostTarget(r.Context(), id)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	address, err := detect.Normalize(req.Address)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	t := store.Target{ParentID: source.ParentID, Name: req.Name, Address: address}
+	if req.ParentID != nil {
+		t.ParentID = *req.ParentID
+	}
+	if strings.TrimSpace(t.Name) == "" {
+		t.Name = address
+	}
+	host, checks, rules, err := s.Store.CloneHost(r.Context(), id, t)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	views := make([]checkView, 0, len(checks))
+	for _, c := range checks {
+		views = append(views, s.view(c, host.Address))
+	}
+	if rules == nil {
+		rules = []store.AlertRule{}
+	}
+	s.reloadScheduler(r.Context())
+	writeJSON(w, http.StatusCreated, map[string]any{"target": host, "checks": views, "rules": rules})
+}
+
 type patchTargetRequest struct {
 	Name     *string `json:"name"`
 	ParentID *int64  `json:"parentId"`

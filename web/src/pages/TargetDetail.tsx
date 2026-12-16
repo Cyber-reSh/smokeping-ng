@@ -13,6 +13,7 @@ import { labelOf as rangeLabel, useGraphView } from '../graph/useGraphView'
 import { labelOf } from '../checks'
 import { t } from '../i18n'
 import { linkClick, navigate } from '../router'
+import { CloneHost } from '../components/CloneHost'
 import { pathOf, useApp } from '../state'
 
 export function TargetDetail({ id }: { id: number }) {
@@ -25,6 +26,7 @@ export function TargetDetail({ id }: { id: number }) {
 function Actions({ target }: { target: Target }) {
   const app = useApp()
   const [error, setError] = useState<unknown>(null)
+  const [cloning, setCloning] = useState(false)
   const rename = async () => {
     const name = prompt(t('New name'), target.name)
     if (!name || name === target.name) return
@@ -47,8 +49,10 @@ function Actions({ target }: { target: Target }) {
       <div class="actions">
         <button type="button" onClick={rename}>{t('Rename')}</button>
         <button type="button" onClick={move}>{t('Move')}</button>
+        {target.kind === 'host' && <button type="button" onClick={() => setCloning(true)}>{t('Clone host')}</button>}
         <button type="button" class="danger" onClick={remove}>{t('Delete')}</button>
       </div>
+      {cloning && <CloneHost source={target} onClose={() => setCloning(false)} />}
       <Alert error={error} />
     </>
   )

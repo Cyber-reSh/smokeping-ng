@@ -53,6 +53,8 @@ export interface CheckInput {
   stepSeconds?: number
   enabled?: boolean
   settings?: CheckSettings
+  /** A check whose saved header values fill in the masked ones of a copy. */
+  copyFrom?: number
 }
 /** One trial round of a check that is not saved. */
 export interface CheckTestResult {
@@ -357,6 +359,9 @@ export const api = {
     request<{ target: Target; checks: Check[] }>('POST', `${base}/targets`, body),
   patchTarget: (id: number, body: { name?: string; parentId?: number }) => request<{ target: Target }>('PATCH', `${base}/targets/${id}`, body),
   deleteTarget: (id: number) => request<void>('DELETE', `${base}/targets/${id}`),
+  /** Creates a host from another one with copies of its checks and alert rules; measurements stay with the source. */
+  cloneTarget: (id: number, body: { name?: string; address: string; parentId?: number }) =>
+    request<{ target: Target; checks: Check[]; rules: AlertRule[] }>('POST', `${base}/targets/${id}/clone`, body),
   importPreview: async (text: string, format: string, parentId: number) => {
     const r = await request<ImportPreview>('POST', `${base}/imports/preview`, { text, format, parentId })
     // The server sends empty lists as lists; an older proxy may turn them into null.

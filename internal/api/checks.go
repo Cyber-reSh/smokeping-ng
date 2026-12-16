@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"net/netip"
@@ -213,6 +214,16 @@ type addCheckRequest struct {
 	StepSeconds int            `json:"stepSeconds"`
 	Enabled     *bool          `json:"enabled"`
 	Settings    map[string]any `json:"settings"`
+	CopyFrom    int64          `json:"copyFrom"` // a check whose saved header values fill in the masked ones
+}
+
+// apperrCode returns the code of a readable error, or "".
+func apperrCode(err error) string {
+	var ae *apperr.Error
+	if errors.As(err, &ae) {
+		return ae.Code
+	}
+	return ""
 }
 
 // addCheck adds a check to an existing host.
@@ -241,7 +252,25 @@ func (s *server) addCheck(w http.ResponseWriter, r *http.Request, _ auth.User) {
 		writeError(w, r, err)
 		return
 	}
-	own, err := s.prepareSettings(req.Kind, host.Address, req.Settings, nil, true)
+	var stored map[string]any
+	if req.CopyFrom != 0 {
+		source, err := s.Store.GetCheck(r.Context(), req.CopyFrom)
+		if code := apperrCode(err); code == "check_not_found" {
+			writeError(w, r, apperr.New("check_not_found", "The check to copy from no longer exists.", "Close the form and start again from an existing check."))
+			return
+		}
+		if err != nil {
+			writeError(w, r, err)
+			return
+		}
+		if source.Kind != req.Kind {
+			writeError(w, r, apperr.New("copy_kind_mismatch", "A copy keeps the kind of its check.",
+				fmt.Sprintf("Choose the kind %s or add a new check instead.", source.Kind)))
+			return
+		}
+		stored = source.Settings
+	}
+	own, err := s.prepareSettings(req.Kind, host.Address, req.Settings, stored, true)
 	if err != nil {
 		writeError(w, r, err)
 		return
