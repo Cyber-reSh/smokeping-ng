@@ -35,6 +35,7 @@ var agentCommands = map[string]command{
 	"install":   {summary: "install the agent as a service of this machine", run: agentInstall},
 	"uninstall": {summary: "remove the service of the agent (program file and configuration stay)", run: agentUninstall},
 	"status":    {summary: "show whether the service of the agent is installed and running", run: agentStatus},
+	"check":     {summary: "check the server, the token, the clock and pings, without changing anything", run: agentCheck},
 }
 
 func agentCommand(ctx context.Context, args []string, out io.Writer) int {
