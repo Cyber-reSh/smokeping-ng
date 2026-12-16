@@ -59,6 +59,20 @@ func (s *OSSystem) MkdirAll(path, owner string) error {
 	return os.Chown(path, uid, gid)
 }
 
+// Chown gives a file to an account; an empty owner keeps the file with the installing account.
+func (s *OSSystem) Chown(path, owner string) error {
+	if owner == "" {
+		return nil
+	}
+	u, err := user.Lookup(owner)
+	if err != nil {
+		return err
+	}
+	uid, _ := strconv.Atoi(u.Uid)
+	gid, _ := strconv.Atoi(u.Gid)
+	return os.Chown(path, uid, gid)
+}
+
 func (s *OSSystem) WriteFile(path string, data []byte, mode os.FileMode) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
@@ -114,10 +128,10 @@ func sameFile(a, b string) (bool, error) {
 func (s *OSSystem) build(o Options) (service.Service, error) {
 	cfg := &service.Config{
 		Name:        o.Name,
-		DisplayName: "Smokeping-ng",
+		DisplayName: displayName(o),
 		Description: "Smokeping-ng measures network latency and packet loss and draws the smoke graphs.",
 		Executable:  o.InstalledExe(),
-		Arguments:   []string{"serve", "--config", o.ConfigPath, "--service-name", o.Name},
+		Arguments:   o.Arguments(),
 		UserName:    o.User,
 		Option:      service.KeyValue{"SystemdScript": systemdScript(o)},
 	}
@@ -166,4 +180,11 @@ func (s *OSSystem) ServiceStatus(o Options) (string, error) {
 		return "stopped", nil
 	}
 	return "unknown", nil
+}
+
+func displayName(o Options) string {
+	if o.Agent {
+		return "Smokeping-ng agent"
+	}
+	return "Smokeping-ng"
 }
