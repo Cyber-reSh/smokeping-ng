@@ -38,9 +38,11 @@ func (f *fakeSystem) IsPrivileged() bool                   { return f.privileged
 func (f *fakeSystem) FileExists(p string) bool             { return f.files[p] }
 func (f *fakeSystem) UserExists(n string) bool             { return f.users[n] }
 func (f *fakeSystem) CopyExecutable(src, dst string) error { return f.rec("copy", src+" -> "+dst) }
-func (f *fakeSystem) MkdirAll(p, owner string) error       { return f.rec("mkdir", p+" owner="+owner) }
-func (f *fakeSystem) AddUser(n, home string) error         { f.users[n] = true; return f.rec("adduser", n) }
-func (f *fakeSystem) Chown(p, owner string) error          { return f.rec("chown", p+" owner="+owner) }
+func (f *fakeSystem) MkdirAll(p, owner string, mode os.FileMode) error {
+	return f.rec("mkdir", fmt.Sprintf("%s owner=%s mode=%#o", p, owner, mode))
+}
+func (f *fakeSystem) AddUser(n, home string) error { f.users[n] = true; return f.rec("adduser", n) }
+func (f *fakeSystem) Chown(p, owner string) error  { return f.rec("chown", p+" owner="+owner) }
 func (f *fakeSystem) WriteFile(p string, data []byte, mode os.FileMode) error {
 	f.written[p] = string(data)
 	f.modes[p] = mode
@@ -305,5 +307,67 @@ func TestFreeBSDServicesRunAsRoot(t *testing.T) {
 	}
 	if l := DefaultOptions("linux", "/tmp/spng"); l.User != "spng" {
 		t.Errorf("linux keeps the user spng, got %q", l.User)
+	}
+}
+
+// mkdirArgs returns the recorded mkdir calls by folder.
+func mkdirArgs(f *fakeSystem) map[string]string {
+	out := map[string]string{}
+	for _, c := range f.calls {
+		if c.op == "mkdir" {
+			path, rest, _ := strings.Cut(c.arg, " ")
+			out[path] = rest
+		}
+	}
+	return out
+}
+
+func TestInstallPlanConfigFolderStaysOpenForTheServiceUser(t *testing.T) {
+	for _, o := range []Options{DefaultOptions("linux", "/tmp/spng"), DefaultAgentOptions("linux", "/tmp/spng", "server = x\n")} {
+		steps, err := InstallPlan(o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f := newFake()
+		if err := Execute(f, steps, nil); err != nil {
+			t.Fatal(err)
+		}
+		got := mkdirArgs(f)
+		if want := "owner= mode=0755"; got["/etc/spng"] != want {
+			t.Errorf("%s: configuration folder = %q, want %q (the service user %s must be able to enter it)", o.Name, got["/etc/spng"], want, o.User)
+		}
+		if want := "owner=spng mode=0750"; got[o.DataDir] != want {
+			t.Errorf("%s: data folder = %q, want %q", o.Name, got[o.DataDir], want)
+		}
+	}
+}
+
+func TestInstallPlanUsesTheFolderModesOfTheOptions(t *testing.T) {
+	o := DefaultOptions("linux", "/tmp/spng")
+	o.DataDirMode, o.ConfigDirMode = 0o700, 0o711
+	steps, err := InstallPlan(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := newFake()
+	if err := Execute(f, steps, nil); err != nil {
+		t.Fatal(err)
+	}
+	got := mkdirArgs(f)
+	if got["/etc/spng"] != "owner= mode=0711" || got["/var/lib/spng"] != "owner=spng mode=0700" {
+		t.Errorf("mkdir calls = %v", got)
+	}
+}
+
+func TestValidateRefusesAConfigFolderTheServiceUserCannotEnter(t *testing.T) {
+	o := DefaultOptions("linux", "/tmp/spng")
+	o.ConfigDirMode = 0o750
+	err := o.Validate()
+	if err == nil || !strings.Contains(err.Error(), "/etc/spng") {
+		t.Fatalf("Validate() = %v, want an error naming the configuration folder", err)
+	}
+	o.User = "" // a service that runs as root reaches every folder
+	if err := o.Validate(); err != nil {
+		t.Errorf("Validate() without a service user = %v", err)
 	}
 }
