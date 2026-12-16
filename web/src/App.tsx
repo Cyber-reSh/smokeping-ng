@@ -2,6 +2,7 @@ import { Component } from 'preact'
 import { useCallback, useEffect, useState } from 'preact/hooks'
 import { api, ApiError, onUnauthenticated, type ActiveAlert, type Check, type Target, type User } from './api'
 import { AddEndpoint } from './components/AddEndpoint'
+import { NewFolder } from './components/NewFolder'
 import { Alert } from './components/Alert'
 import { AlarmNotice } from './components/AlarmNotice'
 import { BrandMark, Icon, type IconName } from './components/Icon'
@@ -97,6 +98,7 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
   const [problems, setProblems] = useState<string[]>([])
   const [alarms, setAlarms] = useState<ActiveAlert[]>([])
   const [add, setAdd] = useState<{ parentId: number } | null>(null)
+  const [newFolder, setNewFolder] = useState<number | null>(null)
   const [menu, setMenu] = useState(false)
   const [loaded, setLoaded] = useState(false)
 
@@ -134,6 +136,17 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
 
   const match = /^\/targets\/(\d+)\/?$/.exec(path)
   const selected = match ? Number(match[1]) : 0
+  // New items go into the folder that is open, or to the top level.
+  const selectedFolder = selected && targets.find((x) => x.id === selected)?.kind === 'folder' ? selected : 0
+  // Puts an item dragged in the tree at its new place; a refused move shows its reason above the tree.
+  const place = async (id: number, parentId: number, index: number) => {
+    try {
+      await api.patchTarget(id, { parentId, index })
+      await reload()
+    } catch (e) {
+      setError(e)
+    }
+  }
   const isDark = () => document.documentElement.getAttribute('data-theme') === 'dark' || (!document.documentElement.getAttribute('data-theme') && matchMedia('(prefers-color-scheme: dark)').matches)
   const [dark, setDark] = useState(isDark)
   const toggleTheme = () => {
@@ -167,7 +180,7 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
   else page = <Home />
 
   return (
-    <AppContext.Provider value={{ user, targets, checks, alarms, lossSteps, stepSeconds, overviewHours, loaded, reload, openAdd: (parentId = 0) => setAdd({ parentId }), signOut: onSignOut }}>
+    <AppContext.Provider value={{ user, targets, checks, alarms, lossSteps, stepSeconds, overviewHours, loaded, reload, openAdd: (parentId = 0) => setAdd({ parentId }), openNewFolder: (parentId = 0) => setNewFolder(parentId), signOut: onSignOut }}>
       <a class="skip" href="#main">{t('Skip to content')}</a>
       <div class="app">
         <header class="mobilebar">
@@ -179,13 +192,14 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
           <a href="/" class="brand" onClick={linkClick}><BrandMark />Smokeping-ng</a>
           <nav id="topnav" class="nav" aria-label={t('Pages')}>{nav}</nav>
           <div class="sidebar-actions">
-            <button type="button" class="primary wide" onClick={() => setAdd({ parentId: selected && targets.find((x) => x.id === selected)?.kind === 'folder' ? selected : 0 })}><Icon name="plus" />{t('Add endpoint')}</button>
+            <button type="button" class="primary wide" onClick={() => setAdd({ parentId: selectedFolder })}><Icon name="plus" />{t('Add endpoint')}</button>
+            <button type="button" class="wide" onClick={() => setNewFolder(selectedFolder)}><Icon name="folder" />{t('New folder')}</button>
             <a class="button wide" href="/import" onClick={linkClick} aria-current={path === '/import' || path === '/import/measurements' ? 'page' : undefined}><Icon name="import" />{t('Import many hosts')}</a>
           </div>
           <Alert error={error} />
           <div class="sidebar-section">
             {targets.length > 0 && <p class="sidebar-title" aria-hidden="true">{t('Endpoints')}</p>}
-            {loaded && <Tree targets={targets} checks={checks} alarms={alarms} selected={selected} stepSeconds={stepSeconds} />}
+            {loaded && <Tree targets={targets} checks={checks} alarms={alarms} selected={selected} stepSeconds={stepSeconds} onPlace={(id, parentId, index) => void place(id, parentId, index)} />}
             {targets.length > 0 && <StateLegend />}
           </div>
           <div class="sidebar-foot">
@@ -207,6 +221,7 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
         </main>
       </div>
       {add && <AddEndpoint parentId={add.parentId} onClose={() => setAdd(null)} />}
+      {newFolder !== null && <NewFolder parentId={newFolder} onClose={() => setNewFolder(null)} />}
     </AppContext.Provider>
   )
 }

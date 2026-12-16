@@ -301,6 +301,8 @@ func (s *server) cloneTarget(w http.ResponseWriter, r *http.Request, _ auth.User
 type patchTargetRequest struct {
 	Name     *string `json:"name"`
 	ParentID *int64  `json:"parentId"`
+	// Index puts the item at this place in its folder, or in parentId when given, counted from 0.
+	Index *int `json:"index"`
 	// Selection sets the paths the checks of a host, or of every host in a folder, measure over; null follows the
 	// folder above.
 	Selection json.RawMessage `json:"selection"`
@@ -317,7 +319,21 @@ func (s *server) patchTarget(w http.ResponseWriter, r *http.Request, _ auth.User
 		writeError(w, r, err)
 		return
 	}
-	if req.ParentID != nil {
+	if req.Index != nil {
+		parent := int64(0)
+		if req.ParentID != nil {
+			parent = *req.ParentID
+		} else if cur, err := s.Store.GetTarget(r.Context(), id); err != nil {
+			writeError(w, r, err)
+			return
+		} else {
+			parent = cur.ParentID
+		}
+		if err := s.Store.PlaceTarget(r.Context(), id, parent, *req.Index); err != nil {
+			writeError(w, r, err)
+			return
+		}
+	} else if req.ParentID != nil {
 		if err := s.Store.MoveTarget(r.Context(), id, *req.ParentID); err != nil {
 			writeError(w, r, err)
 			return

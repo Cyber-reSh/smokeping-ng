@@ -27,18 +27,20 @@ type Target struct {
 	Name      string    `json:"name"`
 	Address   string    `json:"address,omitempty"`
 	CreatedAt time.Time `json:"createdAt"`
+	// Position is the place of the item among the items of its folder, counted from 0.
+	Position int `json:"position"`
 	// Selection holds the paths the checks of a host, or of every host in a folder, measure over; nil follows the
 	// folder above.
 	Selection *PathSelection `json:"selection,omitempty"`
 }
 
-const targetColumns = "id, COALESCE(parent_id, 0), kind, name, address, created_at, selection"
+const targetColumns = "id, COALESCE(parent_id, 0), kind, name, address, created_at, selection, position"
 
 func scanTarget(row rowScanner) (Target, error) {
 	var t Target
 	var ms int64
 	var sel string
-	if err := row.Scan(&t.ID, &t.ParentID, &t.Kind, &t.Name, &t.Address, &ms, &sel); err != nil {
+	if err := row.Scan(&t.ID, &t.ParentID, &t.Kind, &t.Name, &t.Address, &ms, &sel, &t.Position); err != nil {
 		return Target{}, err
 	}
 	t.CreatedAt = time.UnixMilli(ms).UTC()
@@ -117,9 +119,10 @@ func (s *Store) CreateTarget(ctx context.Context, t Target) (Target, error) {
 		return Target{}, err
 	}
 	t.CreatedAt = time.Now().UTC().Truncate(time.Millisecond)
+	// A new item comes last in its folder.
 	res, err := s.db.ExecContext(ctx,
-		"INSERT INTO targets (parent_id, kind, name, address, created_at) VALUES (?, ?, ?, ?, ?)",
-		nullID(t.ParentID), t.Kind, t.Name, t.Address, t.CreatedAt.UnixMilli())
+		"INSERT INTO targets (parent_id, kind, name, address, created_at, position) VALUES (?, ?, ?, ?, ?, "+nextPosition+")",
+		nullID(t.ParentID), t.Kind, t.Name, t.Address, t.CreatedAt.UnixMilli(), nullID(t.ParentID))
 	if isUnique(err) {
 		return Target{}, duplicateName(t.Name)
 	}
@@ -127,16 +130,19 @@ func (s *Store) CreateTarget(ctx context.Context, t Target) (Target, error) {
 		return Target{}, err
 	}
 	t.ID, _ = res.LastInsertId()
+	if err := s.db.QueryRowContext(ctx, "SELECT position FROM targets WHERE id = ?", t.ID).Scan(&t.Position); err != nil {
+		return Target{}, err
+	}
 	if t.Kind == KindHost {
 		return t, s.SyncChecks(ctx)
 	}
 	return t, nil
 }
 
-// ListTargets returns every target ordered by parent, kind (folders first) and name.
+// ListTargets returns every target ordered by parent and by its place in the folder.
 func (s *Store) ListTargets(ctx context.Context) ([]Target, error) {
 	rows, err := s.db.QueryContext(ctx,
-		"SELECT "+targetColumns+" FROM targets ORDER BY COALESCE(parent_id, 0), kind = 'host', name COLLATE NOCASE")
+		"SELECT "+targetColumns+" FROM targets ORDER BY COALESCE(parent_id, 0), position, name COLLATE NOCASE, id")
 	if err != nil {
 		return nil, err
 	}
@@ -180,9 +186,28 @@ func (s *Store) RenameTarget(ctx context.Context, id int64, name string) error {
 	return nil
 }
 
-// MoveTarget moves a target below newParent (0 for the root). Moving a folder into itself or one of
-// its subfolders returns ErrCycle and changes nothing.
+// nextPosition is the SQL expression for the place after the last item of the folder bound to its one parameter.
+const nextPosition = "(SELECT COALESCE(MAX(position) + 1, 0) FROM targets WHERE parent_id IS ?)"
+
+// placeAtEnd asks place to put the item last in a new folder and to keep its place in its own folder.
+const placeAtEnd = -1
+
+// MoveTarget moves a target below newParent (0 for the root), as the last item there. Moving a folder into itself
+// or one of its subfolders returns ErrCycle and changes nothing.
 func (s *Store) MoveTarget(ctx context.Context, id, newParent int64) error {
+	return s.place(ctx, id, newParent, placeAtEnd)
+}
+
+// PlaceTarget puts a target at index among the items of parent (0 for the root), counted from 0; an index past the
+// end puts it last. The items after it move one place down. A parent other than the current one moves the target.
+func (s *Store) PlaceTarget(ctx context.Context, id, parent int64, index int) error {
+	if index < 0 {
+		return apperr.New("invalid_index", fmt.Sprintf("The place %d is below 0.", index), "Count the places in a folder from 0.")
+	}
+	return s.place(ctx, id, parent, index)
+}
+
+func (s *Store) place(ctx context.Context, id, newParent int64, index int) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -213,20 +238,64 @@ func (s *Store) MoveTarget(ctx context.Context, id, newParent int64) error {
 		}
 	}
 	var name string
-	if err := tx.QueryRowContext(ctx, "SELECT name FROM targets WHERE id = ?", id).Scan(&name); err != nil {
+	var oldParent sql.NullInt64
+	if err := tx.QueryRowContext(ctx, "SELECT name, parent_id FROM targets WHERE id = ?", id).Scan(&name, &oldParent); err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, "UPDATE targets SET parent_id = ? WHERE id = ?", nullID(newParent), id)
-	if isUnique(err) {
-		return duplicateName(name)
+	moved := oldParent.Int64 != newParent
+	if moved {
+		_, err = tx.ExecContext(ctx, "UPDATE targets SET parent_id = ? WHERE id = ?", nullID(newParent), id)
+		if isUnique(err) {
+			return duplicateName(name)
+		}
+		if err != nil {
+			return err
+		}
 	}
-	if err != nil {
-		return err
+	if index != placeAtEnd || moved {
+		if err := renumber(ctx, tx, id, newParent, index); err != nil {
+			return err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	return s.SyncChecks(ctx)
+	if moved {
+		return s.SyncChecks(ctx)
+	}
+	return nil
+}
+
+// renumber gives the items of parent the places 0, 1, 2 … in their current order, with id at index (last for
+// placeAtEnd or an index past the end).
+func renumber(ctx context.Context, tx *sql.Tx, id, parent int64, index int) error {
+	rows, err := tx.QueryContext(ctx, "SELECT id FROM targets WHERE parent_id IS ? AND id <> ? ORDER BY position, name COLLATE NOCASE, id", nullID(parent), id)
+	if err != nil {
+		return err
+	}
+	var order []int64
+	for rows.Next() {
+		var sib int64
+		if err := rows.Scan(&sib); err != nil {
+			rows.Close()
+			return err
+		}
+		order = append(order, sib)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if index == placeAtEnd || index > len(order) {
+		index = len(order)
+	}
+	order = append(order[:index], append([]int64{id}, order[index:]...)...)
+	for pos, item := range order {
+		if _, err := tx.ExecContext(ctx, "UPDATE targets SET position = ? WHERE id = ? AND position <> ?", pos, item, pos); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // DeleteTarget deletes a target with everything below it: subfolders, hosts, checks and rounds.

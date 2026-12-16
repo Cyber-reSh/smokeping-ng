@@ -15,6 +15,9 @@ export const RANGES: Array<{ id: string; label: string; short: string; hours: nu
   { id: '360d', label: '360 days', short: '360 d', hours: 8640 },
 ]
 
+/** Share of a folder row at its top and bottom edge where a dragged item lands before or after it; between them it lands inside. */
+export const DROP_EDGE_SHARE = 0.3
+
 /** Screens up to this width get the compact graph toolbar; matches the narrow breakpoint of styles.css. */
 export const NARROW_QUERY = '(max-width: 40rem)'
 
