@@ -158,19 +158,21 @@ export function Channels() {
         <Empty title={t('No channel yet')} body={t('Alarms show up in this interface only. Add a channel to get them as a message.')} />
       )}
       {channels.length > 0 && (
-        <div class="overflow-x-auto rounded-xl border bg-card shadow-xs">
+        <div class="relative overflow-x-auto rounded-xl border bg-card shadow-xs">
           <table class="w-full text-[13px]">
             <thead class="bg-muted/60 text-xs text-muted-foreground">
-              <tr><th class="w-14 px-4 py-2 text-left font-medium">{t('On')}</th><th class={th}>{t('Name')}</th><th class={th}>{t('Service')}</th><th class={th}>{t('Last message')}</th><th class="w-28"><span class="sr-only">{t('Actions')}</span></th></tr>
+              <tr><th class="w-14 px-4 py-2 text-left font-medium">{t('On')}</th><th class={th}>{t('Channel')}</th><th class="w-28"><span class="sr-only">{t('Actions')}</span></th></tr>
             </thead>
             <tbody>
               {channels.map((c) => (
                 <tr key={c.id} class={cn('border-t align-top', !c.enabled && 'text-muted-foreground')}>
                   <td class="px-4 py-3"><Switch hideLabel label={t('Active: {name}', { name: c.name })} checked={c.enabled} onChange={() => run(() => api.patchChannel(c.id, { enabled: !c.enabled }))} /></td>
-                  <td class="px-4 py-3 font-medium">{c.name}{!c.enabled && <span class="font-normal"> ({t('off')})</span>}</td>
-                  <td class="px-4 py-3"><code class="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">{c.scheme}</code></td>
-                  <td class="max-w-prose px-4 py-3">
-                    <Status c={c} />
+                  <td class="px-4 py-3">
+                    <p class="flex flex-wrap items-center gap-x-2">
+                      <span class="font-medium text-foreground">{c.name}</span>{!c.enabled && <span>({t('off')})</span>}
+                      <code class="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">{c.scheme}</code>
+                    </p>
+                    <p class="mt-1 text-xs"><Status c={c} /></p>
                     {tests[c.id] && <TestNote r={tests[c.id] as TestResult} />}
                   </td>
                   <td class="px-3 py-2">

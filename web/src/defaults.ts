@@ -18,7 +18,7 @@ export const RANGES: Array<{ id: string; label: string; short: string; hours: nu
 /** Share of a folder row at its top and bottom edge where a dragged item lands before or after it; between them it lands inside. */
 export const DROP_EDGE_SHARE = 0.3
 
-/** Screens up to this width get the compact graph toolbar; matches the narrow breakpoint of styles.css. */
+/** Screens up to this width get the compact graph toolbar (the sm breakpoint of Tailwind, 40rem). */
 export const NARROW_QUERY = '(max-width: 40rem)'
 
 /** The shortest range the graph can zoom in to, in seconds. */

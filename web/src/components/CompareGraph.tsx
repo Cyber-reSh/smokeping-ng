@@ -111,7 +111,7 @@ export function CompareGraph({ series, from, to, logScale, rangeText, onToggle, 
           </div>
         )}
       </div></div>
-      <div class="overflow-x-auto border-t">
+      <div class="relative overflow-x-auto border-t">
         <table class="w-full text-[13px]">
           <caption class="sr-only">{t('Hosts in this comparison')}</caption>
           <thead class="bg-muted/60 text-xs text-muted-foreground">

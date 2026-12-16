@@ -31,6 +31,8 @@ const PATHS = {
   monitor: <><rect x="2" y="3" width="12" height="8" rx="1.5" /><path d="M6 14h4M8 11v3" /></>,
   keyboard: <><rect x="1.5" y="4" width="13" height="8" rx="1.5" /><path d="M4 7h.01M6.5 7h.01M9 7h.01M11.5 7h.01M5 9.5h6" /></>,
   info: <><circle cx="8" cy="8" r="6" /><path d="M8 7.5v3.5M8 5h.01" /></>,
+  eye: <><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8Z" /><circle cx="8" cy="8" r="2" /></>,
+  'eye-off': <><path d="M6.6 3.7A6.4 6.4 0 0 1 8 3.5C12.1 3.5 14.5 8 14.5 8a11 11 0 0 1-1.7 2.2M4.1 4.9C2.4 6.1 1.5 8 1.5 8s2.4 4.5 6.5 4.5c1.1 0 2.1-.3 2.9-.8" /><path d="M2 2l12 12" /></>,
   alert: <><path d="M8 2 14.5 13.5h-13z" /><path d="M8 6.5v3M8 11.5h.01" /></>,
 }
 
@@ -48,7 +50,7 @@ export function Icon({ name, class: cls }: { name: IconName; class?: string }) {
 /** The mark of the product: a median line with its smoke, on the accent color. */
 export function BrandMark() {
   return (
-    <svg class="brand-mark" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+    <svg class="block size-5 shrink-0" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
       <rect width="20" height="20" rx="5" fill="var(--brand, var(--accent))" />
       <path d="M3 13.5c2.2 0 3-5.5 5.5-5.5S11 12 13.5 12 16 9 17 9" fill="none" stroke="#ffffff" stroke-opacity="0.35" stroke-width="4" stroke-linecap="round" />
       <path d="M3 13.5c2.2 0 3-5.5 5.5-5.5S11 12 13.5 12 16 9 17 9" fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" />

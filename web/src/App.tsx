@@ -8,7 +8,7 @@ import { AlarmNotice } from './components/AlarmNotice'
 import { BrandMark, Icon, type IconName } from './components/Icon'
 import { CommandPalette, type PaletteAction } from './components/CommandPalette'
 import { Shortcuts } from './components/Shortcuts'
-import { buttonClass, cn } from './ui/Button'
+import { Button, buttonClass, cn } from './ui/Button'
 import { Count, Kbd } from './ui/Controls'
 import { ConfirmHost, Toaster } from './ui/Feedback'
 import { Menu } from './ui/Menu'
@@ -36,6 +36,18 @@ function applyTheme(theme: string | null) {
   else document.documentElement.removeAttribute('data-theme')
 }
 
+/** A whole-screen card for a stop the interface cannot get past on its own: a message and a button to reload. */
+function Stopped({ error }: { error: unknown }) {
+  return (
+    <main class="grid min-h-dvh place-items-center bg-muted/40 px-4">
+      <div class="w-full max-w-md space-y-4 rounded-xl border bg-card p-6 shadow-sm">
+        <Alert error={error} />
+        <Button variant="default" onClick={() => location.reload()}>{t('Reload')}</Button>
+      </div>
+    </main>
+  )
+}
+
 /** Catches errors while a page is drawn and shows what to do instead of a blank screen. */
 export class ErrorBoundary extends Component<{ children?: preact.ComponentChildren }, { failed: boolean }> {
   state = { failed: false }
@@ -45,14 +57,7 @@ export class ErrorBoundary extends Component<{ children?: preact.ComponentChildr
   }
   render() {
     if (!this.state.failed) return this.props.children
-    return (
-      <main class="auth">
-        <div class="auth-card">
-          <Alert error={new ApiError('render_failed', t('The page could not be displayed.'), t('Reload the page. If it happens again, report it together with what you did before.'), 0)} />
-          <button class="primary" onClick={() => location.reload()}>{t('Reload')}</button>
-        </div>
-      </main>
-    )
+    return <Stopped error={new ApiError('render_failed', t('The page could not be displayed.'), t('Reload the page. If it happens again, report it together with what you did before.'), 0)} />
   }
 }
 
@@ -85,8 +90,8 @@ export function App() {
   useEffect(() => { applyTheme(localStorage.getItem(THEME_KEY)); void boot() }, [boot])
   useEffect(() => onUnauthenticated(() => setPhase('login')), [])
 
-  if (phase === 'loading') return <p class="boot" role="status">{t('Loading…')}</p>
-  if (phase === 'down') return <main class="auth"><div class="auth-card"><Alert error={bootError} /><button class="primary" onClick={() => location.reload()}>{t('Reload')}</button></div></main>
+  if (phase === 'loading') return <p class="grid min-h-dvh place-items-center text-muted-foreground" role="status">{t('Loading…')}</p>
+  if (phase === 'down') return <Stopped error={bootError} />
   if (phase === 'setup') return <Setup minPassword={minPassword} onDone={() => { navigate('/', true); void boot() }} />
   if (phase === 'login' || !user) return <Login onDone={() => void boot()} />
   return <Signed user={user} version={version} onSignOut={async () => { try { await api.logout() } finally { setPhase('login') } }} />

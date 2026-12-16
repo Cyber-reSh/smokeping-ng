@@ -85,9 +85,9 @@ export function SmokeGraph({ title, rangeText, points, from, to, stepSeconds, lo
 
   if (compact) {
     return (
-      <div class={`graph-wrap compact relative w-full ${height ?? 'h-14'}`} ref={wrap}>
+      <div class={`relative w-full ${height ?? 'h-14'}`} ref={wrap}>
         {loading && points.length === 0 && <div class="absolute inset-0 animate-pulse rounded-md bg-muted motion-reduce:animate-none" aria-hidden="true" />}
-        <canvas ref={canvas} role="img" aria-label={t('Overview of {title}', { title })} style={{ width: `${size.w}px`, height: `${size.h}px` }} />
+        <canvas ref={canvas} class="block cursor-pointer rounded" role="img" aria-label={t('Overview of {title}', { title })} style={{ width: `${size.w}px`, height: `${size.h}px` }} />
         {points.length === 0 && !loading && <p class="absolute inset-0 grid place-items-center text-xs text-muted-foreground">{t('No measurements yet.')}</p>}
       </div>
     )
@@ -145,7 +145,7 @@ export function SmokeGraph({ title, rangeText, points, from, to, stepSeconds, lo
       </p>
     </div>
     {tableRows && (
-      <div class="mt-3 max-h-96 overflow-auto rounded-xl border">
+      <div class="relative mt-3 max-h-96 overflow-auto rounded-xl border">
         <table class="w-full text-left text-[13px] num">
           <caption class="sr-only">{t('Measurements')}</caption>
           <thead class="sticky top-0 bg-muted text-xs text-muted-foreground"><tr>{tableRows.headers.map((h) => <th scope="col" class="px-3 py-2 font-medium" key={h}>{t(h)}</th>)}</tr></thead>

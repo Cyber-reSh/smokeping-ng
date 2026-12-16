@@ -3,12 +3,12 @@ import { api, type Path, type PathGroup, type PathSelection, type Target } from 
 import { t } from '../i18n'
 import { selectionFrom } from '../selection'
 import { useApp } from '../state'
-import { Button } from '../ui/Button'
+import { Button, cn } from '../ui/Button'
 import { Alert } from './Alert'
 import { PathPicker } from './PathPicker'
 
 /** The paths every check of a host, or of every host in a folder, measures over unless the check chooses its own. */
-export function TargetPaths({ target, empty = null }: { target: Target; /** Shown while there is no second path to choose. */ empty?: preact.ComponentChildren }) {
+export function TargetPaths({ target, empty = null, framed = false }: { target: Target; /** Shown while there is no second path to choose. */ empty?: preact.ComponentChildren; /** Draws its own card, for a page where it stands alone. */ framed?: boolean }) {
   const app = useApp()
   const [choices, setChoices] = useState<{ paths: Path[]; groups: PathGroup[] }>({ paths: [], groups: [] })
   const [value, setValue] = useState<PathSelection | null>(target.selection ?? null)
@@ -35,7 +35,7 @@ export function TargetPaths({ target, empty = null }: { target: Target; /** Show
     } catch (e) { setError(e) } finally { setBusy(false) }
   }
   return (
-    <section class="max-w-3xl space-y-4 rounded-xl border bg-card p-5">
+    <section class={cn('max-w-3xl space-y-4', framed ? 'rounded-xl border bg-card p-5' : 'mt-6 border-t pt-5')}>
       <PathPicker
         value={value}
         onChange={(next) => { setValue(next); setSaved(false) }}

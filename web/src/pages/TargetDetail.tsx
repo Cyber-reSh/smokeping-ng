@@ -341,7 +341,7 @@ function HostView({ target }: { target: Target }) {
           />}
         </>}
         {tab === 'checks' && <Checks target={target} selectedId={check?.id} from={bounds.from} to={bounds.to} onSelect={(id) => gv.show(gv.view, { extra: { check: String(id) } })} />}
-        {tab === 'paths' && <TargetPaths target={target} empty={
+        {tab === 'paths' && <TargetPaths framed target={target} empty={
           <Empty title={t('This host is measured from the server only.')}
             body={t('Add an agent or another path on the Paths page to measure it from a second place as well.')}
             action={<a class={buttonClass('outline')} href="/paths" onClick={linkClick}>{t('Open paths')}</a>} />

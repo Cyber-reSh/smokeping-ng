@@ -186,6 +186,7 @@ describe('the settings', () => {
     expect(await screen.findByText('status.recent_rounds must be at least 1.')).toBeTruthy()
     expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(2)
     expect(screen.getByText('1 unsaved change')).toBeTruthy()
+    expect(screen.getByText('1 saved, 1 not saved. The fields with a message say why.')).toBeTruthy()
     expect((screen.getByLabelText('Recent rounds') as HTMLInputElement).value).toBe('0')
   })
 })

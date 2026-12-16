@@ -18,7 +18,7 @@ const ms = (hop: TraceHop, value: number) => (hop.received > 0 ? value.toFixed(1
 
 function HopTable({ hops }: { hops: TraceHop[] }) {
   return (
-    <div class="overflow-x-auto rounded-xl border bg-card">
+    <div class="relative overflow-x-auto rounded-xl border bg-card">
       <table class="w-full text-left text-[13px] num" aria-label={t('Hops of the trace')}>
         <thead class="bg-muted/60 text-xs text-muted-foreground"><tr>{[t('Hop'), t('Host'), t('Loss'), t('Min (ms)'), t('Avg (ms)'), t('Max (ms)')].map((h, i) => <th key={h} scope="col" class={cn('px-3 py-2 font-medium', i > 1 && 'text-right')}>{h}</th>)}</tr></thead>
         <tbody>

@@ -2,6 +2,11 @@ import { useEffect, useState } from 'preact/hooks'
 import { api, type SettingItem } from '../api'
 import { Alert } from '../components/Alert'
 import { t, tn } from '../i18n'
+import { Icon } from '../components/Icon'
+import { Button, cn } from '../ui/Button'
+import { Badge, Count, Switch } from '../ui/Controls'
+import { inputClass, toast } from '../ui/Feedback'
+import { Page, PageHeader } from '../ui/Page'
 
 /** Titles of the groups. A key belongs to the longest prefix listed here; others group by their first part. */
 const GROUP_TITLES: Record<string, string> = {
@@ -71,29 +76,47 @@ interface RowProps {
   onReset: () => void
 }
 
+/** Options that mean on and off, shown as a switch. */
+const TOGGLES: Array<[string, string]> = [['on', 'off'], ['true', 'false'], ['yes', 'no']]
+const toggleOf = (options?: string[]) => TOGGLES.find(([on, off]) => options?.length === 2 && options.includes(on) && options.includes(off))
+
 function Row({ item, value, error, busy, onInput, onReset }: RowProps) {
   const id = `s-${item.key}`
   const changed = value !== item.value
+  const toggle = toggleOf(item.options)
+  const described = `${id}-help`
   return (
-    <div class={`setting${changed ? ' changed' : ''}`}>
-      <div class="setting-name">
-        <label for={id}>{labelOf(item.key)}</label>
-        <code class="muted small">{item.key}</code>
-        {item.saved && <span class="tag">{t('Changed from the default')}</span>}
-        {changed && <span class="tag tag-warn">{t('Not saved yet')}</span>}
+    <div class={cn('grid gap-3 px-5 py-4 md:grid-cols-[minmax(0,1fr)_minmax(14rem,20rem)] md:gap-6', changed && 'bg-warn-soft/60')}>
+      <div class="min-w-0 space-y-1">
+        <div class="flex flex-wrap items-center gap-2">
+          <label for={id} class="font-medium">{labelOf(item.key)}</label>
+          {item.saved && <Badge tone="neutral">{t('Changed from the default')}</Badge>}
+          {changed && <Badge tone="warn">{t('Not saved yet')}</Badge>}
+        </div>
+        <p id={described} class="text-xs text-muted-foreground">{item.help} {boundsOf(item)}</p>
+        <code class="block font-mono text-[11px] text-muted-foreground/80">{item.key}</code>
       </div>
-      <p id={`${id}-help`} class="muted small">{item.help} {boundsOf(item)}</p>
-      <div class="setting-input">
-        {item.options ? (
-          <select id={id} aria-describedby={`${id}-help`} value={value} onChange={(e) => onInput(e.currentTarget.value)}>{item.options.map((o) => <option key={o}>{o}</option>)}</select>
-        ) : item.type === 'list' ? (
-          <textarea id={id} aria-describedby={`${id}-help`} rows={2} value={value} onInput={(e) => onInput(e.currentTarget.value)} />
-        ) : (
-          <input id={id} aria-describedby={`${id}-help`} type="text" inputMode={item.type === 'number' ? 'numeric' : undefined} value={value} onInput={(e) => onInput(e.currentTarget.value)} />
-        )}
-        <button type="button" disabled={busy || !item.saved} onClick={onReset} title={t('Back to the default: {value}', { value: item.default || t('(empty)') })}>{t('Reset')}</button>
+      <div class="flex items-start gap-1.5">
+        <div class="min-w-0 flex-1">
+          {toggle ? (
+            <span id={id} class="inline-flex h-9 items-center">
+              <Switch hideLabel label={labelOf(item.key)} checked={value === toggle[0]} onChange={(on) => onInput(on ? toggle[0] : toggle[1])} />
+            </span>
+          ) : item.options ? (
+            <select id={id} class={inputClass} aria-describedby={described} value={value} onChange={(e) => onInput(e.currentTarget.value)}>{item.options.map((o) => <option key={o}>{o}</option>)}</select>
+          ) : item.type === 'list' ? (
+            <textarea id={id} class={cn(inputClass, 'h-auto py-2 font-mono text-xs')} aria-describedby={described} rows={2} value={value} onInput={(e) => onInput(e.currentTarget.value)} />
+          ) : (
+            <div class="relative">
+              <input id={id} class={cn(inputClass, item.type === 'number' && 'num', item.unit && 'pr-12')} aria-describedby={described} type="text" inputMode={item.type === 'number' ? 'numeric' : undefined} value={value} onInput={(e) => onInput(e.currentTarget.value)} />
+              {item.unit && <span class="pointer-events-none absolute inset-y-0 right-3 grid place-items-center text-xs text-muted-foreground">{item.unit}</span>}
+            </div>
+          )}
+        </div>
+        <Button size="sm" variant="ghost" class={cn('mt-0.5 shrink-0', !item.saved && 'invisible')} disabled={busy || !item.saved} onClick={onReset}
+          title={t('Back to the default: {value}', { value: item.default || t('(empty)') })}>{t('Reset')}</Button>
       </div>
-      <Alert error={error} />
+      {error != null && <div class="md:col-span-2"><Alert error={error} /></div>}
     </div>
   )
 }
@@ -107,7 +130,6 @@ export function Settings() {
   const [busy, setBusy] = useState(false)
   const [query, setQuery] = useState('')
   const [onlyChanged, setOnlyChanged] = useState(false)
-  const [note, setNote] = useState('')
   useEffect(() => {
     api.settings().then((r) => { setItems(r.settings); setProblems(r.problems ?? []) }).catch(setError)
   }, [])
@@ -118,7 +140,6 @@ export function Settings() {
 
   const saveAll = async () => {
     setBusy(true)
-    setNote('')
     const failed: Record<string, unknown> = {}
     const left: Record<string, string> = {}
     let saved = 0
@@ -135,7 +156,8 @@ export function Settings() {
     setDraft(left)
     setBusy(false)
     const failedCount = Object.keys(failed).length
-    setNote(failedCount ? t('{saved} saved, {failed} not saved. The fields with a message say why.', { saved, failed: failedCount }) : tn(saved, '{saved} setting saved.', '{saved} settings saved.', { saved }))
+    if (failedCount) toast(t('{saved} saved, {failed} not saved. The fields with a message say why.', { saved, failed: failedCount }), { kind: 'error' })
+    else toast(tn(saved, '{saved} setting saved.', '{saved} settings saved.', { saved }), { kind: 'ok' })
   }
   const reset = async (i: SettingItem) => {
     setBusy(true)
@@ -143,6 +165,7 @@ export function Settings() {
       update(await api.resetSetting(i.key))
       setDraft(({ [i.key]: _, ...rest }) => rest)
       setErrors(({ [i.key]: _, ...rest }) => rest)
+      toast(t('{name} is back at its default.', { name: labelOf(i.key) }), { kind: 'ok' })
     } catch (e) {
       setErrors((all) => ({ ...all, [i.key]: e }))
     } finally {
@@ -160,56 +183,69 @@ export function Settings() {
     <Row key={i.key} item={i} value={valueOf(i)} error={errors[i.key]} busy={busy}
       onInput={(v) => setDraft((d) => ({ ...d, [i.key]: v }))} onReset={() => void reset(i)} />
   )
+  const pending = (list: SettingItem[]) => list.filter((i) => draft[i.key] !== undefined && draft[i.key] !== i.value).length
 
   return (
-    <section class="page page-wide settings-page">
-      <header class="page-head">
-        <div>
-          <h1>{t('Settings')}</h1>
-          <p class="muted">{t('Most changes apply right away. Settings read at start take effect after the server restarts. Values from the environment or a file can be overridden here; Reset returns to the default.')}</p>
-        </div>
-      </header>
-      <Alert error={error} />
-      {problems.map((p) => <Alert key={p} error={p} kind="warning" />)}
-      <div class="settings-filter" role="search">
-        <label class="inline grow">{t('Find a setting')}<input type="search" value={query} onInput={(e) => setQuery(e.currentTarget.value)} placeholder={t('for example timeout or loss')} /></label>
-        <label class="inline"><input type="checkbox" checked={onlyChanged} onChange={(e) => setOnlyChanged(e.currentTarget.checked)} /> {t('Only changed settings')}</label>
+    <Page>
+      <PageHeader title={t('Settings')}
+        description={t('Most changes apply right away. Settings read at start take effect after the server restarts. Values from the environment or a file can be overridden here; Reset returns to the default.')} />
+      <div class="space-y-4">
+        <Alert error={error} />
+        {problems.map((p) => <Alert key={p} error={p} kind="warning" />)}
       </div>
-      <div class="settings-layout">
-        <nav class="settings-index" aria-label={t('Groups of settings')}>
-          <ul>{[...groups.keys()].map((g) => <li key={g}><a href={`#group-${g}`}>{titleOf(g)}</a></li>)}</ul>
+      <div class="grid items-start gap-6 lg:grid-cols-[13rem_minmax(0,1fr)]">
+        <nav class="hidden lg:sticky lg:top-4 lg:block" aria-label={t('Groups of settings')}>
+          <ul class="space-y-0.5">
+            {[...groups].map(([g, list]) => (
+              <li key={g}>
+                <a class="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-[13px] text-muted-foreground hover:bg-hover hover:text-foreground" href={`#group-${g}`}>
+                  <span class="min-w-0 flex-1 truncate">{titleOf(g)}</span>
+                  {pending(list) > 0 && <span class="size-1.5 rounded-full bg-warn" aria-label={t('Not saved yet')} />}
+                  <Count n={list.length} />
+                </a>
+              </li>
+            ))}
+          </ul>
         </nav>
-        <div>
-          {items.length > 0 && groups.size === 0 && <p class="muted">{t('No setting matches. Change the search or show all settings.')}</p>}
+        <div class="min-w-0 space-y-6 pb-24">
+          <div class="flex flex-wrap items-center gap-3" role="search">
+            <div class="relative min-w-64 flex-1">
+              <Icon name="search" class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <input type="search" class={cn(inputClass, 'pl-9')} aria-label={t('Find a setting')} value={query} onInput={(e) => setQuery(e.currentTarget.value)} placeholder={t('for example timeout or loss')} />
+            </div>
+            <Switch label={t('Only changed settings')} checked={onlyChanged} onChange={setOnlyChanged} />
+          </div>
+          {items.length > 0 && groups.size === 0 && <p class="text-muted-foreground">{t('No setting matches. Change the search or show all settings.')}</p>}
           {[...groups].map(([group, list]) => {
             const live = list.filter((i) => !i.restart)
             const atStart = list.filter((i) => i.restart)
             return (
-              <fieldset key={group} id={`group-${group}`} class="group">
-                <legend>{titleOf(group)}</legend>
-                {live.map(row)}
+              <section key={group} id={`group-${group}`} class="scroll-mt-4 overflow-hidden rounded-xl border bg-card shadow-xs" aria-labelledby={`group-${group}-title`}>
+                <h2 id={`group-${group}-title`} class="border-b bg-muted/40 px-5 py-3 text-sm font-semibold">{titleOf(group)}</h2>
+                <div class="divide-y">{live.map(row)}</div>
                 {atStart.length > 0 && (
-                  <details class="restart-settings" open={Boolean(q) || atStart.some((i) => draft[i.key] !== undefined || errors[i.key])}>
-                    <summary>{t('Read at start: {count}', { count: atStart.length })}</summary>
-                    {atStart.map(row)}
+                  <details class="group border-t" open={Boolean(q) || atStart.some((i) => draft[i.key] !== undefined || errors[i.key])}>
+                    <summary class="flex cursor-pointer list-none items-center gap-2 px-5 py-3 text-[13px] font-medium text-muted-foreground hover:text-foreground">
+                      <Icon name="right" class="size-3.5 transition-transform group-open:rotate-90" />{t('Read at start: {count}', { count: atStart.length })}
+                    </summary>
+                    <div class="divide-y border-t">{atStart.map(row)}</div>
                   </details>
                 )}
-              </fieldset>
+              </section>
             )
           })}
         </div>
       </div>
-      {(dirty.length > 0 || note) && (
-        <div class="save-bar" role="region" aria-label={t('Unsaved changes')}>
-          <span role="status">{dirty.length > 0 ? tn(dirty.length, '{count} unsaved change', '{count} unsaved changes', { count: dirty.length }) : note}</span>
-          {dirty.length > 0 && (
-            <>
-              <button type="button" onClick={() => { setDraft({}); setErrors({}); setNote('') }} disabled={busy}>{t('Discard')}</button>
-              <button type="button" class="primary" onClick={() => void saveAll()} disabled={busy}>{busy ? t('Saving…') : t('Save changes')}</button>
-            </>
-          )}
+      {dirty.length > 0 && (
+        <div class="fixed inset-x-0 bottom-4 z-30 flex justify-center px-4" role="region" aria-label={t('Unsaved changes')}>
+          <div class="flex items-center gap-3 rounded-xl border bg-popover py-2 pl-4 pr-2 shadow-lg">
+            <span class="size-2 rounded-full bg-warn" aria-hidden="true" />
+            <span role="status" class="text-[13px] font-medium">{tn(dirty.length, '{count} unsaved change', '{count} unsaved changes', { count: dirty.length })}</span>
+            <Button size="sm" variant="ghost" onClick={() => { setDraft({}); setErrors({}) }} disabled={busy}>{t('Discard')}</Button>
+            <Button size="sm" variant="default" onClick={() => void saveAll()} disabled={busy}>{busy ? t('Saving…') : t('Save changes')}</Button>
+          </div>
         </div>
       )}
-    </section>
+    </Page>
   )
 }

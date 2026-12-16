@@ -10,22 +10,22 @@ others.
 
 ## Adding a path
 
-Open **Paths** in the sidebar. The steps below add an uplink of this server; **Agent at another place** adds an agent,
-see [agents](agents.md).
+Open **Paths** in the sidebar and press **Add path** at the top right. A panel opens. The steps below add an uplink
+of this server; **Agent at another place** adds an agent, see [agents](agents.md).
 
-1. Enter a **Name**, for example `Uplink B`.
+1. Choose **Uplink of this server** and enter a **Name**, for example `Uplink B`.
 2. Enter the **Source address**: an IP address of this machine that belongs to the uplink. Empty means the operating
    system chooses, like the path Server.
 3. Press **Test path** to measure one ping round from that address to `1.1.1.1` (setting `paths.test_address`).
-4. Press **Add path**.
+4. Press **Add path** at the bottom of the panel.
 
 A path with a source address sends its packets from that address. The operating system decides which uplink carries
 them, so it has to route that address over the uplink that owns it; see [Routing per uplink](#routing-per-uplink).
 The source address of a path replaces the source address of every check that measures over it.
 
 The path **Server** belongs to Smokeping-ng. It can be renamed and given a source address, and it cannot be deleted.
-Deleting another path deletes its measurements; when checks still measure over it, the interface names how many and
-asks first. Over the API the deletion then needs `?confirm=true`.
+Deleting another path (menu **⋯** of its row, **Delete**) deletes its measurements; when checks still measure over
+it, the interface names how many and asks to type the name of the path first. Over the API the deletion then needs `?confirm=true`.
 
 ## Choosing the paths of a check
 

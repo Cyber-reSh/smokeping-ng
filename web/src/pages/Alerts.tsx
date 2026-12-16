@@ -244,18 +244,22 @@ export function Alerts() {
             <Empty title={t('No rules yet')} body={t('Without a rule nothing raises an alarm. Add one, for example for hosts that stop answering.')} />
           )}
           {rules.length > 0 && (
-            <div class="overflow-x-auto rounded-xl border bg-card shadow-xs">
+            <div class="relative overflow-x-auto rounded-xl border bg-card shadow-xs">
               <table class="w-full text-[13px]">
                 <thead class="bg-muted/60 text-xs text-muted-foreground">
-                  <tr><th class="w-14 px-4 py-2 text-left font-medium">{t('On')}</th><th class={th}>{t('Name')}</th><th class={th}>{t('Applies to')}</th><th class={th}>{t('Rule')}</th><th class="w-28"><span class="sr-only">{t('Actions')}</span></th></tr>
+                  <tr><th class="w-14 px-4 py-2 text-left font-medium">{t('On')}</th><th class={th}>{t('Rule')}</th><th class="w-28"><span class="sr-only">{t('Actions')}</span></th></tr>
                 </thead>
                 <tbody>
                   {rules.map((r) => (
                     <tr key={r.id} class={cn('border-t align-top', !r.enabled && 'text-muted-foreground')}>
                       <td class="px-4 py-3"><Switch hideLabel label={t('Active: {name}', { name: r.name })} checked={r.enabled} onChange={() => run(() => api.patchAlertRule(r.id, { enabled: !r.enabled }))} /></td>
-                      <td class="px-4 py-3 font-medium">{r.name}{!r.enabled && <span class="font-normal"> ({t('off')})</span>}</td>
-                      <td class="px-4 py-3">{scope(r)}<span class="block text-xs text-muted-foreground">{t(KINDS.find((k) => k.id === (r.checkKind ?? ''))?.label ?? r.checkKind)}</span></td>
-                      <td class="max-w-prose px-4 py-3">{r.sentence}</td>
+                      <td class="px-4 py-3">
+                        <p class="flex flex-wrap items-baseline gap-x-2">
+                          <span class="font-medium text-foreground">{r.name}</span>{!r.enabled && <span>({t('off')})</span>}
+                          <span class="text-xs text-muted-foreground">{scope(r)} · {t(KINDS.find((k) => k.id === (r.checkKind ?? ''))?.label ?? r.checkKind)}</span>
+                        </p>
+                        <p class="mt-1 max-w-prose">{r.sentence}</p>
+                      </td>
                       <td class="px-3 py-2">
                         <div class="flex justify-end gap-1">
                           <Button size="sm" onClick={() => setForm(edit(r))}>{t('Edit')}</Button>
@@ -276,17 +280,17 @@ export function Alerts() {
           <SectionTitle id="alarm-history">{t('History')}</SectionTitle>
           {loaded && events.length === 0 && <p class="text-muted-foreground">{t('Nothing has happened yet.')}</p>}
           {events.length > 0 && (
-            <div class="overflow-x-auto rounded-xl border bg-card shadow-xs">
+            <div class="relative overflow-x-auto rounded-xl border bg-card shadow-xs">
               <table class="w-full text-[13px]">
                 <thead class="bg-muted/60 text-xs text-muted-foreground">
-                  <tr><th class={th}>{t('Time')}</th><th class={th}>{t('Event')}</th><th class={th}>{t('Endpoint')}</th><th class={th}>{t('Message')}</th></tr>
+                  <tr><th class={th}>{t('Time')}</th><th class={th}>{t('Event')}</th><th class={cn(th, 'hidden md:table-cell')}>{t('Endpoint')}</th><th class={th}>{t('Message')}</th></tr>
                 </thead>
                 <tbody>
                   {events.map((e) => (
                     <tr key={e.id} class="border-t align-top">
                       <td class="whitespace-nowrap px-4 py-2.5 text-muted-foreground num">{when(e.at)}</td>
                       <td class="px-4 py-2.5"><Badge tone={e.kind === 'raised' ? 'bad' : 'ok'}>{e.kind === 'raised' ? t('Started') : t('Ended')}</Badge></td>
-                      <td class="px-4 py-2.5 font-medium">{e.targetName}</td>
+                      <td class="hidden px-4 py-2.5 font-medium md:table-cell">{e.targetName}</td>
                       <td class="max-w-prose px-4 py-2.5">
                         {e.message}
                         {e.traceId > 0 && <> <a class="whitespace-nowrap text-xs font-medium text-brand hover:underline" href={`/targets/${e.targetId}?trace=${e.traceId}`} onClick={linkClick}>{t('Show path')}</a></>}
