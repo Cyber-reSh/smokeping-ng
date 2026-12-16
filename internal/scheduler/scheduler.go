@@ -70,6 +70,8 @@ type spec struct {
 	// settings is the canonical JSON of the own settings of the check (keys sorted), so that a spec stays
 	// comparable and any change of the settings restarts the loop. Empty when the check has none.
 	settings string
+	// source is the source address of the path of a path row; empty for a check itself.
+	source string
 }
 
 // SecretOpener opens a value that the server sealed before saving it, for example the headers of an HTTP check.
@@ -239,6 +241,23 @@ func (s *Scheduler) Reload(ctx context.Context) error {
 		}
 	}
 
+	paths, err := s.st.ListPaths(ctx)
+	if err != nil {
+		return err
+	}
+	groups, err := s.st.ListPathGroups(ctx)
+	if err != nil {
+		return err
+	}
+	pathByID := make(map[int64]store.Path, len(paths))
+	for _, p := range paths {
+		pathByID[p.ID] = p
+	}
+	byID := make(map[int64]store.Check, len(checks))
+	for _, c := range checks {
+		byID[c.ID] = c
+	}
+
 	vals := s.values()
 	desired := map[int64]spec{}
 	for _, c := range checks {
@@ -246,11 +265,24 @@ func (s *Scheduler) Reload(ctx context.Context) error {
 		if !c.Enabled || !isHost {
 			continue
 		}
-		if s.probes[c.Kind] == nil {
-			s.setErr(c.ID, fmt.Sprintf("No probe is available for the check kind %q. Update Smokeping-ng or change the check.", c.Kind))
+		// A check measures from the server when its selection holds the path Server; a path row measures with
+		// the kind, settings and step of its check and the source address of its path. Agents measure their own.
+		own, source := c, ""
+		if c.ParentID != 0 {
+			parent, ok := byID[c.ParentID]
+			path, known := pathByID[c.PathID]
+			if !ok || !parent.Enabled || !known || path.Kind != store.PathServer {
+				continue
+			}
+			own, source = parent, path.SourceAddress
+		} else if !store.ServerSelected(c.Selection, groups) {
 			continue
 		}
-		desired[c.ID] = spec{kind: c.Kind, address: a, step: stepFor(c, vals), settings: canonicalSettings(c.Settings)}
+		if s.probes[own.Kind] == nil {
+			s.setErr(c.ID, fmt.Sprintf("No probe is available for the check kind %q. Update Smokeping-ng or change the check.", own.Kind))
+			continue
+		}
+		desired[c.ID] = spec{kind: own.Kind, address: a, step: stepFor(own, vals), settings: canonicalSettings(own.Settings), source: source}
 	}
 
 	s.mu.Lock()
@@ -363,10 +395,20 @@ func (s *Scheduler) loop(ctx context.Context, id int64, sp spec) {
 	}
 }
 
-// options returns the settings of one round: the own settings of the check where it has them, the global settings
-// of its kind otherwise. A change of a global setting applies from the next round on. The error is a local problem
-// (for example headers that cannot be opened), not a verdict about the target.
-func (s *Scheduler) options(kind, address string, settings map[string]any) (probe.Options, error) {
+// options builds the options of one round. A non-empty source replaces the source address of every kind: it is the
+// source address of the path the round measures over.
+func (s *Scheduler) options(kind, address string, settings map[string]any, source string) (probe.Options, error) {
+	o, err := s.kindOptions(kind, address, settings)
+	if err == nil && source != "" {
+		o.SourceAddress = source
+	}
+	return o, err
+}
+
+// kindOptions returns the settings of one round: the own settings of the check where it has them, the global
+// settings of its kind otherwise. A change of a global setting applies from the next round on. The error is a local
+// problem (for example headers that cannot be opened), not a verdict about the target.
+func (s *Scheduler) kindOptions(kind, address string, settings map[string]any) (probe.Options, error) {
 	v := s.values()
 	var o probe.Options
 	switch kind {
@@ -467,7 +509,7 @@ func (s *Scheduler) measure(ctx context.Context, id int64, sp spec, slot time.Ti
 		return
 	}
 
-	opts, err := s.options(sp.kind, sp.address, parseSettings(sp.settings))
+	opts, err := s.options(sp.kind, sp.address, parseSettings(sp.settings), sp.source)
 	if err != nil {
 		// A check that cannot be set up says nothing about the target: leave a gap and say why.
 		s.setErr(id, err.Error())

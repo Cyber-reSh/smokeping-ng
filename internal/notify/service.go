@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -29,6 +30,7 @@ type Service struct {
 	cipher *secret.Cipher
 	log    *slog.Logger
 	now    func() time.Time
+	after  func(time.Duration) <-chan time.Time // the waits of a collection; tests replace it
 
 	mu    sync.Mutex
 	vals  config.Values
@@ -41,7 +43,7 @@ func New(st *store.Store, sender Sender, c *secret.Cipher, vals config.Values, n
 	if now == nil {
 		now = time.Now
 	}
-	return &Service{st: st, sender: sender, cipher: c, vals: vals, now: now, log: slog.Default(),
+	return &Service{st: st, sender: sender, cipher: c, vals: vals, now: now, after: time.After, log: slog.Default(),
 		queue: make(chan store.AlertEvent, vals.Int("notify.queue_size"))}
 }
 
@@ -90,30 +92,101 @@ func (s *Service) Run(ctx context.Context) {
 	}
 }
 
-// collect gathers the alarms that follow first within the grouping window. A window of 0 returns first alone.
+// collect gathers the alarms that follow first within the grouping window. An alarm of a check that measures
+// several paths also waits alerts.path_settle_seconds for the alarms of the other paths, counted from the first
+// such alarm. With both at 0 it returns first alone.
 func (s *Service) collect(ctx context.Context, first store.AlertEvent) []store.AlertEvent {
 	batch := []store.AlertEvent{first}
-	window := s.values().Duration("notify.group_window_seconds")
-	if window <= 0 {
-		return batch
+	vals := s.values()
+	var windowC, settleC <-chan time.Time
+	if window := vals.Duration("notify.group_window_seconds"); window > 0 {
+		windowC = s.after(window)
 	}
-	timer := time.NewTimer(window)
-	defer timer.Stop()
-	for {
+	settle, settled := vals.Duration("alerts.path_settle_seconds"), false
+	waitForPaths := func(ev store.AlertEvent) {
+		if ev.PathGroup != 0 && settle > 0 && settleC == nil && !settled {
+			settleC = s.after(settle)
+		}
+	}
+	waitForPaths(first)
+	for windowC != nil || settleC != nil {
 		select {
 		case ev := <-s.queue:
 			batch = append(batch, ev)
-		case <-timer.C:
-			return batch
+			waitForPaths(ev)
+		case <-windowC:
+			windowC = nil
+		case <-settleC:
+			settleC, settled = nil, true
 		case <-ctx.Done():
 			return batch
 		}
 	}
+	return batch
+}
+
+// joinPaths turns the alarms of one check on several paths into one alarm per kind and rule. Its message says on
+// which paths it happened and lists the single messages below; it keeps the number of the first, for its trace.
+func joinPaths(batch []store.AlertEvent) []store.AlertEvent {
+	type key struct {
+		kind        string
+		rule, group int64
+	}
+	index := map[key]int{}
+	members := map[int][]store.AlertEvent{}
+	var out []store.AlertEvent
+	for _, ev := range batch {
+		if ev.PathGroup == 0 {
+			out = append(out, ev)
+			continue
+		}
+		k := key{ev.Kind, ev.RuleID, ev.PathGroup}
+		i, ok := index[k]
+		if !ok {
+			i = len(out)
+			index[k] = i
+			out = append(out, ev)
+		}
+		members[i] = append(members[i], ev)
+	}
+	for i, evs := range members {
+		out[i] = joinedEvent(evs)
+	}
+	return out
+}
+
+func joinedEvent(evs []store.AlertEvent) store.AlertEvent {
+	first := evs[0]
+	seen := map[string]bool{}
+	var names, lines []string
+	for _, ev := range evs {
+		if !seen[ev.PathName] {
+			seen[ev.PathName] = true
+			names = append(names, ev.PathName)
+		}
+		lines = append(lines, ev.Message)
+	}
+	sort.Slice(names, func(i, j int) bool { return strings.ToLower(names[i]) < strings.ToLower(names[j]) })
+	var head string
+	switch {
+	case len(names) >= first.PathCount:
+		head = "On every path."
+	case len(names) == 1:
+		head = "Only on path " + names[0] + "."
+	default:
+		head = "Only on paths " + strings.Join(names, ", ") + "."
+	}
+	joined := first
+	joined.TargetName = strings.TrimSuffix(first.TargetName, " via "+first.PathName)
+	joined.Message = head + "\n" + strings.Join(lines, "\n")
+	joined.PathName, joined.PathGroup = "", 0
+	return joined
 }
 
 // deliverBatch announces a collection: up to notify.group_threshold alarms of one kind one by one, more as one
 // summary message per kind.
 func (s *Service) deliverBatch(ctx context.Context, batch []store.AlertEvent) {
+	batch = joinPaths(batch)
 	var raised, cleared []store.AlertEvent
 	for _, ev := range batch {
 		if ev.Kind == store.EventRaised {

@@ -85,9 +85,15 @@ func (s *server) checkViews(r *http.Request) ([]checkView, error) {
 	for _, t := range targets {
 		address[t.ID] = t.Address
 	}
+	pc, err := s.loadPathContext(r.Context(), checks)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]checkView, 0, len(checks))
 	for _, c := range checks {
-		out = append(out, s.view(c, address[c.TargetID]))
+		if c.ParentID == 0 { // a path row shows inside its check
+			out = append(out, s.viewIn(c, address[c.TargetID], pc))
+		}
 	}
 	return out, nil
 }
@@ -178,7 +184,7 @@ func (s *server) createTarget(w http.ResponseWriter, r *http.Request, _ auth.Use
 			writeError(w, r, err)
 			return
 		}
-		made = append(made, s.view(saved, created.Address))
+		made = append(made, s.view(r.Context(), saved, created.Address))
 	}
 	s.reloadScheduler(r.Context())
 	writeJSON(w, http.StatusCreated, map[string]any{"target": created, "checks": made})
@@ -227,7 +233,7 @@ func (s *server) cloneTarget(w http.ResponseWriter, r *http.Request, _ auth.User
 	}
 	views := make([]checkView, 0, len(checks))
 	for _, c := range checks {
-		views = append(views, s.view(c, host.Address))
+		views = append(views, s.view(r.Context(), c, host.Address))
 	}
 	if rules == nil {
 		rules = []store.AlertRule{}
@@ -277,6 +283,8 @@ type patchCheckRequest struct {
 	StepSeconds *int            `json:"stepSeconds"`
 	Enabled     *bool           `json:"enabled"`
 	Settings    *map[string]any `json:"settings"`
+	// Selection replaces the paths and groups the check measures over.
+	Selection *store.PathSelection `json:"selection"`
 }
 
 // patchCheck changes the step, the switch or the own settings of a check. Settings replace the whole set
@@ -291,6 +299,19 @@ func (s *server) patchCheck(w http.ResponseWriter, r *http.Request, _ auth.User)
 	if err := decode(w, r, &req); err != nil {
 		writeError(w, r, err)
 		return
+	}
+	if existing, err := s.Store.GetCheck(r.Context(), id); err != nil {
+		writeError(w, r, err)
+		return
+	} else if existing.ParentID != 0 {
+		writeError(w, r, pathRowError())
+		return
+	}
+	if req.Selection != nil {
+		if err := s.Store.SetCheckSelection(r.Context(), id, *req.Selection); err != nil {
+			writeError(w, r, err)
+			return
+		}
 	}
 	update := store.CheckUpdate{Enabled: req.Enabled}
 	if req.StepSeconds != nil {
@@ -329,8 +350,12 @@ func (s *server) patchCheck(w http.ResponseWriter, r *http.Request, _ auth.User)
 		writeError(w, r, err)
 		return
 	}
+	if c, err = s.Store.GetCheck(r.Context(), id); err != nil {
+		writeError(w, r, err)
+		return
+	}
 	s.reloadScheduler(r.Context())
-	writeJSON(w, http.StatusOK, map[string]any{"check": s.view(c, host.Address)})
+	writeJSON(w, http.StatusOK, map[string]any{"check": s.view(r.Context(), c, host.Address)})
 }
 
 func (s *server) deleteTarget(w http.ResponseWriter, r *http.Request, _ auth.User) {
@@ -422,7 +447,7 @@ func (s *server) series(w http.ResponseWriter, r *http.Request, _ auth.User) {
 		}
 	}
 	for i := range checks {
-		if chosen == nil && checks[i].TargetID == id && checks[i].Enabled {
+		if chosen == nil && checks[i].TargetID == id && checks[i].Enabled && checks[i].ParentID == 0 {
 			chosen = &checks[i]
 		}
 	}
@@ -468,15 +493,34 @@ func (s *server) series(w http.ResponseWriter, r *http.Request, _ auth.User) {
 		return
 	}
 	lastErr, _ := s.Scheduler.LastError(chosen.ID)
-	step := chosen.StepSeconds
+	// A path row measures with the kind, settings and step of its check and the source address of its path.
+	described, pathID := *chosen, store.ServerPathID
+	if chosen.ParentID != 0 {
+		pathID = chosen.PathID
+		for _, c := range checks {
+			if c.ID == chosen.ParentID {
+				described = c
+			}
+		}
+	}
+	path, err := s.Store.GetPath(r.Context(), pathID)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	step := described.StepSeconds
 	if step <= 0 {
 		step = vals.Int("check.step_seconds")
 	}
+	probe := probeView(described, vals, step, t.Address)
+	if path.SourceAddress != "" {
+		probe["sourceAddress"] = path.SourceAddress
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"targetId": id, "checkId": chosen.ID, "bucketSeconds": series.BucketSeconds,
-		"from": from, "to": to, "points": series.Points, "lastError": lastErr,
+		"from": from, "to": to, "points": series.Points, "lastError": lastErr, "path": path.Name,
 		// What the check measures, for the legend under the graph: "20 ICMP echo pings every 30 s".
-		"probe": probeView(*chosen, vals, step, t.Address),
+		"probe": probe,
 	})
 }
 

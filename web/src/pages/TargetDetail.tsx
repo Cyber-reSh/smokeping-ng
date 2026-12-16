@@ -4,9 +4,10 @@ import { Alert } from '../components/Alert'
 import { GraphToolbar } from '../components/GraphToolbar'
 import { Checks } from '../components/Checks'
 import { Traces } from '../components/Traces'
-import { COMPARE_MAX_HOSTS } from '../defaults'
+import { COMPARE_COLORS, COMPARE_MAX_HOSTS } from '../defaults'
+import { CompareGraph } from '../components/CompareGraph'
 import { SmokeGraph } from '../components/SmokeGraph'
-import { hostsBelow } from '../graph/compare'
+import { colorAt, hostsBelow, type CompareSeries } from '../graph/compare'
 import { estimateStepSeconds } from '../graph/math'
 import { describeRange } from '../graph/range'
 import { labelOf as rangeLabel, useGraphView } from '../graph/useGraphView'
@@ -85,27 +86,54 @@ function FolderView({ target }: { target: Target }) {
 function HostView({ target }: { target: Target }) {
   const app = useApp()
   const here = `/targets/${target.id}`
-  const gv = useGraphView(here, ['check'])
+  const gv = useGraphView(here, ['check', 'path'])
   const { view, bounds, log, smoke, show } = gv
   const [data, setData] = useState<SeriesResponse | null>(null)
+  const [many, setMany] = useState<Record<number, SeriesResponse>>({})
+  const [hidden, setHidden] = useState<number[]>([])
   const [error, setError] = useState<unknown>(null)
   const hostChecks = app.checks.filter((c) => c.targetId === target.id)
   // the check named in the address, else the first active one, else any
   const named = Number(gv.params.get('check'))
   const check = hostChecks.find((c) => c.id === named) ?? hostChecks.find((c) => c.enabled) ?? hostChecks[0]
+  // A check over two or more paths shows them all in one graph, or one of them when ?path= names its row.
+  const measured = check?.paths ?? []
+  const picked = measured.find((p) => String(p.checkId) === gv.params.get('path'))
+  const all = measured.length > 1 && !picked
+  const rowId = picked?.checkId ?? measured[0]?.checkId ?? check?.id
+  const rowKey = all ? measured.map((p) => p.checkId).join(',') : String(rowId)
 
   const load = useCallback(async () => {
+    const from = new Date(bounds.from).toISOString()
+    const to = new Date(bounds.to).toISOString()
+    const points = Math.min(2000, Math.round(window.innerWidth))
     try {
-      const r = await api.series(target.id, new Date(bounds.from).toISOString(), new Date(bounds.to).toISOString(), Math.min(2000, Math.round(window.innerWidth)), check?.id)
-      setData(r)
+      if (all) {
+        const rows = await Promise.all(measured.map(async (p) => [p.checkId, await api.series(target.id, from, to, points, p.checkId)] as const))
+        setMany(Object.fromEntries(rows))
+      } else {
+        setData(await api.series(target.id, from, to, points, rowId))
+      }
       setError(null)
     } catch (e) {
       setError(e)
     }
-  }, [target.id, bounds, check?.id])
+    // rowKey stands for the rows that are drawn
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [target.id, bounds, rowKey])
 
-  useEffect(() => { setData(null) }, [target.id, check?.id])
+  useEffect(() => { setData(null); setMany({}) }, [target.id, rowKey])
   useEffect(() => { void load() }, [load])
+  const series: CompareSeries[] = all ? measured.map((p, i) => {
+    const points = many[p.checkId]?.points ?? []
+    return {
+      id: p.checkId, name: p.name, color: colorAt(i, COMPARE_COLORS), points,
+      stepMs: estimateStepSeconds(points, many[p.checkId]?.bucketSeconds || check?.stepSeconds || 30) * 1000,
+      visible: !hidden.includes(p.checkId),
+      href: `${here}?check=${check?.id ?? ''}&path=${p.checkId}`,
+    }
+  }) : []
+  const choosePath = (value: string) => gv.show(gv.view, { extra: { check: String(check?.id ?? ''), ...(value === 'all' ? {} : { path: value }) } })
 
   const stepSeconds = estimateStepSeconds(data?.points ?? [], data?.bucketSeconds || check?.stepSeconds || 30)
   const heading = describeRange(view, (id) => t('Last {range}', { range: t(rangeLabel(id)) }), (ms) => new Date(ms).toLocaleString())
@@ -120,14 +148,36 @@ function HostView({ target }: { target: Target }) {
         <Actions target={target} />
       </header>
       <Checks target={target} selectedId={check?.id} from={bounds.from} to={bounds.to} onSelect={(id) => gv.show(gv.view, { extra: { check: String(id) } })} />
-      <GraphToolbar gv={gv}>
+      <GraphToolbar gv={gv} smokeSwitch={!all}>
+        {measured.length > 1 && (
+          <label class="inline">{t('Path')}
+            <select value={all ? 'all' : String(rowId)} onChange={(e) => choosePath(e.currentTarget.value)}>
+              <option value="all">{t('All paths')}</option>
+              {measured.map((p) => <option key={p.checkId} value={String(p.checkId)}>{p.name}</option>)}
+            </select>
+          </label>
+        )}
         <a class="button" href={`/compare?hosts=${target.id}`} onClick={linkClick}>{t('Compare with other hosts')}</a>
       </GraphToolbar>
       {data?.lastError && <Alert error={t('The last measurement could not run: {reason}', { reason: data.lastError })} kind="warning" />}
       <Alert error={error} />
       <h2 class="graph-title">{heading}</h2>
-      <SmokeGraph
-        title={check && check.kind !== 'icmp' ? `${target.name} ${labelOf(check)}` : target.name}
+      {all ? (
+        <CompareGraph
+          series={series}
+          from={bounds.from}
+          to={bounds.to}
+          logScale={log}
+          rangeText={heading}
+          paths
+          onToggle={(id) => setHidden(hidden.includes(id) ? hidden.filter((x) => x !== id) : [...hidden, id])}
+          onZoom={(from, to) => show({ from, to })}
+          onZoomBy={gv.zoomBy}
+          onPan={gv.pan}
+          onReset={gv.reset}
+        />
+      ) : <SmokeGraph
+        title={[target.name, check && check.kind !== 'icmp' ? labelOf(check) : '', measured.length > 1 && picked ? t('via {path}', { path: picked.name }) : ''].filter(Boolean).join(' ')}
         rangeText={heading}
         points={data?.points ?? []}
         from={bounds.from}
@@ -141,7 +191,7 @@ function HostView({ target }: { target: Target }) {
         onZoomBy={gv.zoomBy}
         onPan={gv.pan}
         onReset={gv.reset}
-      />
+      />}
       <Traces targetId={target.id} />
     </section>
   )

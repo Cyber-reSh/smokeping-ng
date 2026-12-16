@@ -95,6 +95,26 @@ The web interface and `GET /api/v1/health` warn before it gets that far. The war
 The warning names the next step: raise `check.max_parallel` (it takes effect after a restart), lengthen
 `check.step_seconds` or remove checks.
 
+## Several uplinks
+
+A server with two or more uplinks can measure each host over every uplink at once with [paths](paths.md). Each path
+sends from an address of its uplink, so the server needs those addresses and a routing rule per address:
+
+```sh
+# Uplink B: address 192.0.2.7 on eth1, gateway 192.0.2.1
+sudo ip route add default via 192.0.2.1 dev eth1 table 102
+sudo ip rule add from 192.0.2.7 table 102
+```
+
+The single file as a service sees the addresses of the machine directly. In Docker the container needs the network of
+the host, because its own network has none of these addresses. Replace `ports:` in the Compose file with:
+
+```yaml
+    network_mode: host
+```
+
+The interface then listens on port 8080 of the host (setting `server.listen`).
+
 ## Reverse proxy
 
 Run Smokeping-ng behind a proxy such as nginx or Caddy for HTTPS. The proxy should send `X-Forwarded-Proto: https`;

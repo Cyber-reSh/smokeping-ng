@@ -33,6 +33,7 @@ type Scheduler interface {
 	Health() scheduler.Health
 	Hints(checkID int64) scheduler.Hints
 	Test(ctx context.Context, kind, address string, settings map[string]any) (scheduler.TestResult, error)
+	TestFrom(ctx context.Context, kind, address string, settings map[string]any, source string) (scheduler.TestResult, error)
 }
 
 // Alerts is the part of the alert engine the API uses: it reads rules and targets again after a change.
@@ -74,7 +75,9 @@ type server struct {
 
 // knownPaths lists the shapes of the API paths, so that a wrong method can be told from an unknown path.
 var knownPaths = []*regexp.Regexp{
-	regexp.MustCompile(`^/api/v1/(status|setup|session|health|detect|targets|settings|alerts|alert-rules|notification-channels|notification-tests|imports)$`),
+	regexp.MustCompile(`^/api/v1/(status|setup|session|health|detect|targets|settings|alerts|alert-rules|notification-channels|notification-tests|imports|paths|path-groups)$`),
+	regexp.MustCompile(`^/api/v1/paths/(\d+|test)$`),
+	regexp.MustCompile(`^/api/v1/path-groups/[^/]+$`),
 	regexp.MustCompile(`^/api/v1/imports/(preview|rrd|rrd/match)$`),
 	regexp.MustCompile(`^/api/v1/checks/(\d+|test)$`),
 	regexp.MustCompile(`^/api/v1/targets/[^/]+/checks$`),
@@ -140,6 +143,15 @@ func NewServer(d Deps) http.Handler {
 	mux.HandleFunc("PATCH /api/v1/notification-channels/{id}", s.authed(s.patchChannel))
 	mux.HandleFunc("DELETE /api/v1/notification-channels/{id}", s.authed(s.deleteChannel))
 	mux.HandleFunc("POST /api/v1/notification-tests", s.authed(s.testChannel))
+	mux.HandleFunc("GET /api/v1/paths", s.authed(s.listPaths))
+	mux.HandleFunc("POST /api/v1/paths", s.authed(s.createPath))
+	mux.HandleFunc("POST /api/v1/paths/test", s.authed(s.testPath))
+	mux.HandleFunc("PATCH /api/v1/paths/{id}", s.authed(s.patchPath))
+	mux.HandleFunc("DELETE /api/v1/paths/{id}", s.authed(s.deletePath))
+	mux.HandleFunc("GET /api/v1/path-groups", s.authed(s.listPathGroups))
+	mux.HandleFunc("POST /api/v1/path-groups", s.authed(s.createPathGroup))
+	mux.HandleFunc("PATCH /api/v1/path-groups/{id}", s.authed(s.patchPathGroup))
+	mux.HandleFunc("DELETE /api/v1/path-groups/{id}", s.authed(s.deletePathGroup))
 	mux.HandleFunc("/api/", s.apiFallback)
 	// Pages and assets take every method and refuse the wrong ones themselves; this keeps them from
 	// clashing with the method-less /api/ fallback in the mux.

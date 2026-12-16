@@ -57,6 +57,14 @@ type AlertEvent struct {
 	TargetName string    `json:"targetName"`
 	Value      float64   `json:"value"`
 	Message    string    `json:"message"`
+	// CheckID is the row that measured the alarm. It and the fields below live in memory only: the notifications
+	// and the trace of the alarm need them, the history does not keep them.
+	CheckID int64 `json:"checkId,omitempty"`
+	// PathName is the path of the row; PathGroup is the check of the row when it measures two or more paths, so
+	// that the alarms of one check can be sent as one message; PathCount is the number of those paths.
+	PathName  string `json:"-"`
+	PathGroup int64  `json:"-"`
+	PathCount int    `json:"-"`
 }
 
 const ruleColumns = "id, name, COALESCE(target_id, 0), metric, raise_above, raise_rounds, clear_below, clear_rounds, enabled, check_kind, created_at"
