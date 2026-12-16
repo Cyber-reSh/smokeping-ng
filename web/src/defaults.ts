@@ -18,7 +18,7 @@ export const RANGES: Array<{ id: string; label: string; short: string; hours: nu
 /** Share of a folder row at its top and bottom edge where a dragged item lands before or after it; between them it lands inside. */
 export const DROP_EDGE_SHARE = 0.3
 
-/** Screens up to this width get the compact graph toolbar; matches the narrow breakpoint of styles.css. */
+/** Screens up to this width get the compact graph toolbar (the sm breakpoint of Tailwind, 40rem). */
 export const NARROW_QUERY = '(max-width: 40rem)'
 
 /** The shortest range the graph can zoom in to, in seconds. */
@@ -123,3 +123,15 @@ export const CHECK_PRESETS: Array<{ id: string; label: string; fields: Record<st
     },
   },
 ]
+
+/** Seconds a toast that reports success or a note stays visible; error toasts stay until closed. */
+export const TOAST_SECONDS = 5
+
+/** Most entries the command palette lists per group. */
+export const PALETTE_RESULTS = 8
+
+/** Key in the browser storage that remembers which folders of the tree are folded. */
+export const TREE_CLOSED_KEY = 'spng-tree-closed'
+
+/** Key in the browser storage that remembers the chosen theme: light, dark or empty for the system. */
+export const THEME_KEY = 'spng-theme'

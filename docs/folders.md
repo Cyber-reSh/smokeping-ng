@@ -40,7 +40,8 @@ Open the folder and use **Add check** under **Checks for every host in this fold
 host. The test button is missing, because a folder has no address of its own; test the check on one of its hosts.
 
 The row of a folder check has no graph and says on how many hosts it measures. **Edit** changes the check for every
-host at once, **Active** switches it off or on for all of them, **Delete** removes it from the folder.
+host at once, **Active** switches it off or on for all of them, **Delete** in its menu **⋯** removes it from the
+folder.
 
 ## On the host
 

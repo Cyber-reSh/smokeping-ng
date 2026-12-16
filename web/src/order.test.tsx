@@ -1,7 +1,7 @@
 import { cleanup, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from './App'
-import { prepare, serve, type Call } from './test-api'
+import { pick, prepare, serve, type Call } from './test-api'
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
 
@@ -86,7 +86,7 @@ describe('folders and their order', () => {
     prepare('/targets/2')
     serveTree()
     render(<App />)
-    fireEvent.click(await screen.findByRole('button', { name: 'New subfolder' }))
+    await pick('Add', 'New subfolder')
     const dialog = await screen.findByRole('dialog', { name: 'New folder' })
     expect((within(dialog).getByLabelText('Inside') as HTMLSelectElement).value).toBe('2')
   })
@@ -96,9 +96,9 @@ describe('folders and their order', () => {
     const calls = serveTree()
     render(<App />)
     await screen.findByRole('heading', { name: 'Office' })
-    fireEvent.click(screen.getByRole('button', { name: 'Move up' }))
+    await pick('More actions for Office', 'Move up')
     await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ index: 0 }))
-    fireEvent.click(screen.getByRole('button', { name: 'Move down' }))
+    await pick('More actions for Office', 'Move down')
     await waitFor(() => expect(calls.filter((c) => c.method === 'PATCH').at(-1)?.body).toEqual({ index: 2 }))
   })
 
@@ -107,7 +107,8 @@ describe('folders and their order', () => {
     serveTree()
     render(<App />)
     await screen.findByRole('heading', { name: 'Zulu' })
-    expect((screen.getByRole('button', { name: 'Move up' }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'More actions for Zulu' }))
+    expect((screen.getByRole('menuitem', { name: 'Move up' }) as HTMLButtonElement).disabled).toBe(true)
   })
 
   it('drops a host into a folder of the tree', async () => {

@@ -1,11 +1,24 @@
-import { useState } from 'preact/hooks'
+import { useEffect, useMemo, useState } from 'preact/hooks'
 import type { ActiveAlert, Check, Target } from '../api'
-import { DROP_EDGE_SHARE } from '../defaults'
+import { DROP_EDGE_SHARE, TREE_CLOSED_KEY } from '../defaults'
 import { linkClick } from '../router'
 import { childrenOf, isWithin } from '../state'
 import { Icon } from './Icon'
 import { t } from '../i18n'
-import { hostLabel, LEGEND_STATES, stateHelp, stateName, summarize, type HostState } from '../status'
+import { hostLabel, LEGEND_STATES, stateHelp, stateName, summarize, worst, type HostState } from '../status'
+import { cn } from '../ui/Button'
+import { Dot, TONE_TEXT, type Tone } from '../ui/Controls'
+import { inputClass } from '../ui/Feedback'
+
+/** The tone of the interface for a state of a host. */
+export function toneOf(s: HostState): Tone {
+  switch (s) {
+    case 'ok': return 'ok'
+    case 'degraded': return 'warn'
+    case 'down': case 'error': return 'bad'
+    default: return 'none'
+  }
+}
 
 interface Props {
   targets: Target[]
@@ -30,32 +43,52 @@ function zoneOf(el: Element, clientY: number, folder: boolean): Zone {
   return 'into'
 }
 
-/** The colored mark of a state; the words go to screen readers or stand next to it. */
+/** The coloured mark of a state; the words go to screen readers or stand next to it. */
 export function StateDot({ state, label }: { state: HostState; label?: string }) {
-  return <span class={`dot dot-${state}`} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : 'true'} />
+  return <Dot tone={toneOf(state)} label={label} state={state} />
 }
 
-/** The state as a word on its color, with the dot; for lists where the reader scans for problems. */
+/** The state as a word with its dot, for lists where the reader scans for problems. */
 export function StateBadge({ state }: { state: HostState }) {
-  return <span class={`state-badge state-${state}`}><span class={`dot dot-${state}`} aria-hidden="true" />{stateName(state)}</span>
+  const tone = toneOf(state)
+  return (
+    <span class={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium',
+      tone === 'ok' ? 'border-ok/25 bg-ok-soft' : tone === 'warn' ? 'border-warn/25 bg-warn-soft' : tone === 'bad' ? 'border-bad/25 bg-bad-soft' : 'bg-muted', TONE_TEXT[tone])}>
+      <StateDot state={state} />{stateName(state)}
+    </span>
+  )
 }
 
-/** What the colors of the marks mean. */
+/** What the colours of the marks mean. */
 export function StateLegend() {
   return (
-    <details class="state-legend">
-      <summary>{t('What the colors mean')}</summary>
-      <ul>
-        {LEGEND_STATES.map((s) => <li key={s}><StateDot state={s} /><span><strong>{stateName(s)}</strong> {stateHelp(s)}</span></li>)}
+    <details class="group mx-2 mt-2 text-xs text-muted-foreground">
+      <summary class="cursor-pointer list-none rounded px-2 py-1 hover:text-foreground">{t('What the colors mean')}</summary>
+      <ul class="mt-1 space-y-1.5 px-2 pb-2">
+        {LEGEND_STATES.map((s) => <li key={s} class="flex gap-2"><StateDot state={s} /><span class="-mt-1"><strong class="font-medium text-foreground">{stateName(s)}</strong> {stateHelp(s)}</span></li>)}
       </ul>
     </details>
   )
 }
 
-/** Folders and hosts as a nested list. Every host carries the mark of its state, an alarm a second marker. */
+function readClosed(): Set<number> {
+  try { return new Set((JSON.parse(localStorage.getItem(TREE_CLOSED_KEY) ?? '[]') as number[]).filter(Number.isFinite)) } catch { return new Set() }
+}
+
+/** Folders and hosts as a tree with a filter. Folders fold away, rows can be dragged, arrow keys move between rows. */
 export function Tree({ targets, checks, alarms = [], selected, stepSeconds = 30, onPlace }: Props) {
   const [dragging, setDragging] = useState(0)
   const [hint, setHint] = useState<{ id: number; zone: Zone } | null>(null)
+  const [closed, setClosed] = useState(readClosed)
+  const [filter, setFilter] = useState('')
+  useEffect(() => { try { localStorage.setItem(TREE_CLOSED_KEY, JSON.stringify([...closed])) } catch { /* private mode keeps it for this page */ } }, [closed])
+  const toggle = (id: number, open?: boolean) => setClosed((c) => {
+    const n = new Set(c)
+    if (open ?? n.has(id)) n.delete(id)
+    else n.add(id)
+    return n
+  })
+
   // The place a drop on row x at zone means, or null where the item cannot go (onto itself or into itself).
   const placement = (moved: number, x: Target, zone: Zone): { parentId: number; index: number } | null => {
     const parentId = zone === 'into' ? x.id : x.parentId
@@ -66,8 +99,7 @@ export function Tree({ targets, checks, alarms = [], selected, stepSeconds = 30,
     return { parentId, index: zone === 'before' ? at : at + 1 }
   }
   const movedOf = (e: DragEvent) => Number(e.dataTransfer?.getData('text/plain')) || dragging
-  // Drag and drop on the rows of the tree; the menu of an item page offers the same with buttons.
-  const dnd = (x: Target) => (onPlace ? {
+  const dnd = (x: Target) => (onPlace && !filter ? {
     draggable: true,
     onDragStart: (e: DragEvent) => {
       e.dataTransfer?.setData('text/plain', String(x.id))
@@ -92,37 +124,68 @@ export function Tree({ targets, checks, alarms = [], selected, stepSeconds = 30,
       if (place) onPlace(moved, place.parentId, place.index)
     },
   } : {})
-  const dropClass = (x: Target) => [dragging === x.id ? 'dragging' : '', hint?.id === x.id ? `drop-${hint.zone}` : ''].filter(Boolean).join(' ')
+
+  const byId = useMemo(() => new Map(targets.map((x) => [x.id, x])), [targets])
   // A host with an alarm and every folder above it carry a marker.
-  const byId = new Map(targets.map((x) => [x.id, x]))
   const alarming = new Set<number>()
   for (const a of alarms) for (let cur = byId.get(a.targetId); cur; cur = cur.parentId ? byId.get(cur.parentId) : undefined) alarming.add(cur.id)
-  const marker = (id: number) => alarming.has(id) && <span class="badge badge-bad badge-icon" role="img" aria-label={t('Alarm active')}><Icon name="alarms" /></span>
-  const render = (parent: number) => {
-    const items = childrenOf(targets, parent)
+  const states = new Map(targets.filter((x) => x.kind === 'host').map((x) => [x.id, summarize(checks, x.id)]))
+  const below = (id: number): Target[] => childrenOf(targets, id).flatMap((c) => (c.kind === 'folder' ? below(c.id) : [c]))
+  // With a filter only matching hosts and the folders that lead to them stay, all open.
+  const q = filter.trim().toLowerCase()
+  const keep = new Set<number>()
+  if (q) {
+    for (const x of targets) {
+      if (x.kind !== 'host' || !(`${x.name} ${x.address}`.toLowerCase().includes(q))) continue
+      for (let cur: Target | undefined = x; cur; cur = cur.parentId ? byId.get(cur.parentId) : undefined) keep.add(cur.id)
+    }
+  }
+  const marker = (id: number) => alarming.has(id) && <span class="ml-auto inline-flex text-bad" role="img" aria-label={t('Alarm active')}><Icon name="alarms" class="size-3.5" /></span>
+
+  const rowClass = (x: Target, on: boolean) => cn(
+    'flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-[13px] outline-none',
+    on ? 'bg-hover font-medium text-foreground' : 'text-muted-foreground hover:bg-hover hover:text-foreground',
+    dragging === x.id && 'opacity-50',
+    hint?.id === x.id && (hint.zone === 'into' ? 'ring-2 ring-ring' : hint.zone === 'before' ? 'shadow-[inset_0_2px_0_var(--ring)]' : 'shadow-[inset_0_-2px_0_var(--ring)]'),
+  )
+
+  const render = (parent: number, depth: number) => {
+    const items = childrenOf(targets, parent).filter((x) => !q || keep.has(x.id))
     if (items.length === 0) return null
     return (
-      <ul class="tree">
+      <ul role={depth === 0 ? undefined : 'group'} class={cn(depth > 0 && 'ml-3.5 border-l pl-1.5')}>
         {items.map((x) => {
           if (x.kind === 'folder') {
+            const open = Boolean(q) || !closed.has(x.id)
+            const hosts = below(x.id)
+            const state = worst(hosts.map((h) => states.get(h.id)?.state ?? 'nodata'))
             return (
               <li key={x.id}>
-                <details open>
-                  <summary>
-                    <a href={`/targets/${x.id}`} onClick={linkClick} class={dropClass(x) || undefined} aria-current={selected === x.id ? 'page' : undefined} {...dnd(x)}>{x.name}</a>
+                <div class="flex items-center">
+                  <button type="button" class="grid size-6 shrink-0 place-items-center rounded text-muted-foreground hover:bg-hover" tabIndex={-1}
+                    aria-expanded={open} aria-label={open ? t('Fold {name}', { name: x.name }) : t('Unfold {name}', { name: x.name })} onClick={() => toggle(x.id)}>
+                    <Icon name={open ? 'down' : 'right'} class="size-3.5" />
+                  </button>
+                  <a href={`/targets/${x.id}`} onClick={linkClick} data-tree-row={x.id} data-folder="" aria-expanded={open}
+                    class={rowClass(x, selected === x.id)} aria-current={selected === x.id ? 'page' : undefined} title={x.name} {...dnd(x)}>
+                    {hosts.length > 0 && <StateDot state={state} />}
+                    <span class="truncate">{x.name}</span>
                     {marker(x.id)}
-                  </summary>
-                  {render(x.id)}
-                </details>
+                  </a>
+                  <span class="w-6 shrink-0 text-right text-[11px] text-muted-foreground num" aria-hidden="true">{hosts.length}</span>
+                </div>
+                {open && render(x.id, depth + 1)}
               </li>
             )
           }
-          const summary = summarize(checks, x.id)
+          const summary = states.get(x.id) ?? summarize(checks, x.id)
+          const label = hostLabel(summary, stepSeconds)
           return (
-            <li key={x.id}>
-              <a href={`/targets/${x.id}`} onClick={linkClick} class={`host ${dropClass(x)}`.trim()} {...dnd(x)} aria-current={selected === x.id ? 'page' : undefined} title={hostLabel(summary, stepSeconds)}>
-                <StateDot state={summary.state} label={hostLabel(summary, stepSeconds)} />
-                {x.name}
+            <li key={x.id} class={depth === 0 ? 'pl-6' : ''}>
+              <a href={`/targets/${x.id}`} onClick={linkClick} data-tree-row={x.id} class={rowClass(x, selected === x.id)} {...dnd(x)}
+                aria-current={selected === x.id ? 'page' : undefined} title={`${x.name} · ${label}`}>
+                <StateDot state={summary.state} label={label} />
+                <span class="truncate">{x.name}</span>
                 {marker(x.id)}
               </a>
             </li>
@@ -131,6 +194,38 @@ export function Tree({ targets, checks, alarms = [], selected, stepSeconds = 30,
       </ul>
     )
   }
-  if (targets.length === 0) return <p class="muted tree-empty">{t('Nothing is monitored yet.')}</p>
-  return <nav aria-label={t('Monitored endpoints')}>{render(0)}</nav>
+
+  // Up and down move between visible rows; left folds a folder or goes to its parent, right unfolds.
+  const keys = (e: KeyboardEvent) => {
+    const el = e.target as HTMLElement
+    const id = Number(el.dataset.treeRow)
+    if (!id || !['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return
+    const rows = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('[data-tree-row]')]
+    const i = rows.indexOf(el)
+    const x = byId.get(id)
+    e.preventDefault()
+    if (e.key === 'ArrowDown') rows[i + 1]?.focus()
+    else if (e.key === 'ArrowUp') rows[i - 1]?.focus()
+    else if (e.key === 'Home') rows[0]?.focus()
+    else if (e.key === 'End') rows.at(-1)?.focus()
+    else if (e.key === 'ArrowRight' && x?.kind === 'folder') { if (closed.has(id)) toggle(id, true); else rows[i + 1]?.focus() }
+    else if (e.key === 'ArrowLeft') {
+      if (x?.kind === 'folder' && !closed.has(id) && !q) toggle(id, false)
+      else if (x?.parentId) rows.find((r) => Number(r.dataset.treeRow) === x.parentId)?.focus()
+    }
+  }
+
+  if (targets.length === 0) return <p class="px-4 py-2 text-[13px] text-muted-foreground">{t('Nothing is monitored yet.')}</p>
+  const tree = render(0, 0)
+  return (
+    <div class="space-y-1.5">
+      <div class="px-2">
+        <input type="search" class={cn(inputClass, 'h-8 text-[13px]')} placeholder={t('Filter hosts')} aria-label={t('Filter hosts')}
+          value={filter} onInput={(e) => setFilter(e.currentTarget.value)} />
+      </div>
+      <nav aria-label={t('Monitored endpoints')} class="px-2" onKeyDown={keys}>
+        {tree ?? <p class="px-2 py-1 text-[13px] text-muted-foreground">{t('No host matches "{text}".', { text: filter.trim() })}</p>}
+      </nav>
+    </div>
+  )
 }

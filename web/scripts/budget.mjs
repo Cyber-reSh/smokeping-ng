@@ -1,5 +1,5 @@
-// Prüft nach dem Build die gepackte Größe von CSS und JavaScript gegen das Budget der Oberfläche.
-// Die Grenzen kommen aus der Umgebung (SPNG_BUDGET_CSS_KB, SPNG_BUDGET_JS_KB) oder den Vorgaben unten.
+// Checks after the build that the gzipped CSS and JavaScript stay within the budget of the interface.
+// The limits come from the environment (SPNG_BUDGET_CSS_KB, SPNG_BUDGET_JS_KB) or the defaults below.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
@@ -20,7 +20,7 @@ function limit(name, fallback) {
 
 const dir = process.argv[2] ?? 'dist'
 const index = readFileSync(join(dir, 'index.html'), 'utf8')
-// Es zählen nur die Dateien, die index.html lädt; ältere Builds können weitere Dateien in dist/assets hinterlassen.
+// Only the files index.html loads count; older builds can leave other files in dist/assets.
 const used = [...index.matchAll(/(?:src|href)="\/?(assets\/[^"]+\.(?:css|js))"/g)].map((m) => m[1])
 const sums = { css: 0, js: 0 }
 for (const file of used) {

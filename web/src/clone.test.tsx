@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from './App'
-import { host, https, ping, prepare, serve, type Call } from './test-api'
+import { host, https, pick, ping, prepare, serve, type Call } from './test-api'
 
 const targets = [
   ...host,
@@ -29,7 +29,7 @@ function serveClone(checks: Array<Record<string, unknown>>, answer?: (c: Call) =
 }
 
 beforeEach(() => {
-  prepare()
+  prepare('/targets/2?tab=checks')
   HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', '') }
   HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); this.dispatchEvent(new Event('close')) }
 })
@@ -41,7 +41,7 @@ afterEach(() => {
 })
 
 const cloneHost = async () => {
-  fireEvent.click(await screen.findByRole('button', { name: 'Clone host' }))
+  await pick('More actions for router', 'Clone host')
   return screen.findByRole('dialog', { name: 'Clone host' })
 }
 
@@ -74,15 +74,17 @@ describe('cloning a host', () => {
     serveClone([ping])
     prepare('/targets/4')
     render(<App />)
-    await screen.findByRole('button', { name: 'Rename' })
-    expect(screen.queryByRole('button', { name: 'Clone host' })).toBeNull()
+    fireEvent.click(await screen.findByRole('button', { name: /More actions for/ }))
+    await screen.findByRole('menuitem', { name: 'Rename' })
+    expect(screen.queryByRole('menuitem', { name: 'Clone host' })).toBeNull()
   })
 })
 
 describe('cloning a check', () => {
   const secret = { ...https, settings: { scheme: 'https', path: '/health', headers: ['X-Key: ••••••'] } }
   const openCopy = async () => {
-    fireEvent.click(within(await screen.findByRole('article', { name: 'HTTPS /health' })).getByRole('button', { name: 'Clone' }))
+    await screen.findByRole('article', { name: 'HTTPS /health' })
+    await pick('More actions for HTTPS /health', 'Clone')
     return screen.findByRole('form', { name: 'Check settings' })
   }
 
@@ -90,7 +92,7 @@ describe('cloning a check', () => {
     const calls = serveClone([secret])
     render(<App />)
     const form = await openCopy()
-    expect(within(form).getByText('Copy of HTTPS /health')).toBeTruthy()
+    expect(screen.getByRole('dialog', { name: 'Copy of HTTPS /health' })).toBeTruthy()
     expect((within(form).getByLabelText('Path') as HTMLInputElement).value).toBe('/health')
     fireEvent.change(within(form).getByLabelText('Host'), { target: { value: '3' } })
     fireEvent.click(within(form).getByRole('button', { name: 'Save check' }))

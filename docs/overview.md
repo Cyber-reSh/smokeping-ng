@@ -2,8 +2,9 @@
 
 States from loss and round-trip time exist since version @@VERSION@@.
 
-Every host, check and path shows a state. The start page lists the hosts with problems first, and a folder page
-shows its hosts as lines with a small smoke graph, the worst on top.
+Every host, check and path shows a state. The start page lists the hosts with problems first, as larger tiles, then
+the hosts that answer cleanly and those without data. Every tile shows the state, the median, the loss and a small
+graph of the chosen range. A folder page shows its hosts the same way, the worst on top.
 
 ## The states
 
@@ -24,11 +25,26 @@ A host takes the worst state of its checks and paths. A folder takes the worst s
 
 ## The interface
 
-The sidebar on the left holds the pages (Overview, Compare, Paths, Alarms, Settings), **Add endpoint**, the import and
-the tree of endpoints with their marks. On a phone it opens with the menu button; the bar at the top also shows the
-number of active alarms. A host or folder page names its place above the title, with links to the overview and to
-each folder above it. On a phone the graph toolbar shows the ranges as `3 h`, `30 h`, `10 d` and `360 d`; custom
-range, logarithmic scale and the link of the graph sit in its menu **…**.
+The sidebar on the left holds the search, the pages (Overview, Compare, Paths, Alarms, Settings), buttons for a new
+endpoint, a new folder and the import, and the tree of endpoints with their marks. The field **Filter hosts** narrows
+the tree; the arrow keys move through it. On a phone the sidebar opens with the menu button; the bar at the top also
+shows the number of active alarms.
+
+- **Search.** `Ctrl K` (or `Cmd K`) opens the search over hosts, folders, pages and actions. `?` lists all keys.
+- **Overview.** The chips at the top show the hosts of one state (`?state=down`, `degraded`, `ok`, `quiet`), the
+  buttons next to them choose the range of the small graphs (`?range=`). Both stay in the link.
+- **Host page.** The place above the title links to the overview and to each folder above it. The tabs **Graph**,
+  **Checks**, **Paths** and **Traces** keep their choice in the link (`?tab=checks`); **Compare** and the menu **⋯**
+  with rename, move, clone and delete sit at the top right.
+- **Forms.** Short tasks open as a dialog, longer forms (a new endpoint, a check, a rule, a channel, a path) as a
+  panel from the right. Escape closes them.
+- **Confirmations.** Deleting asks in a dialog that names what goes. Deleting a folder with hosts or a path with
+  measurements asks to type its name first.
+- **Messages.** A short note at the bottom right confirms a saved change or a copied link and closes itself after
+  `TOAST_SECONDS` (in `web/src/defaults.ts`).
+
+On a phone the graph toolbar shows the ranges as `3 h`, `30 h`, `10 d` and `360 d` and wraps its other tools onto a
+second line.
 
 ## Settings
 
@@ -42,8 +58,10 @@ The state is computed from the newest rounds of a check. These settings decide i
 | `status.slow_median_ms` | 0 | Median round-trip time in milliseconds above which an endpoint counts as degraded. 0 switches this off. |
 | `status.stale_steps` | 3 | An endpoint whose newest round is older than this many measuring steps shows no data. |
 
-The settings page shows every setting with a readable name and its key, finds settings by name, key or help text and
-saves all changes with one button. Settings that are read at start sit folded in their group.
+The settings page shows every setting with a readable name and its key, grouped as in the list on its left. It finds
+settings by name, key or help text, and the switch **Only changed settings** hides the defaults. Changed fields are
+marked until they are saved; the bar at the bottom saves all changes with one button or discards them. **Reset**
+returns a setting to its default. Settings that are read at start sit folded in their group.
 
 ## The API
 

@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from './App'
+import { pick } from './test-api'
 
 class FakeResizeObserver { observe() {} disconnect() {} unobserve() {} }
 
@@ -197,8 +198,8 @@ describe('ways into the import', () => {
     serve()
     history.pushState(null, '', '/targets/1')
     render(<App />)
-    const link = await screen.findByRole('link', { name: 'Import hosts here' })
-    expect(link.getAttribute('href')).toBe('/import?folder=1')
+    await pick('Add', 'Import hosts here')
+    await waitFor(() => expect(location.pathname + location.search).toBe('/import?folder=1'))
     expect(within(document.body).getByRole('link', { name: 'Import many hosts' })).toBeTruthy()
   })
 })

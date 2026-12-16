@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from './App'
 import { CARD_GRAPH_POINTS } from './defaults'
-import { ping, prepare, serve, type Call } from './test-api'
+import { answer, pick, ping, prepare, serve, type Call } from './test-api'
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
 
@@ -38,7 +38,7 @@ function servePaths(checks: Array<Record<string, unknown>>, answer?: (c: Call) =
   })
 }
 
-beforeEach(() => prepare())
+beforeEach(() => prepare('/targets/2?tab=checks'))
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
@@ -51,6 +51,7 @@ describe('the paths page', () => {
     prepare('/paths')
     const calls = servePaths([ping])
     render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Add path' }))
     const form = await screen.findByRole('form', { name: 'Add path' })
     fireEvent.input(within(form).getByLabelText('Name'), { target: { value: 'Uplink C' } })
     fireEvent.input(within(form).getByLabelText('Source address'), { target: { value: '192.0.2.8' } })
@@ -63,6 +64,7 @@ describe('the paths page', () => {
     prepare('/paths')
     const calls = servePaths([ping])
     render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Add path' }))
     const form = await screen.findByRole('form', { name: 'Add path' })
     fireEvent.input(within(form).getByLabelText('Source address'), { target: { value: '192.0.2.8' } })
     fireEvent.click(within(form).getByRole('button', { name: 'Test path' }))
@@ -73,13 +75,13 @@ describe('the paths page', () => {
   it('asks before deleting a path that measures checks and sends confirm', async () => {
     prepare('/paths')
     const calls = servePaths([ping])
-    const asked = vi.spyOn(window, 'confirm').mockReturnValue(true)
     render(<App />)
-    const row = await screen.findByRole('listitem', { name: 'Uplink B' })
-    fireEvent.click(within(row).getByRole('button', { name: 'Delete' }))
-    expect(asked.mock.calls[0]?.[0]).toContain('It measures 1 checks')
+    await screen.findByRole('listitem', { name: 'Uplink B' })
+    await pick('More actions for Uplink B', 'Delete')
+    expect((await screen.findByRole('dialog', { name: 'Delete the path "Uplink B"?' })).textContent).toContain('It measures 1 checks')
+    await answer(true)
     await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.url.endsWith('/paths/2?confirm=true'))).toBe(true))
-    expect(within(await screen.findByRole('listitem', { name: 'Server' })).queryByRole('button', { name: 'Delete' })).toBeNull()
+    expect(within(await screen.findByRole('listitem', { name: 'Server' })).queryByRole('button', { name: /More actions/ })).toBeNull()
   })
 
   it('shows the members of a group as ticks and saves a change', async () => {
@@ -132,6 +134,7 @@ describe('paths of a check', () => {
   })
 
   it('draws every path in one graph and opens one path on request', async () => {
+    prepare('/targets/2')
     const calls = servePaths([multi])
     render(<App />)
     const choice = await screen.findByLabelText('Path') as HTMLSelectElement
