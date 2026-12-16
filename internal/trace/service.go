@@ -66,6 +66,14 @@ type Service struct {
 	running int
 	last    map[hostPath]time.Time  // the latest automatic trace per host and path
 	pending map[int64]chan struct{} // alarm number to a channel that closes when its trace is saved or dropped
+	agents  func(path int64) Tracer // measures from the agent of a path; nil when agents are not wired
+}
+
+// SetAgentTracers sets where the traces of agent paths run: f returns a Tracer that asks the agent of the path.
+func (s *Service) SetAgentTracers(f func(path int64) Tracer) {
+	s.mu.Lock()
+	s.agents = f
+	s.mu.Unlock()
 }
 
 // NewService creates the service. Call Close when the program stops.
@@ -145,7 +153,7 @@ func (s *Service) OnAlarm(ev store.AlertEvent) {
 	}
 	path, ok := s.pathOf(ev.CheckID)
 	if !ok {
-		return // an agent measures this path; the server cannot trace from there
+		return // an agent measures this path and agents are not wired
 	}
 	now := s.now()
 	key := hostPath{ev.TargetID, path.ID}
@@ -165,7 +173,7 @@ func (s *Service) OnAlarm(ev store.AlertEvent) {
 type hostPath struct{ target, path int64 }
 
 // pathOf returns the path of the row that raised an alarm: the path Server for a check itself or when the row is
-// unknown. It reports false for a path that an agent measures.
+// unknown. It reports false for a path that an agent measures while agents are not wired.
 func (s *Service) pathOf(checkID int64) (store.Path, bool) {
 	ctx := s.root
 	id := store.ServerPathID
@@ -178,7 +186,10 @@ func (s *Service) pathOf(checkID int64) (store.Path, bool) {
 	if err != nil {
 		return store.Path{ID: store.ServerPathID}, true
 	}
-	return p, p.Kind == store.PathServer
+	s.mu.Lock()
+	agents := s.agents
+	s.mu.Unlock()
+	return p, p.Kind == store.PathServer || agents != nil
 }
 
 func (s *Service) alarmTrace(ev store.AlertEvent, path store.Path, done chan struct{}) {
@@ -277,9 +288,20 @@ func (s *Service) measure(ctx context.Context, targetID int64, path store.Path, 
 	if path.SourceAddress != "" {
 		opts.SourceAddress = path.SourceAddress
 	}
-	tctx, cancel := context.WithTimeout(ctx, time.Duration(opts.MaxHops+1)*opts.Timeout)
+	tracer, limit := s.t, time.Duration(opts.MaxHops+1)*opts.Timeout
+	if path.Kind == store.PathAgent {
+		s.mu.Lock()
+		agents := s.agents
+		s.mu.Unlock()
+		if agents == nil {
+			return Record{}, ErrDisabled
+		}
+		// The agent picks the trace up with its next question, so the wait grows by that interval.
+		tracer, limit = agents(path.ID), limit+s.values().Duration("agent.poll_seconds")+s.values().Duration("agent.push_seconds")
+	}
+	tctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
-	res, terr := s.t.Trace(tctx, tg.Address, opts)
+	res, terr := tracer.Trace(tctx, tg.Address, opts)
 	if ctx.Err() != nil {
 		return Record{}, ctx.Err()
 	}
