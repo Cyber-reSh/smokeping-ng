@@ -90,3 +90,28 @@ func asAppErr(err error, target **apperr.Error) bool {
 	}
 	return ok
 }
+
+func TestThePauseAfterARefusalCannotBeSwitchedOff(t *testing.T) {
+	for _, v := range []string{"0", "4"} {
+		if err := Validate("probe.mail.pause_after_refusal_minutes", v); err == nil {
+			t.Errorf("a pause of %s minutes must be refused: a check without a pause could try passwords", v)
+		}
+	}
+	for _, v := range []string{"5", "30", "1440"} {
+		if err := Validate("probe.mail.pause_after_refusal_minutes", v); err != nil {
+			t.Errorf("a pause of %s minutes is fine: %v", v, err)
+		}
+	}
+}
+
+func TestDeniedNetworksAreCIDRs(t *testing.T) {
+	if err := Validate("target.denied_networks", "127.0.0.1"); err == nil {
+		t.Error("an address without prefix length must be refused")
+	}
+	def, _ := Lookup("target.denied_networks")
+	for _, v := range []string{"", "10.0.0.0/8, fd00::/8", def.Default} {
+		if err := Validate("target.denied_networks", v); err != nil {
+			t.Errorf("%q must be accepted: %v", v, err)
+		}
+	}
+}

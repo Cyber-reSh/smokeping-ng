@@ -35,6 +35,8 @@ type Options struct {
 	PingProbes []string
 	// AllowedNetworks is the setting target.allowed_networks; IP addresses outside are refused.
 	AllowedNetworks []string
+	// DeniedNetworks is the setting target.denied_networks; IP addresses inside are refused.
+	DeniedNetworks []string
 }
 
 // Entry is one host to create: below the folders in Path, with a name and an address (a normalized host name or IP).
@@ -123,14 +125,8 @@ func checkEntries(res *Result, o Options) {
 			res.Issues = append(res.Issues, Issue{Line: e.Line, Level: LevelError, Text: msg})
 			continue
 		}
-		ok, err := detect.AddressAllowed(e.Address, o.AllowedNetworks)
-		if err != nil {
+		if err := detect.AddressRefusal(e.Address, o.AllowedNetworks, o.DeniedNetworks); err != nil {
 			res.Issues = append(res.Issues, Issue{Line: e.Line, Level: LevelError, Text: err.Error()})
-			continue
-		}
-		if !ok {
-			res.Issues = append(res.Issues, Issue{Line: e.Line, Level: LevelError,
-				Text: fmt.Sprintf("%s lies outside the networks Smokeping-ng may monitor. An administrator can allow the network in the setting target.allowed_networks.", e.Address)})
 			continue
 		}
 		key := strings.ToLower(strings.Join(append(append([]string{}, e.Path...), e.Name), "\x00"))

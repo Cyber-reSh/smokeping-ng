@@ -234,3 +234,18 @@ func TestLoopbackIPv6(t *testing.T) {
 		t.Skipf("IPv6 loopback ping is not available here: %v (answers %d)", err, len(res.RTTs))
 	}
 }
+
+func TestRunAppliesTheGuardBeforeTheFirstPacket(t *testing.T) {
+	conn := newEchoConn(nil)
+	opts := fastOpts(3)
+	opts.Guard, _ = TargetGuard(nil, []string{"127.0.0.0/8"})
+	listened := false
+	p := &icmpProbe{listen: func(string, string) (packetConn, error) { listened = true; return conn, nil }}
+	_, err := p.Run(context.Background(), "127.0.0.1", opts)
+	if err == nil || !strings.Contains(err.Error(), "target.denied_networks") {
+		t.Fatalf("err = %v, want the refusal of the guard", err)
+	}
+	if listened {
+		t.Error("a denied address must not get a socket or a packet")
+	}
+}

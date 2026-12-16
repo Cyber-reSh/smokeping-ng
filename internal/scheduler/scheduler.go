@@ -398,7 +398,7 @@ func (s *Scheduler) loop(ctx context.Context, id int64, sp spec) {
 
 // JobOptions builds the options of a round that an agent measures: kind, address and settings come from the check.
 // The source address and the guard stay empty: the agent leaves from its own address and builds the guard itself
-// from target.allowed_networks and its own list of allowed networks.
+// from target.allowed_networks, target.denied_networks and its own list of allowed networks.
 func (s *Scheduler) JobOptions(kind, address string, settings map[string]any) (probe.Options, error) {
 	o, err := s.kindOptions(kind, address, settings)
 	o.SourceAddress, o.Guard = "", nil
@@ -496,7 +496,7 @@ func (s *Scheduler) kindOptions(kind, address string, settings map[string]any) (
 		}
 	default: // "icmp"
 		eff := config.ParseCheckSettings(settings).Resolve(v)
-		return probe.Options{
+		o = probe.Options{
 			Count:          eff.Count,
 			PacketSize:     eff.PacketSize,
 			IPVersion:      eff.IPVersion,
@@ -506,15 +506,13 @@ func (s *Scheduler) kindOptions(kind, address string, settings map[string]any) (
 
 			ResolveCacheTTL:    v.Duration("probe.icmp.dns_cache_seconds"),
 			ReceiveBufferBytes: v.Int("probe.icmp.receive_buffer_kb") * 1024,
-		}, nil
-	}
-	if networks := v.List("target.allowed_networks"); len(networks) > 0 {
-		guard, err := probe.NetworkGuard(networks)
-		if err != nil {
-			return probe.Options{}, err
 		}
-		o.Guard = guard
 	}
+	guard, err := probe.TargetGuard(v.List("target.allowed_networks"), v.List("target.denied_networks"))
+	if err != nil {
+		return probe.Options{}, err
+	}
+	o.Guard = guard
 	return o, nil
 }
 

@@ -308,3 +308,51 @@ func TestJMAPOptionsFollowTheSettings(t *testing.T) {
 		t.Errorf("sign-in = %+v, want the path and the body limit of the settings", m)
 	}
 }
+
+func TestEveryKindGetsTheDeniedNetworks(t *testing.T) {
+	for _, kind := range []string{"icmp", "tcp", "http", "dns", "imap", "jmap"} {
+		f := &probe.Fake{Results: []probe.Result{ok3}}
+		e := newEnv(t, allKinds(f), map[string]string{"target.denied_networks": "198.51.100.0/24"})
+		e.addCheck(t, kind, "192.0.2.9", map[string]any{"port": 80, "username": "probe", "password": "pw"})
+		e.oneRound(t, f)
+		g := f.LastOptions().Guard
+		if g == nil {
+			t.Errorf("%s: the guard must be set from target.denied_networks", kind)
+			continue
+		}
+		if g(netip.MustParseAddr("198.51.100.4")) == nil || g(netip.MustParseAddr("192.0.2.9")) != nil {
+			t.Errorf("%s: the guard must refuse 198.51.100.4 and allow 192.0.2.9", kind)
+		}
+	}
+}
+
+func TestTheDefaultKeepsChecksAwayFromLoopbackAndMetadata(t *testing.T) {
+	f := &probe.Fake{Results: []probe.Result{ok3}}
+	e := newEnv(t, allKinds(f), nil)
+	e.addCheck(t, "icmp", "192.0.2.9", nil)
+	e.oneRound(t, f)
+	g := f.LastOptions().Guard
+	if g == nil {
+		t.Fatal("the default of target.denied_networks must give a guard")
+	}
+	for _, a := range []string{"127.0.0.1", "169.254.169.254", "::1", "0.0.0.0", "fe80::1"} {
+		if g(netip.MustParseAddr(a)) == nil {
+			t.Errorf("%s must be refused by default", a)
+		}
+	}
+	for _, a := range []string{"10.0.0.1", "192.168.1.1", "203.0.113.5"} {
+		if err := g(netip.MustParseAddr(a)); err != nil {
+			t.Errorf("%s must stay allowed by default: %v", a, err)
+		}
+	}
+}
+
+func TestNoListsGiveNoGuard(t *testing.T) {
+	f := &probe.Fake{Results: []probe.Result{ok3}}
+	e := newEnv(t, allKinds(f), map[string]string{"target.denied_networks": ""})
+	e.addCheck(t, "icmp", "192.0.2.9", nil)
+	e.oneRound(t, f)
+	if f.LastOptions().Guard != nil {
+		t.Error("without allowed and denied networks there is no guard")
+	}
+}

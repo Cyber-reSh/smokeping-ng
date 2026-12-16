@@ -43,6 +43,7 @@ type Jobs struct {
 	Jobs            []Job      `json:"jobs"`
 	Traces          []TraceJob `json:"traces"`
 	AllowedNetworks []string   `json:"allowedNetworks"`
+	DeniedNetworks  []string   `json:"deniedNetworks"`
 	PollSeconds     int        `json:"pollSeconds"`
 	PushSeconds     int        `json:"pushSeconds"`
 	BufferHours     int        `json:"bufferHours"`
@@ -184,6 +185,9 @@ func (h *Hub) Jobs(ctx context.Context, p store.Path, version string) (Jobs, err
 		MaxBatchBytes: DefaultMaxBatchBytes, MaxClockSkewSeconds: v.Int("agent.max_clock_skew_seconds")}
 	if out.AllowedNetworks == nil {
 		out.AllowedNetworks = []string{}
+	}
+	if out.DeniedNetworks = v.List("target.denied_networks"); out.DeniedNetworks == nil {
+		out.DeniedNetworks = []string{}
 	}
 	for _, row := range checks {
 		if row.ParentID == 0 || row.PathID != p.ID || !row.Enabled {

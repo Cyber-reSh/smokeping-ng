@@ -276,8 +276,8 @@ func Registry() []Setting {
 			Help: "IP address of this machine that JMAP checks leave from. Empty lets the system choose. Single checks can override this.",
 		},
 		{
-			Key: "probe.mail.pause_after_refusal_minutes", Default: "30", Kind: KindInt, Unit: "min", Min: bound(0), Max: bound(1440),
-			Help: "After the mail server refused a sign-in, IMAP and JMAP checks stop signing in for this many minutes, so that the server does not block this machine. Changing the check ends the pause. 0 keeps signing in.",
+			Key: "probe.mail.pause_after_refusal_minutes", Default: "30", Kind: KindInt, Unit: "min", Min: bound(5), Max: bound(1440),
+			Help: "After the mail server refused a sign-in, IMAP and JMAP checks stop signing in for this many minutes, so that the server does not block this machine and the check cannot be used to try passwords. Changing the check ends the pause.",
 		},
 		{
 			Key: "store.write_queue_rounds", Restart: true, Default: "10000", Kind: KindInt, Min: bound(100), Max: bound(1000000),
@@ -457,7 +457,11 @@ func Registry() []Setting {
 		},
 		{
 			Key: "target.allowed_networks", Default: "", Kind: KindList, AllowEmpty: true, rule: ruleCIDRs,
-			Help: "Networks that may be monitored, as CIDR list. Empty allows every network.",
+			Help: "Networks that may be monitored, as CIDR list. Empty allows every network that target.denied_networks does not refuse.",
+		},
+		{
+			Key: "target.denied_networks", Default: "0.0.0.0/8, 127.0.0.0/8, 169.254.0.0/16, ::/128, ::1/128, fe80::/10", Kind: KindList, AllowEmpty: true, rule: ruleCIDRs,
+			Help: "Networks that are never monitored, as CIDR list, even when target.allowed_networks contains them. The default keeps checks away from this machine itself (loopback) and from link-local addresses such as the metadata service of a cloud server (169.254.169.254).",
 		},
 		{
 			Key: "import.max_entries", Default: "1000", Kind: KindInt, Min: bound(1), Max: bound(100000),
