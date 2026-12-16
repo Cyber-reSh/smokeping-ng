@@ -46,8 +46,14 @@ same way.
 |---|---|
 | `spng agent install` | Installs and starts the service, as above. |
 | `spng agent status` | Says whether the service is installed and running. |
+| `spng agent check` | Checks the configuration, the server, the token, the clock and pings, one line each with the next step, and changes nothing. `--json` prints the same for other programs. |
 | `spng agent uninstall` | Stops and removes the service. The program file and the configuration stay; delete the configuration, it holds the token. |
 | `spng agent run` | Runs the agent in the foreground, for a test or a container. |
+
+### On OPNsense
+
+The plugin **os-spng-agent** brings the agent to an OPNsense firewall, with a page to set it up, its state and a
+connection test. See [OPNsense](opnsense.md).
 
 ### As a container
 
@@ -71,6 +77,7 @@ wins.
 | `server` | `SPNG_AGENT_SERVER` | `--server` | Address of the server, `https://…` (or `http://` on a trusted network). |
 | `token` | `SPNG_AGENT_TOKEN` | `--token` | The token from the page Paths. It starts with `spng_`. |
 | `allow` | `SPNG_AGENT_ALLOW` | `--allow` | Networks the agent may measure, in CIDR notation and separated by commas, for example `192.0.2.0/24, 2001:db8::/32`. Empty allows what the server allows. |
+| `status` | `SPNG_AGENT_STATUS` | – | Optional. File the agent writes its state to after every request and delivery: connected, checks, last contact, last delivery, waiting rounds, latest problem. It never holds the token. Empty writes none. |
 
 ## What the agent measures
 
