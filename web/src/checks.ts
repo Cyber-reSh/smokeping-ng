@@ -11,6 +11,8 @@ export const KIND_FIELDS: Record<string, string[]> = {
   tcp: ['port', 'count', 'ipVersion', 'sourceAddress'],
   http: ['scheme', 'port', 'path', 'method', 'headers', 'body', 'serverName', 'okStatus', 'expectText', 'followRedirects', 'verifyCertificate', 'count', 'ipVersion', 'sourceAddress'],
   dns: ['name', 'type', 'server', 'expect', 'count', 'ipVersion', 'sourceAddress'],
+  imap: ['tls', 'port', 'username', 'password', 'openMailbox', 'serverName', 'verifyCertificate', 'count', 'ipVersion', 'sourceAddress'],
+  jmap: ['auth', 'port', 'path', 'username', 'password', 'openMailbox', 'serverName', 'followRedirects', 'verifyCertificate', 'count', 'ipVersion', 'sourceAddress'],
 }
 
 /** Fields that hold whole numbers. */
@@ -20,6 +22,7 @@ const NUMBERS = new Set(['count', 'packetSize', 'port', 'followRedirects'])
 export function defaultFields(kind: string): Fields {
   if (kind === 'http') return { scheme: 'https', method: 'GET' }
   if (kind === 'dns') return { type: 'A' }
+  if (kind === 'jmap') return { auth: 'basic' }
   return {}
 }
 
@@ -44,7 +47,8 @@ export function settingsOf(kind: string, f: Fields): CheckSettings {
       if (lines.length) out[key] = lines
       continue
     }
-    if (key === 'body') {
+    if (key === 'body' || key === 'password') {
+      // Sent as typed: spaces at the ends of a password count.
       if ((f[key] ?? '').trim()) out[key] = f[key]
       continue
     }

@@ -29,6 +29,8 @@ const MaskedValue = "••••••"
 
 const unreadableHeaders = "The saved headers of this check cannot be read with the current key file."
 
+const unreadablePassword = "The saved password of this check cannot be read with the current key file. Restore the key file the password was saved with, or enter the password of the check again."
+
 // checkView is a check as the API shows it. Header values are masked; the sealed form never appears.
 type checkView struct {
 	store.Check
@@ -98,9 +100,46 @@ func (s *server) viewIn(c store.Check, address string, pc pathContext) checkView
 	return v
 }
 
-// maskSettings returns the check with its header values hidden: the sealed headers are opened and shown as
-// "Name: ••••••". When they cannot be opened the list is empty and the second result says why.
+// maskSettings returns the check with its secrets hidden: header values and the password of a mail sign-in. The
+// second result says why a saved secret cannot be read.
 func maskSettings(c store.Check, sealer *secret.Cipher) (store.Check, string) {
+	c, problem := maskHeaders(c, sealer)
+	c, passwordProblem := maskPassword(c, sealer)
+	if problem == "" {
+		problem = passwordProblem
+	}
+	return c, problem
+}
+
+// maskPassword shows a saved password as MaskedValue and never its sealed form.
+func maskPassword(c store.Check, sealer *secret.Cipher) (store.Check, string) {
+	sealed, _ := c.Settings[config.CheckPasswordSealed].(string)
+	_, plain := c.Settings[config.CheckPassword]
+	if sealed == "" && !plain {
+		return c, ""
+	}
+	out := make(map[string]any, len(c.Settings))
+	for k, v := range c.Settings {
+		if k != config.CheckPasswordSealed && k != config.CheckPassword {
+			out[k] = v
+		}
+	}
+	out[config.CheckPassword] = MaskedValue
+	problem := ""
+	if sealed != "" {
+		if sealer == nil {
+			problem = unreadablePassword
+		} else if _, err := sealer.Open(sealed); err != nil {
+			problem = unreadablePassword
+		}
+	}
+	c.Settings = out
+	return c, problem
+}
+
+// maskHeaders returns the check with its header values hidden: the sealed headers are opened and shown as
+// "Name: ••••••". When they cannot be opened the list is empty and the second result says why.
+func maskHeaders(c store.Check, sealer *secret.Cipher) (store.Check, string) {
 	sealed, _ := c.Settings[config.CheckHeadersSealed].(string)
 	_, plain := c.Settings[config.CheckHeaders]
 	if sealed == "" && !plain {
@@ -169,6 +208,9 @@ func (s *server) prepareSettings(kind, address string, in, stored map[string]any
 			return nil, apperr.New("invalid_dns_name", "A DNS check on an IP address needs the name to ask for.", "Enter the name in the field name.")
 		}
 	}
+	if config.IsMailKind(kind) {
+		return s.preparePassword(own, stored, seal)
+	}
 	lines, _ := own[config.CheckHeaders].([]string)
 	if len(lines) == 0 {
 		return own, nil
@@ -220,6 +262,48 @@ func (s *server) prepareSettings(kind, address string, in, stored map[string]any
 	}
 	delete(own, config.CheckHeaders)
 	own[config.CheckHeadersSealed] = sealedText
+	return own, nil
+}
+
+// preparePassword turns the password of a mail sign-in into its stored form. MaskedValue keeps the saved password;
+// with seal the password is sealed for saving, without it the plain password goes to a test run.
+func (s *server) preparePassword(own, stored map[string]any, seal bool) (map[string]any, error) {
+	password, has := own[config.CheckPassword].(string)
+	if !has {
+		return own, nil
+	}
+	if password == MaskedValue {
+		saved, _ := stored[config.CheckPasswordSealed].(string)
+		if saved == "" {
+			return nil, apperr.New("password_missing", "The check has no saved password to keep.", "Enter the password again.")
+		}
+		if seal {
+			delete(own, config.CheckPassword)
+			own[config.CheckPasswordSealed] = saved
+			return own, nil
+		}
+		if s.Sealer == nil {
+			return nil, apperr.New("password_unreadable", unreadablePassword, "Enter the password again.")
+		}
+		plain, err := s.Sealer.Open(saved)
+		if err != nil {
+			return nil, apperr.New("password_unreadable", unreadablePassword, "Enter the password again.")
+		}
+		own[config.CheckPassword] = plain
+		return own, nil
+	}
+	if !seal {
+		return own, nil
+	}
+	if s.Sealer == nil {
+		return nil, apperr.New("password_unavailable", "The password cannot be saved because no key file is loaded.", "Restart Smokeping-ng so that it creates its key file, then try again.")
+	}
+	sealed, err := s.Sealer.Seal(password)
+	if err != nil {
+		return nil, err
+	}
+	delete(own, config.CheckPassword)
+	own[config.CheckPasswordSealed] = sealed
 	return own, nil
 }
 

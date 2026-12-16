@@ -36,11 +36,13 @@ type Options struct {
 
 	// Port is the TCP port of a TCP check.
 	Port int
+	// Mail describes the sign-in of an IMAP or JMAP check; nil for the other kinds.
+	Mail *MailLogin
 	// HTTP describes the request of an HTTP check; nil for the other kinds.
 	HTTP *HTTPRequest
 	// DNS describes the query of a DNS check; nil for the other kinds.
 	DNS *DNSQuery
-	// Guard applies target.allowed_networks to every connection of the TCP, HTTP and DNS checks; nil allows all.
+	// Guard applies target.allowed_networks to every connection of the TCP, HTTP, DNS, IMAP and JMAP checks; nil allows all.
 	Guard Guard `json:"-"`
 }
 

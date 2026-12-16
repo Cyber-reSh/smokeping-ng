@@ -41,6 +41,8 @@ describe('probeText and lossLegend', () => {
     expect(probeText({ kind: 'tcp', count: 5, stepSeconds: 30, label: 'TCP 22' }, fill)).toBe('TCP 22: 5 connections every 30 s')
     expect(probeText({ kind: 'http', count: 3, stepSeconds: 60, label: 'HTTPS /health' }, fill)).toBe('HTTPS /health: 3 requests every 60 s')
     expect(probeText({ kind: 'dns', count: 5, stepSeconds: 30, label: 'DNS A example.org' }, fill)).toBe('DNS A example.org: 5 queries every 30 s')
+    expect(probeText({ kind: 'imap', count: 3, stepSeconds: 300, label: 'IMAP probe@example.org' }, fill)).toBe('IMAP probe@example.org: 3 sign-ins every 300 s')
+    expect(probeText({ kind: 'jmap', count: 2, stepSeconds: 60, label: 'JMAP' }, fill)).toBe('JMAP: 2 sign-ins every 60 s')
     expect(probeText({ kind: 'icmp', count: 20, stepSeconds: 30, packetSize: 56, ipVersion: 'auto', sourceAddress: '' }, fill)).toBe('20 ICMP echo pings every 30 s, 56 bytes each')
     expect(probeText({ kind: 'icmp', count: 5, stepSeconds: 30, packetSize: 1400, ipVersion: '4', sourceAddress: '192.0.2.7' }, fill)).toBe('5 ICMP echo pings every 30 s, 1400 bytes each, IPv4 only, from 192.0.2.7')
     expect(probeText(undefined, fill)).toBe('')

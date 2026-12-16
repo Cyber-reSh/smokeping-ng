@@ -61,6 +61,7 @@ export function probeText(p: Probe | undefined, t: (text: string, vars?: Record<
     if (p.kind === 'tcp') return t('{label}: {count} connections every {seconds} s', v)
     if (p.kind === 'http') return t('{label}: {count} requests every {seconds} s', v)
     if (p.kind === 'dns') return t('{label}: {count} queries every {seconds} s', v)
+    if (p.kind === 'imap' || p.kind === 'jmap') return t('{label}: {count} sign-ins every {seconds} s', v)
   }
   return t('{kind} check every {seconds} s', { kind: p.kind, seconds: p.stepSeconds })
 }

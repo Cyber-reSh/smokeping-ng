@@ -197,3 +197,11 @@ func ruleStatusList(value string) *ruleError {
 	}
 	return nil
 }
+
+// ruleURLPath accepts the path part of an address: it starts with / and holds no spaces or control characters.
+func ruleURLPath(value string) *ruleError {
+	if _, err := pathValue(value); err != nil {
+		return &ruleError{"the path must start with / and must not contain spaces or control characters.", "Write the path as in the address bar, for example /.well-known/jmap."}
+	}
+	return nil
+}

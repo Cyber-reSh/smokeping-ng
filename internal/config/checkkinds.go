@@ -12,7 +12,7 @@ import (
 )
 
 // CheckKinds lists the kinds of checks in the order the interface offers them.
-var CheckKinds = []string{"icmp", "tcp", "http", "dns"}
+var CheckKinds = []string{"icmp", "tcp", "http", "dns", "imap", "jmap"}
 
 // ValidCheckKind reports whether kind is one of CheckKinds.
 func ValidCheckKind(kind string) bool {
@@ -45,7 +45,19 @@ const (
 	CheckType              = "type"
 	CheckServer            = "server"
 	CheckExpect            = "expect"
+	CheckTLS               = "tls"
+	CheckAuth              = "auth"
+	CheckUsername          = "username"
+	CheckPassword          = "password"
+	CheckPasswordSealed    = "passwordSealed" // set by the server after it sealed the password; never accepted as input
+	CheckOpenMailbox       = "openMailbox"
 )
+
+// MailKinds are the kinds that sign in to a mailbox. Their password is sealed like the headers of an HTTP check.
+var MailKinds = []string{"imap", "jmap"}
+
+// IsMailKind reports whether kind signs in to a mailbox.
+func IsMailKind(kind string) bool { return kind == "imap" || kind == "jmap" }
 
 // The limits of free text fields. They keep a request or a stored entry to a sensible size; they are limits of
 // the format, not behaviour a person would tune.
@@ -55,6 +67,8 @@ const (
 	maxExpectLength = 1000
 	maxHeaderCount  = 30
 	maxHostLength   = 253
+	maxUserLength   = 320
+	maxSecretLength = 1024
 )
 
 // keyDef says how one key of a check's own settings is checked: against a global setting (global), or with its
@@ -102,7 +116,27 @@ func buildKindKeys() map[string]map[string]keyDef {
 	dns[CheckServer] = keyDef{label: "The server", custom: serverValue}
 	dns[CheckExpect] = keyDef{label: "The expected value", custom: textValue("The expected value", maxExpectLength)}
 
-	return map[string]map[string]keyDef{"icmp": icmp, "tcp": tcp, "http": http, "dns": dns}
+	imap := mailKeys("imap")
+	imap[CheckTLS] = keyDef{label: "The TLS mode", custom: enumValue("The TLS mode", "implicit", "starttls")}
+
+	jmap := mailKeys("jmap")
+	jmap[CheckPath] = keyDef{label: "The path", custom: pathValue}
+	jmap[CheckAuth] = keyDef{label: "The sign-in method", custom: enumValue("The sign-in method", "basic", "bearer")}
+	jmap[CheckFollowRedirects] = keyDef{label: "The number of redirects", global: "probe.http.follow_redirects", whole: true}
+
+	return map[string]map[string]keyDef{"icmp": icmp, "tcp": tcp, "http": http, "dns": dns, "imap": imap, "jmap": jmap}
+}
+
+// mailKeys are the keys both kinds of mail sign-in share.
+func mailKeys(kind string) map[string]keyDef {
+	keys := commonKeys(kind, "The number of sign-ins")
+	keys[CheckPort] = keyDef{label: "The port", custom: portValue("The port")}
+	keys[CheckUsername] = keyDef{label: "The user name", custom: userValue}
+	keys[CheckPassword] = keyDef{label: "The password", custom: passwordValue}
+	keys[CheckOpenMailbox] = keyDef{label: "Open the mailbox", custom: onOffNamed("Open the mailbox")}
+	keys[CheckVerifyCertificate] = keyDef{label: "The certificate check", custom: onOffValue}
+	keys[CheckServerName] = keyDef{label: "The server name", custom: hostValue("The server name")}
+	return keys
 }
 
 // CheckSettingKeys returns the keys a check of this kind may set, sorted.
@@ -328,7 +362,14 @@ func okStatusValue(raw any) (any, error) {
 	return text, nil
 }
 
-func onOffValue(raw any) (any, error) {
+func onOffValue(raw any) (any, error) { return onOffNamed("The certificate check")(raw) }
+
+// onOffNamed reads a switch that is on or off; label names it in the error.
+func onOffNamed(label string) func(any) (any, error) {
+	return func(raw any) (any, error) { return onOff(label, raw) }
+}
+
+func onOff(label string, raw any) (any, error) {
 	switch v := raw.(type) {
 	case nil:
 		return nil, nil
@@ -347,7 +388,36 @@ func onOffValue(raw any) (any, error) {
 			return "off", nil
 		}
 	}
-	return nil, apperr.New("invalid_setting", "The certificate check must be on or off.", "Choose on or off.")
+	return nil, apperr.New("invalid_setting", label+" must be on or off.", "Choose on or off.")
+}
+
+// userValue checks the user name of a mail sign-in: one line of text.
+func userValue(raw any) (any, error) {
+	text, err := settingText("The user name", raw)
+	if err != nil || text == "" {
+		return nil, err
+	}
+	if len(text) > maxUserLength || strings.IndexFunc(text, func(r rune) bool { return r < ' ' || r == 0x7f }) >= 0 {
+		return nil, apperr.New("invalid_setting", "The user name must be one line without control characters.",
+			fmt.Sprintf("Enter the user name of the mailbox, at most %d characters.", maxUserLength))
+	}
+	return text, nil
+}
+
+// passwordValue checks the password of a mail sign-in. Spaces at the ends count: the value is taken as typed.
+func passwordValue(raw any) (any, error) {
+	text, ok := raw.(string)
+	if raw == nil || (ok && text == "") {
+		return nil, nil
+	}
+	if !ok {
+		return nil, apperr.New("invalid_setting", "The password has a value of the wrong type.", "Enter the password as text.")
+	}
+	if len(text) > maxSecretLength || strings.ContainsAny(text, "\r\n\x00") {
+		return nil, apperr.New("invalid_setting", "The password must be one line.",
+			fmt.Sprintf("Enter the password without line breaks, at most %d characters.", maxSecretLength))
+	}
+	return text, nil
 }
 
 func serverValue(raw any) (any, error) {
@@ -400,6 +470,54 @@ type DNSCheck struct {
 	Count         int
 	IPVersion     int
 	SourceAddress string
+}
+
+// MailCheck is what an IMAP or JMAP sign-in check measures with. Password holds the plain password (a test run);
+// PasswordSealed holds the sealed form of a saved check, which the caller opens.
+type MailCheck struct {
+	Port              int
+	TLS               string // IMAP: implicit or starttls
+	Path              string // JMAP: the path of the session resource
+	Auth              string // JMAP: basic or bearer
+	Username          string
+	Password          string
+	PasswordSealed    string
+	ServerName        string
+	OpenMailbox       bool
+	VerifyCertificate bool
+	FollowRedirects   int // JMAP
+	Count             int
+	IPVersion         int
+	SourceAddress     string
+}
+
+// ResolveMail combines the own settings of an IMAP or JMAP check with the global ones.
+func ResolveMail(kind string, own map[string]any, v Values) MailCheck {
+	prefix := "probe." + kind + "."
+	m := MailCheck{
+		Port:           firstPositive(ownInt(own, CheckPort), v.Int(prefix+"port")),
+		Username:       ownString(own, CheckUsername),
+		Password:       ownString(own, CheckPassword),
+		PasswordSealed: ownString(own, CheckPasswordSealed),
+		ServerName:     ownString(own, CheckServerName),
+		OpenMailbox:    ownString(own, CheckOpenMailbox) == "on",
+		Count:          firstPositive(ownInt(own, CheckCount), v.Int(prefix+"count")),
+		IPVersion:      versionOf(firstNonEmpty(ownString(own, CheckIPVersion), v.String(prefix+"ip_version"))),
+		SourceAddress:  firstNonEmpty(ownString(own, CheckSourceAddress), v.String(prefix+"source_address")),
+	}
+	m.VerifyCertificate = firstNonEmpty(ownString(own, CheckVerifyCertificate), v.String(prefix+"verify_certificate")) == "on"
+	if kind == "imap" {
+		m.TLS = firstNonEmpty(ownString(own, CheckTLS), v.String("probe.imap.tls"))
+		return m
+	}
+	m.Path = firstNonEmpty(ownString(own, CheckPath), v.String("probe.jmap.path"))
+	m.Auth = firstNonEmpty(ownString(own, CheckAuth), "basic")
+	if _, ok := own[CheckFollowRedirects]; ok {
+		m.FollowRedirects = ownInt(own, CheckFollowRedirects)
+	} else {
+		m.FollowRedirects = v.Int("probe.http.follow_redirects")
+	}
+	return m
 }
 
 func ownInt(m map[string]any, key string) int {
@@ -530,6 +648,12 @@ func CheckLabel(kind string, own map[string]any, address string) string {
 		return label + " " + firstNonEmpty(ownString(own, CheckPath), "/")
 	case "dns":
 		return "DNS " + firstNonEmpty(ownString(own, CheckType), "A") + " " + firstNonEmpty(ownString(own, CheckName), address)
+	case "imap", "jmap":
+		label := strings.ToUpper(kind)
+		if user := ownString(own, CheckUsername); user != "" {
+			label += " " + user
+		}
+		return label
 	}
 	return strings.ToUpper(kind)
 }

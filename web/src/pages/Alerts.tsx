@@ -47,6 +47,8 @@ const KINDS: Array<{ id: string; label: string }> = [
   { id: 'tcp', label: 'TCP' },
   { id: 'http', label: 'HTTP' },
   { id: 'dns', label: 'DNS' },
+  { id: 'imap', label: 'IMAP sign-in' },
+  { id: 'jmap', label: 'JMAP sign-in' },
 ]
 
 /** The sentence that closes the description of a rule; the server writes the same words into the saved rule. */
@@ -56,6 +58,8 @@ export function scopeSentence(kind: string): string {
     case 'tcp': return t('It looks at TCP checks only.')
     case 'http': return t('It looks at HTTP checks only.')
     case 'dns': return t('It looks at DNS checks only.')
+    case 'imap': return t('It looks at IMAP sign-in checks only.')
+    case 'jmap': return t('It looks at JMAP sign-in checks only.')
     default: return t('It looks at every kind of check.')
   }
 }
