@@ -39,42 +39,40 @@ func TestStatusFileFollowsTheRunner(t *testing.T) {
 	r := NewRunner(srv, map[string]probe.Probe{"icmp": f}, &trace.Fake{}, nil, clock, "0.21.0")
 	r.SetStatusFile(path)
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go r.Run(ctx)
+	done := make(chan struct{})
+	go func() { r.Run(ctx); close(done) }()
+	// The runner writes the status file until it has stopped; the temporary folder goes only after that.
+	t.Cleanup(func() { cancel(); <-done })
 	waitFor(t, "the first status", func() bool { s, ok := readStatus(t, path); return ok && s.Checks == 1 })
 	s, _ := readStatus(t, path)
 	if !s.Connected || s.LastContact == nil || s.LastDelivery != nil || s.Version != "0.21.0" || !s.UpdatedAt.Equal(t0) {
 		t.Errorf("after the first answer: %+v", s)
 	}
-	waitFor(t, "poll, push and the check waiting", func() bool { return clock.PendingTimers() == 3 })
-	clock.Advance(30 * time.Second)
-	waitFor(t, "the round measured", func() bool { return r.buffered() == 1 || len(srv.rounds()) == 1 })
-	if len(srv.rounds()) == 0 {
-		waitFor(t, "timers again", func() bool { return clock.PendingTimers() == 3 })
-		clock.Advance(10 * time.Second)
+	// Poll, push and the check share the fake clock and fire in any order; the clock moves on in steps of the push
+	// interval until the status file shows what the runner did.
+	drive := func(what string, cond func(Status) bool) Status {
+		var got Status
+		waitFor(t, what, func() bool {
+			if s, ok := readStatus(t, path); ok && cond(s) {
+				got = s
+				return true
+			}
+			if clock.PendingTimers() == 3 {
+				clock.Advance(10 * time.Second)
+			}
+			return false
+		})
+		return got
 	}
-	waitFor(t, "a delivery in the status", func() bool { s, ok := readStatus(t, path); return ok && s.LastDelivery != nil })
-	s, _ = readStatus(t, path)
-	if !s.Connected || s.Buffered != 0 || s.Problem != "" {
+	s = drive("a delivery in the status", func(s Status) bool { return s.LastDelivery != nil && s.Buffered == 0 })
+	if !s.Connected || s.Problem != "" || len(srv.rounds()) == 0 {
 		t.Errorf("after a delivery: %+v", s)
 	}
 
 	srv.mu.Lock()
 	srv.pushErr = apperr.New("server_unreachable", "The server cannot be reached.", "")
 	srv.mu.Unlock()
-	waitFor(t, "timers again", func() bool { return clock.PendingTimers() == 3 })
-	clock.Advance(30 * time.Second)
-	waitFor(t, "the failed delivery in the status", func() bool {
-		s, ok := readStatus(t, path)
-		if !ok || s.Connected {
-			if clock.PendingTimers() == 3 {
-				clock.Advance(10 * time.Second)
-			}
-			return false
-		}
-		return true
-	})
-	s, _ = readStatus(t, path)
+	s = drive("the failed delivery in the status", func(s Status) bool { return !s.Connected })
 	if !strings.Contains(s.Problem, "cannot be reached") || s.Buffered == 0 {
 		t.Errorf("after a failed delivery: %+v", s)
 	}
