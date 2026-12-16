@@ -273,6 +273,8 @@ func (s *server) status(w http.ResponseWriter, r *http.Request) {
 		"setupRequired": s.needsSetup(r.Context()),
 		"version":       s.Version,
 		"language":      s.Settings.Current().String("ui.default_language"),
+		// The setup page names the password rule before anyone types; the length is no secret.
+		"passwordMinLength": s.Settings.Current().Int("auth.password_min_length"),
 	})
 }
 

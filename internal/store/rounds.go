@@ -93,6 +93,29 @@ func (s *Store) AppendRounds(ctx context.Context, rounds []Round) error {
 	return invalid
 }
 
+// LatestRounds returns the newest n rounds of a check, newest first.
+func (s *Store) LatestRounds(ctx context.Context, checkID int64, n int) ([]Round, error) {
+	rows, err := s.db.QueryContext(ctx,
+		"SELECT at, sent, rtts FROM rounds WHERE check_id = ? ORDER BY at DESC LIMIT ?", checkID, n)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Round
+	for rows.Next() {
+		r := Round{CheckID: checkID}
+		var ms int64
+		var blob []byte
+		if err := rows.Scan(&ms, &r.Sent, &blob); err != nil {
+			return nil, err
+		}
+		r.At = time.UnixMilli(ms).UTC()
+		r.RTTs = decodeRTTs(blob)
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
 // Rounds returns the rounds of a check with from <= At < to, oldest first.
 func (s *Store) Rounds(ctx context.Context, checkID int64, from, to time.Time) ([]Round, error) {
 	rows, err := s.db.QueryContext(ctx,

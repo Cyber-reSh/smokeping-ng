@@ -21,6 +21,8 @@ interface Props {
   showSmoke?: boolean
   /** A small graph for a card: no axes, legend, tools or pointer handling. */
   compact?: boolean
+  /** The measurements are still on their way; the empty note waits until they arrived. */
+  loading?: boolean
   /** Called when the user drags a range on the graph. */
   onZoom?: (from: number, to: number) => void
   /** Zoom in (factor below 1) or out (above 1) around a point of the graph: anchor 0 is the left edge, 1 the right edge. */
@@ -33,7 +35,7 @@ interface Props {
 
 const fmtTime = (iso: string) => new Date(iso).toLocaleString()
 
-export function SmokeGraph({ title, rangeText, points, from, to, stepSeconds, lossSteps, probe, logScale, showSmoke, compact, onZoom, onZoomBy, onPan, onReset }: Props) {
+export function SmokeGraph({ title, rangeText, points, from, to, stepSeconds, lossSteps, probe, logScale, showSmoke, compact, loading, onZoom, onZoomBy, onPan, onReset }: Props) {
   const [hover, setHover] = useState(-1)
   const [table, setTable] = useState(false)
   const gc = useGraphCanvas({
@@ -80,7 +82,7 @@ export function SmokeGraph({ title, rangeText, points, from, to, stepSeconds, lo
     return (
       <div class="graph-wrap compact" ref={wrap}>
         <canvas ref={canvas} role="img" aria-label={t('Overview of {title}', { title })} style={{ width: `${size.w}px`, height: `${size.h}px` }} />
-        {points.length === 0 && <p class="graph-empty">{t('No measurements yet.')}</p>}
+        {points.length === 0 && !loading && <p class="graph-empty">{t('No measurements yet.')}</p>}
       </div>
     )
   }

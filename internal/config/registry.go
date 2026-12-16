@@ -68,6 +68,26 @@ func Registry() []Setting {
 			Help: "Warn when this share of the measuring slots (check.max_parallel) is in use on average, before rounds start late.",
 		},
 		{
+			Key: "status.recent_rounds", Default: "3", Kind: KindInt, Min: bound(1), Max: bound(60),
+			Help: "Number of newest rounds that decide the state shown in the list and on the overviews: OK, degraded, down or no data.",
+		},
+		{
+			Key: "status.degraded_loss_percent", Default: "5", Kind: KindInt, Min: bound(1), Max: bound(100),
+			Help: "Packet loss in percent over the newest rounds from which an endpoint counts as degraded.",
+		},
+		{
+			Key: "status.down_loss_percent", Default: "100", Kind: KindInt, Min: bound(1), Max: bound(100),
+			Help: "Packet loss in percent over the newest rounds from which an endpoint counts as down. When it is not above the degraded limit, every loss from here on counts as down.",
+		},
+		{
+			Key: "status.slow_median_ms", Default: "0", Kind: KindInt, Unit: "ms", Min: bound(0), Max: bound(600000),
+			Help: "Median round trip time in milliseconds above which an endpoint counts as degraded. 0 switches this off, so only loss decides.",
+		},
+		{
+			Key: "status.stale_steps", Default: "3", Kind: KindInt, Min: bound(1), Max: bound(100),
+			Help: "An endpoint whose newest round is older than this many measuring steps shows no data instead of an old state.",
+		},
+		{
 			Key: "probe.icmp.count", Default: "20", Kind: KindInt, Min: bound(3), Max: bound(100),
 			Help: "Number of pings sent per round. More pings make the smoke bands more detailed.",
 		},

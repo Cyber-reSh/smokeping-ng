@@ -1,6 +1,9 @@
 // Defaults of the web interface itself. Everything that changes how measuring or storing works
 // is a server setting instead (see Settings in the interface).
 
+/** Where the guides of the project live; pages link to single files below it. */
+export const DOCS_URL = 'https://github.com/brightcolor/smokeping-ng/blob/main/docs/'
+
 /** Milliseconds the browser waits for an answer before it explains the delay. */
 export const REQUEST_TIMEOUT_MS = 20_000
 
@@ -73,6 +76,15 @@ export const TRACE_TIMEOUT_MS = 120_000
 
 /** Used only when the server's setting probe.http.cert_warn_days cannot be read: a certificate that expires sooner is shown in the warning color. */
 export const FALLBACK_CERT_WARN_DAYS = 14
+
+/** Used only when the server's setting check.step_seconds cannot be read. */
+export const FALLBACK_STEP_SECONDS = 30
+
+/** Used only when the server's setting graph.default_range_hours cannot be read: the range of the small graphs on overviews. */
+export const FALLBACK_OVERVIEW_HOURS = 3
+
+/** How many hosts with problems the start page lists with a graph before it points to the folders. */
+export const OVERVIEW_PROBLEMS_MAX = 20
 
 /** How many points the small graph on the card of a check asks for. */
 export const CARD_GRAPH_POINTS = 120

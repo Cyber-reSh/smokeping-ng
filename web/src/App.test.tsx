@@ -89,7 +89,7 @@ describe('Tree', () => {
   it('lists hosts inside their folder and marks the failing one', () => {
     render(<Tree targets={targets} checks={[{ id: 9, targetId: 3, kind: 'icmp', stepSeconds: 0, enabled: true, label: 'Ping', lastError: 'no permission' }]} selected={2} />)
     expect(screen.getByRole('link', { name: /Router/ }).getAttribute('aria-current')).toBe('page')
-    expect(screen.getByRole('link', { name: /Switch/ }).querySelector('[aria-label="Check reports a problem"]')).toBeTruthy()
+    expect(screen.getByRole('link', { name: /Switch/ }).querySelector('[aria-label="Cannot measure: no permission"]')).toBeTruthy()
   })
   it('says so when nothing is monitored', () => {
     render(<Tree targets={[]} checks={[]} selected={0} />)

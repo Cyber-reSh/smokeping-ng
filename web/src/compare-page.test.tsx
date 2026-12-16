@@ -62,6 +62,15 @@ describe('compare page', () => {
     expect(await screen.findByRole('checkbox', { name: 'Offices / router' })).toBeTruthy()
   })
 
+  it('keeps the list of hosts open while hosts are ticked one after another', async () => {
+    serve()
+    open('/compare')
+    render(<App />)
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Offices / router' }))
+    await waitFor(() => expect(location.search).toContain('hosts=2'))
+    expect((document.querySelector('details.compare-picker') as HTMLDetailsElement).open).toBe(true)
+  })
+
   it('shows the hosts of the link in their colors with numbers per host', async () => {
     const urls = serve()
     open('/compare?hosts=2,4')
