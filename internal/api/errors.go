@@ -51,6 +51,7 @@ var statusByCode = map[string]int{
 	"path_check_readonly":    http.StatusConflict,
 	"check_inherited":        http.StatusConflict,
 	"invalid_selection":      http.StatusBadRequest,
+	"invalid_index":          http.StatusBadRequest,
 	"request_too_large":      http.StatusRequestEntityTooLarge,
 	"unsupported_media_type": http.StatusUnsupportedMediaType,
 	"method_not_allowed":     http.StatusMethodNotAllowed,

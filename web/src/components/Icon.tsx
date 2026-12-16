@@ -11,6 +11,7 @@ const PATHS = {
   paths: <><circle cx="3.5" cy="4" r="1.5" /><circle cx="3.5" cy="12" r="1.5" /><circle cx="12.5" cy="8" r="1.5" /><path d="M5 4.5c3 0 3.5 3 6 3.3M5 11.5c3 0 3.5-3 6-3.3" /></>,
   alarms: <path d="M4 11.5V7.5a4 4 0 0 1 8 0v4l1 1H3zM6.5 14h3" />,
   settings: <><path d="M2.5 4.5h6M11.5 4.5h2M2.5 11.5h2M7.5 11.5h6" /><circle cx="10" cy="4.5" r="1.5" /><circle cx="6" cy="11.5" r="1.5" /></>,
+  folder: <path d="M2.5 4.5v8h11v-6.5H8L6.5 4.5z" />,
   import: <path d="M8 2.5v7M5 6.5l3 3 3-3M3 11v2.5h10V11" />,
   menu: <path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11" />,
   moon: <path d="M13 9.5A5.5 5.5 0 0 1 6.5 3a5.5 5.5 0 1 0 6.5 6.5z" />,
