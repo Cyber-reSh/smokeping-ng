@@ -234,3 +234,48 @@ describe('the form of a check', () => {
     expect(saved(calls)).toEqual([])
   })
 })
+
+describe('the form of a mail sign-in check', () => {
+  it('IMAP and JMAP have their own fields', async () => {
+    serve({ checks: [plain] })
+    render(<App />)
+    const form = within(await add())
+    const kind = form.getByLabelText('Kind') as HTMLSelectElement
+    fireEvent.change(kind, { target: { value: 'imap' } })
+    expect((form.getByLabelText(/^TLS/) as HTMLSelectElement).value).toBe('')
+    expect(form.getByLabelText(/^User name/)).toBeTruthy()
+    expect((form.getByLabelText(/^Password/) as HTMLInputElement).type).toBe('password')
+    expect(form.getByLabelText(/Open INBOX/)).toBeTruthy()
+    expect(form.getByLabelText(/Sign-ins per round/)).toBeTruthy()
+    expect(form.queryByLabelText(/^Path/)).toBeNull()
+    fireEvent.change(kind, { target: { value: 'jmap' } })
+    expect((form.getByLabelText(/^Sign-in method/) as HTMLSelectElement).value).toBe('basic')
+    expect(form.getByLabelText(/^Path/)).toBeTruthy()
+    expect(form.queryByLabelText(/^TLS/)).toBeNull()
+  })
+
+  it('saves the password as typed, spaces included', async () => {
+    const calls = serve({ checks: [plain] })
+    render(<App />)
+    await add()
+    fireEvent.change(screen.getByLabelText('Kind'), { target: { value: 'imap' } })
+    fireEvent.change(screen.getByLabelText(/^TLS/), { target: { value: 'starttls' } })
+    fireEvent.input(field(/^Port/), { target: { value: '143' } })
+    fireEvent.input(field(/^User name/), { target: { value: ' probe@example.org ' } })
+    fireEvent.input(field(/^Password/), { target: { value: ' pass word ' } })
+    fireEvent.change(screen.getByLabelText(/Open INBOX/), { target: { value: 'on' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save check' }))
+    await waitFor(() => expect(saved(calls)).toEqual([{ kind: 'imap', stepSeconds: 0, settings: { port: 143, tls: 'starttls', username: 'probe@example.org', password: ' pass word ', openMailbox: 'on' } }]))
+  })
+
+  it('a saved password stays masked and is sent unchanged', async () => {
+    const mail = { id: 9, targetId: 2, kind: 'jmap', stepSeconds: 0, enabled: true, label: 'JMAP probe@example.org', settings: { username: 'probe@example.org', password: '••••••' } }
+    const calls = serve({ checks: [plain, mail] })
+    render(<App />)
+    await edit('JMAP probe@example.org')
+    expect(field(/^Password/).value).toBe('••••••')
+    fireEvent.click(screen.getByRole('button', { name: 'Save check' }))
+    await waitFor(() => expect(saved(calls)).toHaveLength(1))
+    expect((saved(calls)[0] as any).settings.password).toBe('••••••')
+  })
+})

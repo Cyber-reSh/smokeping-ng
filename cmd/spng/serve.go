@@ -108,7 +108,7 @@ func serveUntil(ctx context.Context, configFile string, out io.Writer) int {
 	if c, ok := icmp.(io.Closer); ok {
 		defer c.Close()
 	}
-	sched := scheduler.New(st, map[string]probe.Probe{"icmp": icmp, "tcp": probe.NewTCP(), "http": probe.NewHTTP(), "dns": probe.NewDNS()}, vals, scheduler.RealClock{})
+	sched := scheduler.New(st, map[string]probe.Probe{"icmp": icmp, "tcp": probe.NewTCP(), "http": probe.NewHTTP(), "dns": probe.NewDNS(), "imap": probe.NewIMAP(), "jmap": probe.NewJMAP()}, vals, scheduler.RealClock{})
 	alarms := alerts.New(st, vals, time.Now)
 	if err := alarms.Reload(ctx); err != nil {
 		return fail(out, err)

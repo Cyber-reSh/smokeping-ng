@@ -179,8 +179,10 @@ describe('the kind of check of a rule', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Add rule' }))
     const form = await screen.findByRole('form', { name: 'Add rule' })
     const kind = within(form).getByLabelText('Kind of check') as HTMLSelectElement
-    expect([...kind.options].map((o) => o.textContent)).toEqual(['Every kind of check', 'Ping', 'TCP', 'HTTP', 'DNS'])
+    expect([...kind.options].map((o) => o.textContent)).toEqual(['Every kind of check', 'Ping', 'TCP', 'HTTP', 'DNS', 'IMAP sign-in', 'JMAP sign-in'])
     expect(kind.value).toBe('')
+    fireEvent.change(kind, { target: { value: 'imap' } })
+    expect(form.querySelector('[aria-live="polite"]')?.textContent).toContain('It looks at IMAP sign-in checks only.')
     fireEvent.change(kind, { target: { value: 'tcp' } })
     expect(form.querySelector('[aria-live="polite"]')?.textContent).toContain('It looks at TCP checks only.')
     fireEvent.submit(form)

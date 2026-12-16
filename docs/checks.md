@@ -12,8 +12,11 @@ Kinds beyond ping exist since version @@VERSION@@.
 | `tcp` | The time until the connection is open. The connection closes at once. | Port closed, timeout, network error. |
 | `http` (also HTTPS, API, MCP) | The time from the start of the request, including name lookup, connection and TLS, to the end of the answer header. | Error, timeout, a status outside the accepted list, expected text missing. |
 | `dns` | The duration of one query. | No answer, an error code, an empty answer, expected value missing. |
+| `imap` (Mail sign-in) | The time from the start of the connection, TLS included, to the server's OK on the sign-in (or on opening INBOX). | Connection or TLS error, invalid certificate, timeout, refused sign-in. |
+| `jmap` (Mail sign-in) | The time from the start of the connection, TLS included, to the complete JMAP session (or the answer to `Mailbox/get`). | Connection or TLS error, invalid certificate, timeout, status 401 or 403, an answer that is no JMAP session. |
 
-The label of a check follows from its kind and settings: "Ping", "TCP 443", "HTTPS /health", "DNS A example.org".
+The label of a check follows from its kind and settings: "Ping", "TCP 443", "HTTPS /health", "DNS A example.org",
+"IMAP probe@example.org".
 It appears in the row of the check, in alarm messages and in the history.
 
 ## Adding a check
@@ -45,6 +48,8 @@ An empty value follows the global setting. `stepSeconds` (5 to 3600) applies to 
 | `tcp` | `port` (required, 1 to 65535) |
 | `http` | `scheme` (`http`, `https`), `port`, `path`, `method` (`GET`, `HEAD`, `POST`), `body`, `headers`, `serverName`, `okStatus`, `expectText`, `followRedirects`, `verifyCertificate` (`on`, `off`) |
 | `dns` | `name`, `type` (`A`, `AAAA`, `MX`, `TXT`, `CNAME`, `NS`, `SOA`, `SRV`, `PTR`), `server`, `expect` |
+| `imap` | `tls` (`implicit`, `starttls`), `port`, `username`, `password`, `openMailbox` (`on`, `off`), `serverName`, `verifyCertificate` |
+| `jmap` | `auth` (`basic`, `bearer`), `port`, `path`, `username`, `password`, `openMailbox`, `serverName`, `followRedirects`, `verifyCertificate` |
 
 - The host of an HTTP request is the address of the host. `serverName` sets the Host header and the TLS name when the
   address is an IP address.
@@ -86,6 +91,23 @@ All settings can be changed under **Settings**, in the configuration file or wit
 | `probe.dns.resolver` | empty | The DNS server for checks on a host name; empty is the system resolver. |
 | `probe.dns.ip_version` | `auto` | IP version used to reach the server. |
 | `probe.dns.source_address` | empty | Source address of DNS checks. |
+| `probe.imap.count` | 3 | Sign-ins per round (1 to 10). |
+| `probe.imap.interval_ms` | 1000 | Pause between two sign-ins. |
+| `probe.imap.timeout_ms` | 10000 | Time one sign-in may take, connection and TLS included. |
+| `probe.imap.port` | 993 | Port of IMAP checks. |
+| `probe.imap.tls` | `implicit` | `implicit` starts TLS at once (port 993), `starttls` upgrades a plain connection (port 143). |
+| `probe.imap.verify_certificate` | `on` | Check the certificate of the mail server. |
+| `probe.imap.ip_version` | `auto` | IP version of IMAP checks. |
+| `probe.imap.source_address` | empty | Source address of IMAP checks. |
+| `probe.jmap.count` | 3 | Sign-ins per round (1 to 10). |
+| `probe.jmap.interval_ms` | 1000 | Pause between two sign-ins. |
+| `probe.jmap.timeout_ms` | 10000 | Time one sign-in may take, connection and TLS included. |
+| `probe.jmap.port` | 443 | Port of JMAP checks. |
+| `probe.jmap.path` | `/.well-known/jmap` | Path of the JMAP session resource. |
+| `probe.jmap.verify_certificate` | `on` | Check the certificate of the mail server. |
+| `probe.jmap.ip_version` | `auto` | IP version of JMAP checks. |
+| `probe.jmap.source_address` | empty | Source address of JMAP checks. |
+| `probe.mail.pause_after_refusal_minutes` | 30 | Minutes an IMAP or JMAP check stops signing in after the server refused a sign-in; 0 keeps signing in. |
 | `detect.ports` | `22, 80, 443` | Ports tried when an endpoint is added. |
 | `detect.https_ports` | `443, 8443` | Open ports proposed as HTTPS checks. |
 | `detect.http_ports` | `80, 8080` | Open ports proposed as HTTP checks. |
@@ -124,6 +146,40 @@ service you configured them for.
 Back up `secret.key` together with the database. A lost key makes the saved headers unreadable; the check then says
 so and you enter the headers again.
 
+## Mail sign-in checks
+
+Mail sign-in checks exist since version @@VERSION@@.
+
+An IMAP or JMAP check signs in to a real mailbox with every request, so its graph shows when signing in grows slower:
+a busy server, a slow directory behind it or slow storage. Every sign-in uses a new connection, so the time includes
+the connection and the TLS handshake. To tell the network from the mail server, add a TCP check on the same port
+next to it: when only the sign-in grows slower, the server is the cause.
+
+- **IMAP** connects with TLS at once (`implicit`, port 993) or with STARTTLS (`starttls`, port 143). A server that
+  offers no encryption is refused, and the password is never sent over a plain connection. The check signs in with
+  `AUTHENTICATE PLAIN` when the server offers it, otherwise with `LOGIN`. `LOGIN` carries plain ASCII only; a password
+  with other characters needs `AUTH=PLAIN` at the server.
+- **JMAP** asks for the session resource (`/.well-known/jmap`) over HTTPS, with user name and password (`basic`) or a
+  token in the password field (`bearer`). A valid answer is a JMAP session with at least one account.
+- **Open INBOX** (`openMailbox`) also opens the mailbox after the sign-in: IMAP `EXAMINE INBOX`, read-only, so no
+  message changes its state, and JMAP `Mailbox/get` for the mail account. The time then also shows how fast the
+  storage of the server answers.
+- The time stops with the server's OK. Logging out comes after it and does not count.
+- Use a mailbox of its own for the check. Every sign-in shows up in the logs of the mail server.
+
+**Load and lockout.** With the default of 3 sign-ins per round and a step of 60 seconds a check signs in 4320 times a
+day. Set a longer step on the check, for example 300 seconds, for fewer sign-ins. When the server refuses a sign-in,
+the round ends at once and the check pauses signing in for `probe.mail.pause_after_refusal_minutes`, so that the
+server does not lock the mailbox or block this machine. The row of the check names the end of the pause; saving the
+check with a corrected password ends it. A server that reports itself unavailable (`[UNAVAILABLE]`, status 503) does
+not pause the check.
+
+**Credentials.** The password is encrypted with the key file before it is saved, like the headers of an HTTP check
+(see below). The interface and the API show it as `••••••`; sending the masked value back keeps the saved password,
+and a clone keeps it too. The password and the token go only to the host of the check: a JMAP redirect or an
+`apiUrl` on another host is not followed, and the row of the check says why. Texts of the server in a note are cut to
+200 characters, with the password masked.
+
 ## Cloning
 
 Cloning exists since version @@VERSION@@.
@@ -142,7 +198,7 @@ the copy, and the test button uses them too.
 
 ## Protection of targets
 
-`target.allowed_networks` applies to every connection of the TCP, HTTP and DNS checks: to the first one, to every
+`target.allowed_networks` applies to every connection of the TCP, HTTP, DNS, IMAP and JMAP checks: to the first one, to every
 redirect and to every new name lookup, always on the address that is actually used. A redirect to a network outside
 the list ends with a readable message. The test button follows the same rule.
 

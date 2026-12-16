@@ -141,8 +141,12 @@ func (h *Hub) LastError(id int64) (string, bool) {
 	return note, ok
 }
 
-// sendsCredentials reports whether a check sends headers or a body, which may hold passwords or tokens.
+// sendsCredentials reports whether a check carries credentials: a mail sign-in always, an HTTP check when it sends
+// headers or a body, which may hold passwords or tokens.
 func sendsCredentials(c store.Check, v config.Values) bool {
+	if config.IsMailKind(c.Kind) {
+		return true // a mail sign-in always carries a user name and a password or token
+	}
 	if c.Kind != "http" {
 		return false
 	}

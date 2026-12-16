@@ -19,6 +19,7 @@ const VERSIONS: Array<{ id: string; label: string }> = [
   { id: '6', label: 'IPv6 only' },
 ]
 const METHODS = ['GET', 'HEAD', 'POST']
+const MAIL_KINDS = new Set(['imap', 'jmap'])
 const SCHEMES = ['https', 'http']
 
 /** The global setting a field follows when it stays empty. */
@@ -30,7 +31,10 @@ function followed(kind: string, key: string): string {
     case 'sourceAddress': return `probe.${kind}.source_address`
     case 'okStatus': return 'probe.http.ok_status'
     case 'followRedirects': return 'probe.http.follow_redirects'
-    case 'verifyCertificate': return 'probe.http.verify_certificate'
+    case 'verifyCertificate': return `probe.${kind}.verify_certificate`
+    case 'tls': return 'probe.imap.tls'
+    case 'port': return kind === 'imap' || kind === 'jmap' ? `probe.${kind}.port` : ''
+    case 'path': return kind === 'jmap' ? 'probe.jmap.path' : ''
     case 'server': return 'probe.dns.resolver'
     default: return ''
   }
@@ -153,13 +157,21 @@ export function CheckForm({ target, check, source, globals, onClose }: Props) {
       {hint(key)}
     </label>
   )
+  const secret = (key: string, label: string, note: string) => has(key) && (
+    <label class="grid content-start gap-1.5 text-sm font-medium">{label}
+      <input class={inputClass} type="password" autocomplete="new-password" value={f[key] ?? ''} spellcheck={false} onInput={input(key)} />
+      <span class="text-xs font-normal text-muted-foreground">{note}</span>
+    </label>
+  )
   const area = (key: string, label: string, rows: number, note: string) => has(key) && (
     <label class="grid gap-1.5 text-sm font-medium">{label}
       <textarea class={cn(inputClass, 'h-auto py-2 font-mono text-xs')} rows={rows} value={f[key] ?? ''} spellcheck={false} onInput={input(key)} />
       <span class="text-xs font-normal text-muted-foreground">{note}</span>
     </label>
   )
-  const countLabel = { icmp: t('Pings per round'), tcp: t('Connections per round'), http: t('Requests per round'), dns: t('Queries per round') }[kind] ?? t('Attempts per round')
+  const countLabel = { icmp: t('Pings per round'), tcp: t('Connections per round'), http: t('Requests per round'), dns: t('Queries per round'), imap: t('Sign-ins per round'), jmap: t('Sign-ins per round') }[kind] ?? t('Attempts per round')
+  const mail = MAIL_KINDS.has(kind)
+  const portHint = kind === 'http' ? (f.scheme === 'http' ? '80' : '443') : kind === 'imap' ? (f.tls === 'starttls' ? '143' : '993') : kind === 'jmap' ? '443' : '22'
   const plain = (list: string[]) => list.map((x) => ({ id: x, label: x }))
 
   const title = check ? t('Edit {label}', { label: check.label || labelOf(check) }) : source ? t('Copy of {label}', { label: source.label }) : t('Add check')
@@ -192,8 +204,13 @@ export function CheckForm({ target, check, source, globals, onClose }: Props) {
           <span class="text-xs font-normal text-muted-foreground">{t('empty: {value}{unit}', { value: global('check.step_seconds'), unit: ' s' })}</span>
         </label>
         {choice('scheme', t('Scheme'), plain(SCHEMES))}
-        {number('port', t('Port'), { min: 1, max: 65535, placeholder: kind === 'http' ? (f.scheme === 'http' ? '80' : '443') : '22' })}
-        {text('path', t('Path'), { placeholder: '/' })}
+        {choice('tls', t('TLS'), [{ id: '', label: t('Follow the setting') }, { id: 'implicit', label: t('TLS from the start (port 993)') }, { id: 'starttls', label: t('STARTTLS (port 143)') }])}
+        {choice('auth', t('Sign-in method'), [{ id: 'basic', label: t('User name and password') }, { id: 'bearer', label: t('Token (Bearer)') }])}
+        {number('port', t('Port'), { min: 1, max: 65535, placeholder: portHint })}
+        {text('path', t('Path'), { placeholder: kind === 'jmap' ? '/.well-known/jmap' : '/' })}
+        {text('username', t('User name'), { autocomplete: 'username', placeholder: 'probe@example.org' })}
+        {secret('password', kind === 'jmap' && f.auth === 'bearer' ? t('Password or token') : t('Password'), t('A saved password is shown as •••••• and stays as it is until you type a new one.'))}
+        {choice('openMailbox', t('Open INBOX after the sign-in'), [{ id: '', label: t('Off: measure the sign-in only') }, { id: 'on', label: t('On: also measure opening INBOX') }])}
         {choice('method', t('Method'), plain(METHODS))}
         {text('name', t('Name'), { placeholder: onHost.address })}
         {choice('type', t('Record type'), plain(DNS_TYPES))}
@@ -204,7 +221,7 @@ export function CheckForm({ target, check, source, globals, onClose }: Props) {
         {text('expectText', t('Expected text'))}
         {number('followRedirects', t('Redirects to follow'), { min: 0, max: 20 })}
         {choice('verifyCertificate', t('Certificate check'), [{ id: '', label: t('Follow the setting') }, { id: 'on', label: t('On') }, { id: 'off', label: t('Off') }])}
-        {number('count', countLabel, { min: 1, max: 100 })}
+        {number('count', countLabel, { min: 1, max: mail ? 10 : 100 })}
         {number('packetSize', t('Packet size in bytes'), { min: 16, max: 1400 })}
         {choice('ipVersion', t('IP version'), VERSIONS.map((v) => ({ id: v.id, label: t(v.label) })))}
         {text('sourceAddress', t('Source address'), { placeholder: '192.0.2.10' })}

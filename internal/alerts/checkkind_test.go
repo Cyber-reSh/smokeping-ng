@@ -131,7 +131,7 @@ func TestChangingTheKindEndsTheAlarm(t *testing.T) {
 func TestValidateChecksTheKindOfCheck(t *testing.T) {
 	vals := values(t, nil)
 	ok := store.AlertRule{Metric: store.MetricLoss, RaiseAbove: 20, RaiseRounds: 3, ClearBelow: 5, ClearRounds: 3}
-	for _, kind := range []string{"", "icmp", "tcp", "http", "dns"} {
+	for _, kind := range []string{"", "icmp", "tcp", "http", "dns", "imap", "jmap"} {
 		r := ok
 		r.CheckKind = kind
 		if err := Validate(r, vals); err != nil {
@@ -150,11 +150,20 @@ func TestSentenceNamesTheScope(t *testing.T) {
 	for kind, want := range map[string]string{
 		"icmp": "It looks at ping checks only.", "tcp": "It looks at TCP checks only.", "http": "It looks at HTTP checks only.",
 		"dns": "It looks at DNS checks only.", "": "It looks at every kind of check.",
+		"imap": "It looks at IMAP sign-in checks only.", "jmap": "It looks at JMAP sign-in checks only.",
 	} {
 		r := base
 		r.CheckKind = kind
 		if got := Sentence(r); !strings.HasSuffix(got, want) {
 			t.Errorf("kind %q: sentence %q lacks %q", kind, got, want)
+		}
+	}
+}
+
+func TestMailChecksSendSignIns(t *testing.T) {
+	for _, kind := range []string{"imap", "jmap"} {
+		if got := sentNoun(kind); got != "sign-in" {
+			t.Errorf("%s: noun = %q, want sign-in", kind, got)
 		}
 	}
 }

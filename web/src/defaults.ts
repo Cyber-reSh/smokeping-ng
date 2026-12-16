@@ -101,6 +101,8 @@ export const CHECK_KINDS: Array<{ id: string; label: string }> = [
   { id: 'tcp', label: 'TCP port' },
   { id: 'http', label: 'Website (HTTP/HTTPS)' },
   { id: 'dns', label: 'DNS query' },
+  { id: 'imap', label: 'Mail sign-in (IMAP)' },
+  { id: 'jmap', label: 'Mail sign-in (JMAP)' },
 ]
 
 /** The record types a DNS check can ask for (the server knows the same list). */

@@ -41,8 +41,8 @@ API in one program. It runs as a container or as a single file that installs its
 
 - **The smoke graph, interactive.** Zoom by dragging, compare up to eight hosts in one graph, switch to a logarithmic
   scale, export a PNG or share a link to the exact view. A table view gives the same numbers to screen readers.
-- **More than ping.** TCP, HTTP(S) and DNS checks draw the same graph, so a slow website and a slow line can sit next
-  to each other on one host.
+- **More than ping.** TCP, HTTP(S), DNS and mail sign-in checks (IMAP, JMAP) draw the same graph, so a slow website,
+  a slow mail server and a slow line can sit next to each other on one host.
 - **Endpoints in seconds.** Paste a host name, an address or a URL. Smokeping-ng resolves it, tests it and proposes
   checks for the ping and every open port.
 - **The view from several places.** Measure a host over several uplinks of the server, or from agents in an office,
@@ -102,7 +102,7 @@ It can also take over the RRD files, so your graphs keep their history. See [Imp
 | --- | --- |
 | [Installing](docs/install.md) | Docker, service install, first start, configuration, sizing |
 | [The smoke graph](docs/graph.md) | Reading the graph, zoom, compare, export |
-| [Checks](docs/checks.md) and [ping settings](docs/ping-settings.md) | Ping, TCP, HTTP and DNS, presets, cloning |
+| [Checks](docs/checks.md) and [ping settings](docs/ping-settings.md) | Ping, TCP, HTTP, DNS, IMAP and JMAP, presets, cloning |
 | [Folders](docs/folders.md) and [overview](docs/overview.md) | Host groups, inherited checks, states |
 | [Alerts](docs/alerts.md) and [notifications](docs/notifications.md) | Rules, channels, grouped messages |
 | [Path trace](docs/traceroute.md) | The route hop by hop, on alarm and on demand |

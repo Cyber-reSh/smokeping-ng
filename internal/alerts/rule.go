@@ -91,6 +91,10 @@ func scope(kind string) string {
 		return "It looks at HTTP checks only."
 	case "dns":
 		return "It looks at DNS checks only."
+	case "imap":
+		return "It looks at IMAP sign-in checks only."
+	case "jmap":
+		return "It looks at JMAP sign-in checks only."
 	}
 	return "It looks at every kind of check."
 }

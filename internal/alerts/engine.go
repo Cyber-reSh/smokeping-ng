@@ -376,6 +376,8 @@ func sentNoun(kind string) string {
 		return "request"
 	case "dns":
 		return "query"
+	case "imap", "jmap":
+		return "sign-in"
 	}
 	return "ping"
 }
