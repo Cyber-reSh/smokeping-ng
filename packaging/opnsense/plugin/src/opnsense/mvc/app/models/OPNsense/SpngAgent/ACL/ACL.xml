@@ -1,0 +1,11 @@
+<acl>
+    <page-services-spngagent>
+        <name>Services: Smokeping-ng Agent</name>
+        <patterns>
+            <pattern>ui/spngagent/*</pattern>
+            <pattern>api/spngagent/*</pattern>
+            <pattern>ui/diagnostics/log/core/spngagent*</pattern>
+            <pattern>api/diagnostics/log/core/spngagent*</pattern>
+        </patterns>
+    </page-services-spngagent>
+</acl>

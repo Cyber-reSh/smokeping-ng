@@ -1,0 +1,30 @@
+<model>
+    <mount>//OPNsense/SpngAgent</mount>
+    <version>1.0.0</version>
+    <description>Smokeping-ng agent: measures from this firewall for a Smokeping-ng server</description>
+    <items>
+        <general>
+            <enabled type="BooleanField">
+                <Default>0</Default>
+                <Required>Y</Required>
+            </enabled>
+            <server type="UrlField">
+                <Required>N</Required>
+                <ValidationMessage>Enter the address of your Smokeping-ng server, for example https://spng.example.org.</ValidationMessage>
+            </server>
+            <token type="TextField">
+                <Required>N</Required>
+                <Mask>/^(spng_[A-Za-z0-9_-]{16,})?$/</Mask>
+                <ValidationMessage>The token starts with spng_. Copy it from the page Paths of your server.</ValidationMessage>
+            </token>
+            <allow type="NetworkField">
+                <Required>N</Required>
+                <AsList>Y</AsList>
+                <FieldSeparator>,</FieldSeparator>
+                <NetMaskRequired>Y</NetMaskRequired>
+                <WildcardEnabled>N</WildcardEnabled>
+                <ValidationMessage>Write networks like 10.0.0.0/8, separated by commas.</ValidationMessage>
+            </allow>
+        </general>
+    </items>
+</model>

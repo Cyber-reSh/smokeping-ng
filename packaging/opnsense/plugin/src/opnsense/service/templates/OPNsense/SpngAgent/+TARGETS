@@ -1,0 +1,2 @@
+agent.conf:@@PATH_CONFIG@@
+rc.conf.d:/etc/rc.conf.d/@@SERVICE_NAME@@

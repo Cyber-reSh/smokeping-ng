@@ -1,0 +1,26 @@
+<form>
+    <field>
+        <id>spngagent.general.enabled</id>
+        <label>Enabled</label>
+        <type>checkbox</type>
+        <help>Switches the agent on. It then starts with the firewall. Press Apply below to take over a change.</help>
+    </field>
+    <field>
+        <id>spngagent.general.server</id>
+        <label>Server</label>
+        <type>text</type>
+        <help>Address of the web interface of your Smokeping-ng server, for example https://spng.example.org. Use https, so that the token travels encrypted.</help>
+    </field>
+    <field>
+        <id>spngagent.general.token</id>
+        <label>Token</label>
+        <type>password</type>
+        <help>The server shows the token once when you add a path of the kind "Agent at another place" on its page Paths. Leave the field empty to keep the saved token.</help>
+    </field>
+    <field>
+        <id>spngagent.general.allow</id>
+        <label>Allowed networks</label>
+        <type>text</type>
+        <help>Optional. Networks this agent may measure, in CIDR notation and separated by commas, for example 10.0.0.0/8, 1.1.1.1/32. Empty allows what the server allows.</help>
+    </field>
+</form>

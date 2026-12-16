@@ -1,0 +1,6 @@
+Smokeping-ng agent on the firewall: measures latency, loss and jitter from this
+firewall for a Smokeping-ng server and delivers the results. The page
+Services > Smokeping-ng Agent sets the server, the token and the allowed
+networks, shows the state of the agent and tests the connection.
+
+WWW: https://github.com/brightcolor/smokeping-ng
