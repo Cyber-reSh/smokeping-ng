@@ -99,8 +99,8 @@ function Row({ item, value, error, busy, onInput, onReset }: RowProps) {
       <div class="flex items-start gap-1.5">
         <div class="min-w-0 flex-1">
           {toggle ? (
-            <span id={id} class="inline-flex h-9 items-center">
-              <Switch hideLabel label={labelOf(item.key)} checked={value === toggle[0]} onChange={(on) => onInput(on ? toggle[0] : toggle[1])} />
+            <span class="inline-flex h-9 items-center">
+              <Switch id={id} hideLabel label={labelOf(item.key)} checked={value === toggle[0]} onChange={(on) => onInput(on ? toggle[0] : toggle[1])} />
             </span>
           ) : item.options ? (
             <select id={id} class={inputClass} aria-describedby={described} value={value} onChange={(e) => onInput(e.currentTarget.value)}>{item.options.map((o) => <option key={o}>{o}</option>)}</select>

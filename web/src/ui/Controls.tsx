@@ -35,9 +35,9 @@ export function Count({ n, urgent, label }: { n: number; urgent?: boolean; label
 }
 
 /** An on/off switch with its label to the right. */
-export function Switch({ checked, onChange, label, disabled, hideLabel }: { checked: boolean; onChange: (next: boolean) => void; label: string; disabled?: boolean; hideLabel?: boolean }) {
+export function Switch({ checked, onChange, label, disabled, hideLabel, id }: { checked: boolean; onChange: (next: boolean) => void; label: string; disabled?: boolean; hideLabel?: boolean; id?: string }) {
   return (
-    <button type="button" role="switch" aria-checked={checked} disabled={disabled} onClick={() => onChange(!checked)}
+    <button id={id} type="button" role="switch" aria-checked={checked} disabled={disabled} onClick={() => onChange(!checked)}
       class="group inline-flex items-center gap-2 rounded-md text-[13px] text-muted-foreground hover:text-foreground disabled:opacity-50">
       <span class={cn('relative inline-flex h-5 w-9 shrink-0 rounded-full border border-transparent transition-colors', checked ? 'bg-primary' : 'bg-input')}>
         <span class={cn('absolute top-0.5 size-3.5 rounded-full bg-background shadow transition-transform', checked ? 'translate-x-4.5' : 'translate-x-0.5')} />

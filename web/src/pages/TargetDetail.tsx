@@ -314,14 +314,9 @@ function HostView({ target }: { target: Target }) {
           {data?.lastError && <Alert error={t('The last measurement could not run: {reason}', { reason: data.lastError })} kind="warning" />}
           <Alert error={error} />
           {all ? (
-            <div class="overflow-hidden rounded-xl border bg-card shadow-xs">
-              {toolbar}
-              <div class="p-3">
-                <CompareGraph series={series} from={bounds.from} to={bounds.to} logScale={log} rangeText={heading} paths
-                  onToggle={(id) => setHidden(hidden.includes(id) ? hidden.filter((x) => x !== id) : [...hidden, id])}
-                  onZoom={(from, to) => show({ from, to })} onZoomBy={gv.zoomBy} onPan={gv.pan} onReset={gv.reset} />
-              </div>
-            </div>
+            <CompareGraph toolbar={toolbar} series={series} from={bounds.from} to={bounds.to} logScale={log} rangeText={heading} paths
+              onToggle={(id) => setHidden(hidden.includes(id) ? hidden.filter((x) => x !== id) : [...hidden, id])}
+              onZoom={(from, to) => show({ from, to })} onZoomBy={gv.zoomBy} onPan={gv.pan} onReset={gv.reset} />
           ) : <SmokeGraph
             toolbar={toolbar}
             title={[target.name, check && check.kind !== 'icmp' ? labelOf(check) : '', measured.length > 1 && picked ? t('via {path}', { path: picked.name }) : ''].filter(Boolean).join(' ')}
