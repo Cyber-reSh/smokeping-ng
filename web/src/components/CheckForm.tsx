@@ -7,6 +7,7 @@ import { t } from '../i18n'
 import { pathOf, useApp } from '../state'
 import { Alert } from './Alert'
 import { PathPicker } from './PathPicker'
+import { selectionFrom } from '../selection'
 
 const VERSIONS: Array<{ id: string; label: string }> = [
   { id: '', label: 'Follow the setting' },
@@ -56,7 +57,9 @@ export function CheckForm({ target, check, source, globals, onClose }: Props) {
   const [error, setError] = useState<unknown>(null)
   const [result, setResult] = useState<CheckTestResult | null>(null)
   const [busy, setBusy] = useState(false)
-  const [selection, setSelection] = useState<PathSelection>(start?.selection ?? { paths: [1], groups: [] })
+  // null follows the host and its folders; a folder check hands down what holds for the folder.
+  const [selection, setSelection] = useState<PathSelection | null>(start?.selection ?? null)
+  const onFolder = target.kind === 'folder'
   const [choices, setChoices] = useState<{ paths: Path[]; groups: PathGroup[] }>({ paths: [], groups: [] })
   useEffect(() => { api.paths().then(setChoices).catch(() => undefined) }, [])
   // The choice of paths shows once there is more than the server to choose from.
@@ -102,7 +105,7 @@ export function CheckForm({ target, check, source, globals, onClose }: Props) {
   const save = (e: Event) => {
     e.preventDefault()
     void run(async () => {
-      if (picking && selection.paths.length === 0 && selection.groups.length === 0) {
+      if (picking && selection && selection.paths.length === 0 && selection.groups.length === 0) {
         throw new Error(t('Tick at least one path, or the check measures nothing.'))
       }
       const body = { stepSeconds: stepNumber(), settings: settingsOf(kind, f), ...(picking ? { selection } : {}) }
@@ -203,15 +206,25 @@ export function CheckForm({ target, check, source, globals, onClose }: Props) {
         {choice('ipVersion', t('IP version'), VERSIONS.map((v) => ({ id: v.id, label: t(v.label) })))}
         {text('sourceAddress', t('Source address'), { placeholder: '192.0.2.10' })}
       </div>
-      {picking && <PathPicker value={selection} onChange={setSelection} paths={choices.paths} groups={choices.groups} />}
+      {picking && (
+        <PathPicker
+          value={selection}
+          onChange={setSelection}
+          paths={choices.paths}
+          groups={choices.groups}
+          followLabel={onFolder ? t('Use the paths of the folder') : t('Use the paths of the host')}
+          inherited={selectionFrom(app.targets, onHost.id)}
+        />
+      )}
       {area('headers', t('Headers'), 3, t('One header per line, written Name: value. A saved value is shown as •••••• and stays as it is until you type a new one.'))}
       {area('body', t('Body'), 4, t('Sent with the request. Use it with the method POST.'))}
       <div class="actions">
         <button type="submit" class="primary" disabled={busy}>{t('Save check')}</button>
-        <button type="button" disabled={busy} onClick={test}>{t('Test now')}</button>
+        {!onFolder && <button type="button" disabled={busy} onClick={test}>{t('Test now')}</button>}
         <button type="button" disabled={busy} onClick={onClose}>{t('Cancel')}</button>
         {check && kind === 'icmp' && <button type="button" disabled={busy} onClick={clear}>{t('Follow the global settings')}</button>}
       </div>
+      {onFolder && <p class="muted small">{t('Test it on a host of the folder.')}</p>}
       {result && <p class={`test-result ${result.rtts.length ? 'ok' : 'bad'}`} role="status">{resultText(result, fmtMs)}</p>}
       <Alert error={error} />
     </form>

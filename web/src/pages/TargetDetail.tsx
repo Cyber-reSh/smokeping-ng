@@ -15,6 +15,7 @@ import { labelOf } from '../checks'
 import { t } from '../i18n'
 import { linkClick, navigate } from '../router'
 import { CloneHost } from '../components/CloneHost'
+import { TargetPaths } from '../components/TargetPaths'
 import { pathOf, useApp } from '../state'
 
 export function TargetDetail({ id }: { id: number }) {
@@ -79,6 +80,12 @@ function FolderView({ target }: { target: Target }) {
           {kids.map((k) => <li key={k.id}><a href={`/targets/${k.id}`} onClick={linkClick}>{k.name}<span class="muted small">{k.kind === 'folder' ? t('Folder') : k.address}</span></a></li>)}
         </ul>
       )}
+      <section class="folder-checks" aria-label={t('Checks for every host in this folder')}>
+        <h2>{t('Checks for every host in this folder')}</h2>
+        <p class="muted small">{t('Every host in this folder and its subfolders measures these checks with its own address. A host keeps its own check of the same kind and name.')}</p>
+        <Checks target={target} selectedId={undefined} from={0} to={0} onSelect={() => undefined} />
+        <TargetPaths target={target} />
+      </section>
     </section>
   )
 }
@@ -148,6 +155,7 @@ function HostView({ target }: { target: Target }) {
         <Actions target={target} />
       </header>
       <Checks target={target} selectedId={check?.id} from={bounds.from} to={bounds.to} onSelect={(id) => gv.show(gv.view, { extra: { check: String(id) } })} />
+      <TargetPaths target={target} />
       <GraphToolbar gv={gv} smokeSwitch={!all}>
         {measured.length > 1 && (
           <label class="inline">{t('Path')}
