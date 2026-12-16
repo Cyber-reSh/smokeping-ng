@@ -129,12 +129,12 @@ def fill(text, values, where):
 
 def derived_values():
     """Values that follow from OPNsense itself. Its syslog writes the lines of a filter in
-    Syslog/local/<name>.conf to /var/log/<name>/latest.log, so the log path follows that file name."""
+    Syslog/local/<name>.conf to the folder /var/log/<name>, one file a day, so the folder follows that file name."""
     filters = sorted((SOURCE / "opnsense/service/templates/OPNsense/Syslog/local").glob("*.conf"))
     if len(filters) != 1:
         raise SettingsError("The plugin needs exactly one syslog filter in Syslog/local; it has %d. "
                             "Keep one file there." % len(filters))
-    return {"PATH_LOG": "/var/log/%s/latest.log" % filters[0].stem}
+    return {"PATH_LOG_DIR": "/var/log/%s" % filters[0].stem}
 
 
 def collect(values, spng_binary):
