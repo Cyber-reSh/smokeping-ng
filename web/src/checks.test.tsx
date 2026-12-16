@@ -25,8 +25,8 @@ describe('the check cards of a host', () => {
     serve({ checks: [ping, tcp] })
     render(<App />)
     expect(within(await card('Ping')).getByText('Running')).toBeTruthy()
-    expect(within(await card('Ping')).getByText('Shown below')).toBeTruthy()
-    expect(within(await card('TCP 22')).queryByText('Shown below')).toBeNull()
+    expect(within(await card('Ping')).getByText('Shown in the graph')).toBeTruthy()
+    expect(within(await card('TCP 22')).queryByText('Shown in the graph')).toBeNull()
   })
 
   it('marks a failing check with its last error', async () => {
@@ -34,7 +34,7 @@ describe('the check cards of a host', () => {
     render(<App />)
     const c = await card('TCP 22')
     expect(within(c).getByText('Connection refused: nothing listens on port 22.')).toBeTruthy()
-    expect(c.querySelector('.state-dot.bad')).toBeTruthy()
+    expect(c.querySelector('.state-dot.error')).toBeTruthy()
   })
 
   it('shows an alarm of the check', async () => {
@@ -61,7 +61,7 @@ describe('the check cards of a host', () => {
     fireEvent.click(within(c).getByRole('button', { name: 'Show the graph of TCP 22' }))
     await waitFor(() => expect(location.search).toContain('check=8'))
     await waitFor(() => expect(calls.some((x) => /\/series\?/.test(x.url) && x.url.includes('check=8') && x.url.includes('max_points=1024'))).toBe(true))
-    expect(within(await card('TCP 22')).getByText('Shown below')).toBeTruthy()
+    expect(within(await card('TCP 22')).getByText('Shown in the graph')).toBeTruthy()
   })
 
   it('shows the graph of the check named in the address', async () => {

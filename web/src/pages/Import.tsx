@@ -109,7 +109,7 @@ export function Import() {
           rows={10}
           spellcheck={false}
           value={text}
-          placeholder={t('One host per line, for example:\n192.0.2.10\napi.example.de\nBerlin office;Gateway;10.1.0.1')}
+          placeholder={t('One host per line, for example:\n192.0.2.10\napi.example.com\nOffice;Gateway;10.1.0.1')}
           onInput={(e) => { setText((e.currentTarget as HTMLTextAreaElement).value); edited() }}
         />
         <p class="muted small">{t('A line holds a host, or a name and a host, or a folder, a name and a host, separated by semicolon, comma or tab. Levels of a folder are separated by a slash. Lines starting with # are skipped.')}</p>

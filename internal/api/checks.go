@@ -18,6 +18,7 @@ import (
 	"github.com/brightcolor/smokeping-ng/internal/auth"
 	"github.com/brightcolor/smokeping-ng/internal/config"
 	"github.com/brightcolor/smokeping-ng/internal/secret"
+	"github.com/brightcolor/smokeping-ng/internal/status"
 	"github.com/brightcolor/smokeping-ng/internal/store"
 )
 
@@ -44,6 +45,8 @@ type checkView struct {
 	// gone or the host left the folder, so the row keeps its measurements and measures no more.
 	InheritedFrom  *inheritedFrom `json:"inheritedFrom,omitempty"`
 	InheritedEnded bool           `json:"inheritedEnded,omitempty"`
+	// Status says how the check's own row is doing right now. Only the list of targets fills it.
+	Status *status.Status `json:"status,omitempty"`
 }
 
 type inheritedFrom struct {

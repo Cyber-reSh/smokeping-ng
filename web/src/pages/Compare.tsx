@@ -17,12 +17,15 @@ export function Compare() {
   const app = useApp()
   const gv = useGraphView('/compare', ['hosts'])
   const { bounds, view, log } = gv
-  const hosts = useMemo(() => app.targets.filter((x) => x.kind === 'host'), [app.targets])
+  // The hosts in the order of the list on the left: by their folder path.
+  const hosts = useMemo(() => app.targets.filter((x) => x.kind === 'host').sort((a, b) => pathOf(app.targets, a.id).localeCompare(pathOf(app.targets, b.id))), [app.targets])
   const wanted = parseHosts(gv.params.get('hosts'), COMPARE_MAX_HOSTS)
   const ids = wanted.filter((id) => hosts.some((h) => h.id === id))
   const key = ids.join(',')
   const [loaded, setLoaded] = useState<Record<number, Loaded>>({})
   const [hidden, setHidden] = useState<number[]>([])
+  // Open at first when nothing is chosen; afterwards it stays as the person left it, also while ticking hosts.
+  const [pickerOpen, setPickerOpen] = useState(ids.length === 0)
 
   const setIds = (next: number[]) => gv.show(view, { extra: next.length ? { hosts: next.join(',') } : {} }, true)
 
@@ -73,7 +76,7 @@ export function Compare() {
         </div>
       </header>
 
-      <details class="compare-picker" open={ids.length === 0}>
+      <details class="compare-picker" open={pickerOpen} onToggle={(e) => setPickerOpen((e.currentTarget as HTMLDetailsElement).open)}>
         <summary>{t('Choose hosts')} <span class="muted small">({t('{count} of {max}', { count: ids.length, max: COMPARE_MAX_HOSTS })})</span></summary>
         {hosts.length === 0 ? <p class="muted">{t('Nothing is monitored yet. Add an endpoint first.')}</p> : (
           <ul class="compare-list">
@@ -102,7 +105,7 @@ export function Compare() {
       {ids.length === 0 ? (
         <div class="empty">
           <h2>{t('Pick the hosts to compare')}</h2>
-          <p>{t('Tick two or more hosts above. The link of this page keeps your choice, so you can bookmark or share it.')}</p>
+          <p>{t('Tick the hosts above; each one adds its line. The link of this page keeps your choice, so you can bookmark or share it.')}</p>
         </div>
       ) : (
         <>

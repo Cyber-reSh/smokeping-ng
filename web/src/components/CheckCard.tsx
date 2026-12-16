@@ -9,6 +9,8 @@ import { linkClick } from '../router'
 import { useApp } from '../state'
 import { Alert } from './Alert'
 import { SmokeGraph } from './SmokeGraph'
+import { Icon } from './Icon'
+import { describeRow, stateOfRow, type Row } from '../status'
 
 interface Props {
   check: Check
@@ -49,7 +51,7 @@ export function CheckCard({ check, target, from, to, selected, certWarnDays, onS
   }, [target.id, graphOf, from, to, onFolder])
 
   // Each path has its own row; a check without a list (older server) is its own and only path.
-  const own: PathState = { pathId: 1, name: '', checkId: check.id, enabled: check.enabled, note: check.lastError || check.note }
+  const own: PathState = { pathId: 1, name: '', checkId: check.id, enabled: check.enabled, note: check.lastError || check.note, status: check.status }
   const paths: PathState[] = check.paths?.length ? check.paths : [own]
   const first = paths[0] ?? own
   // Why an inherited check is off: the host switched it off, the host has its own check of that name, or the folder.
@@ -60,14 +62,20 @@ export function CheckCard({ check, target, from, to, selected, certWarnDays, onS
     if (app.checks.some((c) => c.targetId === check.targetId && !c.sourceId && labelOf(c) === label)) return t('Off: this host has its own {label}.', { label })
     return t('Switched off at the folder')
   }
-  const stateOf = (checkId: number, problem: string) => !check.enabled
-    ? { cls: 'off', text: offText() }
-    : app.alarms.some((a) => a.checkId === checkId)
-      ? { cls: 'bad', text: t('Alarm') }
-      : problem
-        ? { cls: 'bad', text: problem }
-        : { cls: 'ok', text: t('Running') }
-  const state = stateOf(first.checkId, paths.length === 1 ? (first.note || check.lastError || check.note || '') : '')
+  // The state of a row comes from the server (its newest rounds); an alarm and a switched-off check speak first.
+  const step = check.stepSeconds || app.stepSeconds
+  const stateOf = (r: Row) => {
+    if (!check.enabled) return { cls: 'off', text: offText() }
+    if (app.alarms.some((a) => a.checkId === r.checkId)) return { cls: 'down', text: t('Alarm') }
+    const s = stateOfRow(r, check.enabled)
+    const text = describeRow(s, r, step)
+    // A row that answers within the limits keeps the reason of a single lost packet out of the way.
+    const note = s !== 'ok' && s !== 'error' && r.problem ? r.problem : ''
+    return { cls: s, text, note }
+  }
+  const rows: Row[] = paths.map((p) => ({ checkId: p.checkId, name: p.name, status: p.status, problem: p.note ?? '' }))
+  const single: Row = { ...rows[0]!, status: rows[0]?.status ?? check.status, problem: paths.length === 1 ? (first.note || check.lastError || check.note || '') : '' }
+  const state = stateOf(single)
 
   const expires = check.certExpires ? Date.parse(check.certExpires) : NaN
   const daysLeft = Number.isFinite(expires) ? (expires - Date.now()) / 86400e3 : NaN
@@ -94,7 +102,7 @@ export function CheckCard({ check, target, from, to, selected, certWarnDays, onS
     <article class={`check-card${selected ? ' selected' : ''}`} aria-label={label}>
       <header>
         <button type="button" class="check-title" aria-label={t('Show the graph of {label}', { label })} onClick={onSelect}>{label}</button>
-        {selected && <span class="badge">{t('Shown below')}</span>}
+        {selected && <span class="tag">{t('Shown in the graph')}</span>}
       </header>
       {from_ && !ended && <p class="small inherited"><a href={`/targets/${from_.targetId}`} onClick={linkClick}>{t('From folder {name}', { name: from_.name })}</a></p>}
       {ended && <p class="small muted">{t('No longer inherited from the folder. Its measurements stay until you delete it.')}</p>}
@@ -102,16 +110,16 @@ export function CheckCard({ check, target, from, to, selected, certWarnDays, onS
         <p class="check-state"><span class={`state-dot ${check.enabled ? 'ok' : 'off'}`} aria-hidden="true" /><span class="state-text">{check.enabled ? t('Measures on every host in this folder: {count}.', { count: reach }) : t('Switched off')}</span></p>
       ) : paths.length > 1 ? (
         <ul class="check-paths" aria-label={t('Paths')}>
-          {paths.map((p) => {
-            const s = stateOf(p.checkId, p.note ?? '')
-            return <li key={p.pathId} class="check-state"><span class={`state-dot ${s.cls}`} aria-hidden="true" /><span class="state-text">{p.name}: {s.text}</span></li>
+          {rows.map((r, i) => {
+            const s = stateOf(r)
+            return <li key={paths[i]!.pathId} class="check-state"><span class={`state-dot ${s.cls}`} aria-hidden="true" /><span class="state-text">{r.name}: {s.text}{s.note ? <span class="state-note"> {s.note}</span> : null}</span></li>
           })}
         </ul>
       ) : (
-        <p class="check-state"><span class={`state-dot ${state.cls}`} aria-hidden="true" /><span class="state-text">{state.text}</span></p>
+        <p class="check-state"><span class={`state-dot ${state.cls}`} aria-hidden="true" /><span class="state-text">{state.text}{state.note ? <span class="state-note"> {state.note}</span> : null}</span></p>
       )}
       {!onFolder && (
-        <div class="check-graph" onClick={onSelect}>
+        <div class="check-graph" onClick={onSelect} aria-hidden="true">
           <SmokeGraph
             compact
             title={label}
@@ -136,8 +144,13 @@ export function CheckCard({ check, target, from, to, selected, certWarnDays, onS
           <>
             <label class="toggle"><input type="checkbox" checked={check.enabled} onChange={toggle} /> {t('Active')}</label>
             <button type="button" onClick={onEdit}>{t('Edit')}</button>
-            {!onFolder && <button type="button" onClick={onClone}>{t('Clone')}</button>}
-            <button type="button" class="danger" onClick={remove}>{t('Delete')}</button>
+            <details class="menu">
+              <summary aria-label={t('More actions for {label}', { label })}><Icon name="more" /></summary>
+              <div class="menu-items">
+                {!onFolder && <button type="button" onClick={onClone}>{t('Clone')}</button>}
+                <button type="button" class="danger" onClick={remove}>{t('Delete')}</button>
+              </div>
+            </details>
           </>
         )}
       </div>

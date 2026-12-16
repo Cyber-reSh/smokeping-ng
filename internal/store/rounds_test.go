@@ -35,6 +35,30 @@ func TestAppendRoundsSavesAllRoundsAndSortsTheValues(t *testing.T) {
 	}
 }
 
+func TestLatestRoundsReturnsTheNewestFirst(t *testing.T) {
+	s := openTemp(t)
+	a := mustCheck(t, s, mustTarget(t, s, 0, "host", "A", "192.0.2.1").ID)
+	b := mustCheck(t, s, mustTarget(t, s, 0, "host", "B", "192.0.2.2").ID)
+	var all []Round
+	for i := 0; i < 5; i++ {
+		all = append(all, Round{CheckID: a.ID, At: roundsStart.Add(time.Duration(i) * time.Minute), Sent: 3, RTTs: []float64{float64(i)}})
+	}
+	all = append(all, Round{CheckID: b.ID, At: roundsStart.Add(time.Hour), Sent: 3})
+	if err := s.AppendRounds(context.Background(), all); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.LatestRounds(context.Background(), a.ID, 3)
+	if err != nil || len(got) != 3 {
+		t.Fatalf("latest = %d rounds, err %v, want 3", len(got), err)
+	}
+	if !got[0].At.Equal(roundsStart.Add(4*time.Minute)) || !got[2].At.Equal(roundsStart.Add(2*time.Minute)) || got[0].RTTs[0] != 4 {
+		t.Errorf("latest = %v … %v, want the rounds of minutes 4 to 2", got[0].At, got[2].At)
+	}
+	if got[0].CheckID != a.ID {
+		t.Errorf("check id = %d, want %d", got[0].CheckID, a.ID)
+	}
+}
+
 func TestAppendRoundsSkipsInvalidRoundsButSavesTheRest(t *testing.T) {
 	s := openTemp(t)
 	c := mustCheck(t, s, mustTarget(t, s, 0, "host", "A", "192.0.2.1").ID)

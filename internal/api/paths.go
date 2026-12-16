@@ -12,6 +12,7 @@ import (
 	"github.com/brightcolor/smokeping-ng/internal/apperr"
 	"github.com/brightcolor/smokeping-ng/internal/auth"
 	"github.com/brightcolor/smokeping-ng/internal/detect"
+	"github.com/brightcolor/smokeping-ng/internal/status"
 	"github.com/brightcolor/smokeping-ng/internal/store"
 )
 
@@ -28,6 +29,8 @@ type pathState struct {
 	CheckID int64  `json:"checkId"`
 	Enabled bool   `json:"enabled"`
 	Note    string `json:"note,omitempty"`
+	// Status says how the row is doing right now. Only the list of targets fills it.
+	Status *status.Status `json:"status,omitempty"`
 }
 
 // pathContext holds what the views of checks need to name their paths and folders.

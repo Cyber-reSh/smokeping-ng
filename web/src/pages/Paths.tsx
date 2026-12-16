@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'preact/hooks'
 import { api, type CheckTestResult, type IssuedToken, type Path, type PathGroup } from '../api'
 import { Alert } from '../components/Alert'
 import { resultText } from '../checks'
+import { DOCS_URL } from '../defaults'
 import { fmtMs } from '../graph/legend'
 import { t } from '../i18n'
 import { useApp } from '../state'
@@ -84,7 +85,7 @@ function AddPath({ onAdded, onIssued }: { onAdded: () => Promise<void>; onIssued
       </fieldset>
       <p class="muted small">{kind === 'agent'
         ? t('An agent is the same program spng on another machine. It asks this server for its checks over HTTPS, measures them from where it stands and delivers the rounds. After adding, the token and the commands that set the agent up are shown once.')
-        : t('A path with a source address sends its packets from that address of this machine, so over the uplink that owns it. The operating system must route that address over the uplink; docs/paths.md shows how.')}</p>
+        : <>{t('A path with a source address sends its packets from that address of this machine, so over the uplink that owns it. The operating system must route that address over the uplink.')} <a href={`${DOCS_URL}paths.md`} target="_blank" rel="noopener">{t('The guide to paths shows how.')}</a></>}</p>
       <div class="check-grid">
         <label>{t('Name')}<input type="text" value={name} placeholder={kind === 'agent' ? t('Office') : t('Uplink B')} onInput={(e) => setName(e.currentTarget.value)} /></label>
         {kind === 'server' && <div class="field">

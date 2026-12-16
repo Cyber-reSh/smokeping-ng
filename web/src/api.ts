@@ -53,6 +53,20 @@ export interface Check {
   inheritedEnded?: boolean
   /** The host switched the inherited check off. */
   optOut?: boolean
+  /** How the check's own row is doing right now; only checks of hosts in the list of targets carry it. */
+  status?: RowStatus
+}
+/** The state of a measured row, derived by the server from its newest rounds (settings status.*). */
+export type StatusState = 'ok' | 'degraded' | 'down' | 'nodata' | 'off'
+export interface RowStatus {
+  state: StatusState
+  /** Lost packets over the newest rounds, in percent. */
+  loss?: number
+  /** Median round trip time over these rounds, in milliseconds. */
+  medianMs?: number
+  /** Time of the newest round (ISO). */
+  at?: string
+  rounds: number
 }
 export interface PathSelection {
   paths: number[]
@@ -66,6 +80,7 @@ export interface PathState {
   enabled: boolean
   /** Why the latest round over this path could not run or lost packets. */
   note?: string
+  status?: RowStatus
 }
 /** A way a check measures its host: from the server, over its own source address, or from an agent. */
 export interface Path {
@@ -314,6 +329,8 @@ export interface TestResult {
 }
 export interface Status {
   setupRequired: boolean
+  /** The shortest password the server accepts (setting auth.password_min_length); missing on an older server. */
+  passwordMinLength?: number
   version: string
   language: string
 }
