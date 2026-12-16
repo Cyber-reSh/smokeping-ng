@@ -10,7 +10,7 @@ import { useApp } from '../state'
 import { Alert } from './Alert'
 import { SmokeGraph } from './SmokeGraph'
 import { Icon } from './Icon'
-import { describeRow, stateOfRow, type Row } from '../status'
+import { detailOf, stateName, stateOfRow, type HostState, type Row } from '../status'
 
 interface Props {
   check: Check
@@ -27,7 +27,7 @@ interface Props {
   onClone: () => void
 }
 
-/** One check of a host: the name, how it is doing, a small smoke graph and the actions. */
+/** One check of a host as a row: the name and how it is doing, a small smoke graph, the actions. */
 export function CheckCard({ check, target, from, to, selected, certWarnDays, onSelect, onEdit, onClone }: Props) {
   const app = useApp()
   const [data, setData] = useState<SeriesResponse | null>(null)
@@ -64,15 +64,25 @@ export function CheckCard({ check, target, from, to, selected, certWarnDays, onS
   }
   // The state of a row comes from the server (its newest rounds); an alarm and a switched-off check speak first.
   const step = check.stepSeconds || app.stepSeconds
-  const stateOf = (r: Row) => {
-    if (!check.enabled) return { cls: 'off', text: offText() }
-    if (app.alarms.some((a) => a.checkId === r.checkId)) return { cls: 'down', text: t('Alarm') }
+  const stateOf = (r: Row): { cls: HostState; badge: string; text: string; note?: string } => {
+    if (!check.enabled) {
+      const text = offText()
+      return { cls: 'off', badge: t('Switched off'), text: text === t('Switched off') ? '' : text }
+    }
     const s = stateOfRow(r, check.enabled)
-    const text = describeRow(s, r, step)
+    if (app.alarms.some((a) => a.checkId === r.checkId)) return { cls: 'down', badge: t('Alarm'), text: detailOf(s, r, step) }
     // A row that answers within the limits keeps the reason of a single lost packet out of the way.
     const note = s !== 'ok' && s !== 'error' && r.problem ? r.problem : ''
-    return { cls: s, text, note }
+    return { cls: s, badge: stateName(s), text: detailOf(s, r, step), note }
   }
+  const stateLine = (s: ReturnType<typeof stateOf>, name?: string) => (
+    <>
+      {name && <span class="check-path-name">{name}</span>}
+      <span class={`state-badge state-${s.cls}`}><span class={`dot dot-${s.cls}`} aria-hidden="true" />{s.badge}</span>
+      {s.text && <span class="state-text">{s.text}</span>}
+      {s.note ? <span class="state-note">{s.note}</span> : null}
+    </>
+  )
   const rows: Row[] = paths.map((p) => ({ checkId: p.checkId, name: p.name, status: p.status, problem: p.note ?? '' }))
   const single: Row = { ...rows[0]!, status: rows[0]?.status ?? check.status, problem: paths.length === 1 ? (first.note || check.lastError || check.note || '') : '' }
   const state = stateOf(single)
@@ -99,25 +109,30 @@ export function CheckCard({ check, target, from, to, selected, certWarnDays, onS
 
   const stepSeconds = estimateStepSeconds(data?.points ?? [], data?.bucketSeconds || check.stepSeconds || 30)
   return (
-    <article class={`check-card${selected ? ' selected' : ''}`} aria-label={label}>
-      <header>
+    <article class={`check-row${selected ? ' selected' : ''}${onFolder ? ' on-folder' : ''}`} aria-label={label} aria-current={selected ? 'true' : undefined}>
+      <div class="check-main">
+      <p class="check-head">
         <button type="button" class="check-title" aria-label={t('Show the graph of {label}', { label })} onClick={onSelect}>{label}</button>
-        {selected && <span class="tag">{t('Shown in the graph')}</span>}
-      </header>
+        {selected && <span class="sr-only">{t('Shown in the graph')}</span>}
+      </p>
       {from_ && !ended && <p class="small inherited"><a href={`/targets/${from_.targetId}`} onClick={linkClick}>{t('From folder {name}', { name: from_.name })}</a></p>}
       {ended && <p class="small muted">{t('No longer inherited from the folder. Its measurements stay until you delete it.')}</p>}
       {onFolder ? (
-        <p class="check-state"><span class={`state-dot ${check.enabled ? 'ok' : 'off'}`} aria-hidden="true" /><span class="state-text">{check.enabled ? t('Measures on every host in this folder: {count}.', { count: reach }) : t('Switched off')}</span></p>
+        <p class="check-state"><span class={`dot dot-${check.enabled ? 'ok' : 'off'}`} aria-hidden="true" /><span class="state-text">{check.enabled ? t('Measures on every host in this folder: {count}.', { count: reach }) : t('Switched off')}</span></p>
       ) : paths.length > 1 ? (
         <ul class="check-paths" aria-label={t('Paths')}>
           {rows.map((r, i) => {
             const s = stateOf(r)
-            return <li key={paths[i]!.pathId} class="check-state"><span class={`state-dot ${s.cls}`} aria-hidden="true" /><span class="state-text">{r.name}: {s.text}{s.note ? <span class="state-note"> {s.note}</span> : null}</span></li>
+            return <li key={paths[i]!.pathId} class="check-state">{stateLine(s, r.name)}</li>
           })}
         </ul>
       ) : (
-        <p class="check-state"><span class={`state-dot ${state.cls}`} aria-hidden="true" /><span class="state-text">{state.text}{state.note ? <span class="state-note"> {state.note}</span> : null}</span></p>
+        <p class="check-state">{stateLine(state)}</p>
       )}
+      {Number.isFinite(expires) && (
+        <p class={`cert small${near ? ' warn' : ' muted'}`}>{t('Certificate expires {date}', { date: new Date(expires).toLocaleDateString() })}</p>
+      )}
+      </div>
       {!onFolder && (
         <div class="check-graph" onClick={onSelect} aria-hidden="true">
           <SmokeGraph
@@ -131,9 +146,6 @@ export function CheckCard({ check, target, from, to, selected, certWarnDays, onS
             lossSteps={app.lossSteps}
           />
         </div>
-      )}
-      {Number.isFinite(expires) && (
-        <p class={`cert small${near ? ' warn' : ' muted'}`}>{t('Certificate expires {date}', { date: new Date(expires).toLocaleDateString() })}</p>
       )}
       <div class="check-actions">
         {ended ? (
@@ -154,7 +166,7 @@ export function CheckCard({ check, target, from, to, selected, certWarnDays, onS
           </>
         )}
       </div>
-      <Alert error={error} />
+      {error ? <div class="check-error"><Alert error={error} /></div> : null}
     </article>
   )
 }

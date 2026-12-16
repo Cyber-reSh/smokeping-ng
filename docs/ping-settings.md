@@ -1,7 +1,7 @@
 # Ping settings
 
 Every ping check measures with the global settings. A single host can override four of them, and its step, on
-its own page: press **Edit** on the card of the ping check. An empty field follows the global setting; the hint
+its own page: press **Edit** in the row of the ping check. An empty field follows the global setting; the hint
 under the field names its current value. The button **Follow the global settings** clears all own values of the
 check. Checks of other kinds (TCP, HTTP, DNS) are described in [checks.md](checks.md).
 

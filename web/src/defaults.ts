@@ -8,12 +8,15 @@ export const DOCS_URL = 'https://github.com/brightcolor/smokeping-ng/blob/main/d
 export const REQUEST_TIMEOUT_MS = 20_000
 
 /** The time ranges offered above the graph. `hours` is the visible span. */
-export const RANGES: Array<{ id: string; label: string; hours: number }> = [
-  { id: '3h', label: '3 hours', hours: 3 },
-  { id: '30h', label: '30 hours', hours: 30 },
-  { id: '10d', label: '10 days', hours: 240 },
-  { id: '360d', label: '360 days', hours: 8640 },
+export const RANGES: Array<{ id: string; label: string; short: string; hours: number }> = [
+  { id: '3h', label: '3 hours', short: '3 h', hours: 3 },
+  { id: '30h', label: '30 hours', short: '30 h', hours: 30 },
+  { id: '10d', label: '10 days', short: '10 d', hours: 240 },
+  { id: '360d', label: '360 days', short: '360 d', hours: 8640 },
 ]
+
+/** Screens up to this width get the compact graph toolbar; matches the narrow breakpoint of styles.css. */
+export const NARROW_QUERY = '(max-width: 40rem)'
 
 /** The shortest range the graph can zoom in to, in seconds. */
 export const MIN_SPAN_SECONDS = 120
