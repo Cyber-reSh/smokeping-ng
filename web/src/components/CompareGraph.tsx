@@ -7,6 +7,8 @@ import { fmtLoss, fmtMs, imageFileName } from '../graph/legend'
 import { computeStats } from '../graph/math'
 import { useGraphCanvas } from '../graph/useGraphCanvas'
 import { t } from '../i18n'
+import { buttonClass, cn } from '../ui/Button'
+import { Icon } from './Icon'
 import { linkClick } from '../router'
 
 interface Props {
@@ -24,12 +26,14 @@ interface Props {
   onZoomBy?: (factor: number, anchor: number) => void
   onPan?: (share: number) => void
   onReset?: () => void
+  /** The tools above the canvas, inside the frame of the graph. */
+  toolbar?: preact.ComponentChildren
 }
 
 const fmtTime = (ms: number) => new Date(ms).toLocaleString()
 
 /** Several hosts in one graph: a median line per host, a legend table with numbers and switches per host. */
-export function CompareGraph({ series, from, to, logScale, rangeText, onToggle, onRemove, paths, onZoom, onZoomBy, onPan, onReset }: Props) {
+export function CompareGraph({ series, from, to, logScale, rangeText, onToggle, onRemove, paths, onZoom, onZoomBy, onPan, onReset, toolbar }: Props) {
   const [hoverMs, setHoverMs] = useState<number | null>(null)
   const gc = useGraphCanvas({
     from, to, onZoom, onZoomBy, onPan, onReset,
@@ -74,80 +78,87 @@ export function CompareGraph({ series, from, to, logScale, rangeText, onToggle, 
     downloadCanvas(image, imageFileName('comparison', from, to))
   }
 
+  const num = 'px-3 py-2 text-right num'
   return (
-    <section class="graph-card" aria-label={t('Comparison graph')}>
-      <div class="graph-wrap" ref={wrap}>
+    <>
+    <section class="overflow-hidden rounded-xl border bg-card shadow-xs" aria-label={t('Comparison graph')}>
+      {toolbar}
+      <div class="px-2 pt-3"><div class="relative h-72 sm:h-80" ref={wrap}>
         <canvas
           ref={canvas}
           role="img"
           tabIndex={0}
           aria-label={summary}
           aria-keyshortcuts="ArrowLeft ArrowRight + - 0"
+          class="block cursor-crosshair rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           style={{ width: `${size.w}px`, height: `${size.h}px`, touchAction: 'pan-y' }}
           {...gc.handlers}
         />
-        {nothing && <p class="graph-empty">{t('No measurements in this range yet. The first values appear after one measuring round.')}</p>}
+        {nothing && <p class="pointer-events-none absolute inset-0 grid place-items-center p-4 text-center text-muted-foreground">{t('No measurements in this range yet. The first values appear after one measuring round.')}</p>}
         {hoverMs !== null && hovered.length > 0 && (
-          <div class="tooltip tooltip-wide" style={{ left: `${Math.min(xOf(hoverMs) + 12, size.w - 230)}px` }}>
-            <strong>{fmtTime(hoverMs)}</strong>
+          <div class="pointer-events-none absolute top-4 z-10 flex w-60 flex-col gap-0.5 rounded-lg border bg-popover px-3 py-2 text-xs shadow-lg num" style={{ left: `${Math.min(xOf(hoverMs) + 12, size.w - 250)}px` }}>
+            <strong class="mb-0.5 font-medium">{fmtTime(hoverMs)}</strong>
             {hovered.map((v, i) => {
               const s = visible[i] as CompareSeries
               return (
-                <span key={s.id} class="tip-row">
-                  <i class="swatch" style={{ background: s.color }} aria-hidden="true" />
-                  <span class="tip-name">{s.name}</span>
+                <span key={s.id} class="flex items-center gap-2">
+                  <i class="size-2.5 shrink-0 rounded-full" style={{ background: s.color }} aria-hidden="true" />
+                  <span class="min-w-0 flex-1 truncate">{s.name}</span>
                   <span>{v.point ? (v.point.median === null ? t('no answer') : fmtMs(v.point.median)) : '–'}{v.point && v.point.loss > 0 && v.point.median !== null ? ` · ${fmtLoss(v.point.loss)}` : ''}</span>
                 </span>
               )
             })}
           </div>
         )}
-      </div>
-      <div class="table-scroll">
-        <table class="data compare-table">
+      </div></div>
+      <div class="overflow-x-auto border-t">
+        <table class="w-full text-[13px]">
           <caption class="sr-only">{t('Hosts in this comparison')}</caption>
-          <thead>
+          <thead class="bg-muted/60 text-xs text-muted-foreground">
             <tr>
-              <th scope="col">{paths ? t('Path') : t('Host')}</th>
-              <th scope="col">{t('average')}</th>
-              <th scope="col">{t('highest')}</th>
-              <th scope="col">{t('lowest')}</th>
-              <th scope="col">{t('now')}</th>
-              <th scope="col">{t('Packet loss')}</th>
-              {onRemove && <th scope="col"><span class="sr-only">{t('Remove')}</span></th>}
+              <th scope="col" class="px-4 py-2 text-left font-medium">{paths ? t('Path') : t('Host')}</th>
+              <th scope="col" class="px-3 py-2 text-right font-medium">{t('average')}</th>
+              <th scope="col" class="px-3 py-2 text-right font-medium">{t('highest')}</th>
+              <th scope="col" class="px-3 py-2 text-right font-medium">{t('lowest')}</th>
+              <th scope="col" class="px-3 py-2 text-right font-medium">{t('now')}</th>
+              <th scope="col" class="px-3 py-2 text-right font-medium">{t('Packet loss')}</th>
+              {onRemove && <th scope="col" class="w-10"><span class="sr-only">{t('Remove')}</span></th>}
             </tr>
           </thead>
           <tbody>
             {series.map((s, i) => {
               const st = stats[i]
               return (
-                <tr key={s.id} class={s.visible ? '' : 'is-off'}>
-                  <th scope="row">
-                    <label class="compare-host">
-                      <input type="checkbox" checked={s.visible} onChange={() => onToggle(s.id)} aria-label={t('Show {name} in the graph', { name: s.name })} />
-                      <i class="swatch swatch-line" style={{ background: s.color }} aria-hidden="true" />
-                      <a href={s.href ?? `/targets/${s.id}`} onClick={linkClick}>{s.name}</a>
+                <tr key={s.id} class={cn('border-t', !s.visible && 'opacity-50')}>
+                  <th scope="row" class="px-4 py-2 text-left font-normal">
+                    <label class="inline-flex items-center gap-2.5">
+                      <input type="checkbox" class="size-4 accent-[var(--brand)]" checked={s.visible} onChange={() => onToggle(s.id)} aria-label={t('Show {name} in the graph', { name: s.name })} />
+                      <i class="h-1 w-4 rounded-full" style={{ background: s.color }} aria-hidden="true" />
+                      <a class="font-medium hover:underline" href={s.href ?? `/targets/${s.id}`} onClick={linkClick}>{s.name}</a>
                     </label>
                   </th>
-                  <td>{fmtMs(st?.avg ?? null)}</td>
-                  <td>{fmtMs(st?.medianMax ?? null)}</td>
-                  <td>{fmtMs(st?.medianMin ?? null)}</td>
-                  <td>{fmtMs(st?.current ?? null)}</td>
-                  <td>{fmtLoss(st?.loss ?? null)}</td>
-                  {onRemove && <td><button type="button" class="link" onClick={() => onRemove(s.id)} aria-label={t('Remove {name} from the comparison', { name: s.name })}>{t('Remove')}</button></td>}
+                  <td class={num}>{fmtMs(st?.avg ?? null)}</td>
+                  <td class={num}>{fmtMs(st?.medianMax ?? null)}</td>
+                  <td class={num}>{fmtMs(st?.medianMin ?? null)}</td>
+                  <td class={num}>{fmtMs(st?.current ?? null)}</td>
+                  <td class={num}>{fmtLoss(st?.loss ?? null)}</td>
+                  {onRemove && <td class="px-2 py-1 text-right"><button type="button" class={buttonClass('ghost', 'icon-sm')} onClick={() => onRemove(s.id)} aria-label={t('Remove {name} from the comparison', { name: s.name })} title={t('Remove')}><Icon name="close" /></button></td>}
                 </tr>
               )
             })}
           </tbody>
         </table>
       </div>
-      <p class="graph-help">
+    </section>
+    <p class="mt-3 flex flex-wrap items-start gap-x-3 gap-y-1 text-xs text-muted-foreground">
+      <span class="max-w-prose">
         {paths
           ? t('The lines show the median round trip time of every path. A short mark in the lowest lane of the graph is a round with lost packets, a hollow ring on a line the same.')
-          : t('The lines show the median round trip time of every host. A short mark in the lowest lane of the graph is a round with lost packets, a hollow ring on a line the same.')}{' '}
-        {onZoom ? t('Drag across the graph to zoom in. Ctrl and the mouse wheel zoom around the pointer; with the graph selected the arrow keys move it, plus and minus zoom, 0 resets.') + ' ' : ''}
-        <button type="button" class="link" onClick={saveImage}>{t('Save as image')}</button>
-      </p>
-    </section>
+          : t('The lines show the median round trip time of every host. A short mark in the lowest lane of the graph is a round with lost packets, a hollow ring on a line the same.')}
+        {onZoom ? ' ' + t('Drag across the graph to zoom in. Ctrl and the mouse wheel zoom around the pointer; with the graph selected the arrow keys move it, plus and minus zoom, 0 resets.') : ''}
+      </span>
+      <button type="button" class="ml-auto inline-flex items-center gap-1 font-medium text-foreground hover:underline" onClick={saveImage}><Icon name="download" class="size-3.5" />{t('Save as image')}</button>
+    </p>
+    </>
   )
 }

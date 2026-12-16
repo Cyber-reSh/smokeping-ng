@@ -68,7 +68,7 @@ describe('compare page', () => {
     render(<App />)
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Offices / router' }))
     await waitFor(() => expect(location.search).toContain('hosts=2'))
-    expect((document.querySelector('details.compare-picker') as HTMLDetailsElement).open).toBe(true)
+    expect(screen.getByRole('checkbox', { name: 'cloud' })).toBeTruthy()
   })
 
   it('shows the hosts of the link in their colors with numbers per host', async () => {

@@ -6,6 +6,13 @@ import { ALERTS_REFRESH_SECONDS, ALERT_PRESETS } from '../defaults'
 import { t } from '../i18n'
 import { linkClick } from '../router'
 import { pathOf, useApp } from '../state'
+import { Icon } from '../components/Icon'
+import { Button, cn } from '../ui/Button'
+import { Badge, Empty, Switch } from '../ui/Controls'
+import { Sheet } from '../ui/Dialog'
+import { confirmAction, inputClass } from '../ui/Feedback'
+import { Menu } from '../ui/Menu'
+import { Page, PageHeader, SectionTitle } from '../ui/Page'
 
 /** The values of the rule form, as the person typed them. */
 interface Draft {
@@ -91,46 +98,69 @@ function RuleForm({ draft, defaults, onCancel, onSaved }: { draft: Draft; defaul
 
   const described = describe(d)
   const preview = described && `${described} ${scopeSentence(d.checkKind)}`
+  const field = 'grid content-start gap-1.5 text-sm font-medium'
+  const limit = (id: string, label: string, value: string, key: keyof Draft, suffix: string, mode: 'decimal' | 'numeric') => (
+    <div class={field}>
+      <label for={id}>{label}</label>
+      <div class="relative">
+        <input id={id} class={cn(inputClass, 'pr-14 num')} type="text" inputMode={mode} value={value} onInput={(e) => set({ [key]: e.currentTarget.value } as Partial<Draft>)} />
+        <span class="pointer-events-none absolute inset-y-0 right-3 grid place-items-center text-xs font-normal text-muted-foreground">{suffix}</span>
+      </div>
+    </div>
+  )
   return (
-    <form class="rule-form" onSubmit={submit} aria-label={d.id ? t('Edit rule') : t('Add rule')}>
-      <h2>{d.id ? t('Edit rule') : t('Add rule')}</h2>
-      {!d.id && (
-        <div class="presets" role="group" aria-label={t('Starting points')}>
-          {ALERT_PRESETS.map((p) => (
-            <button type="button" key={p.id} onClick={() => set({ metric: p.metric, raiseAbove: String(p.raiseAbove), clearBelow: String(p.clearBelow) })}>{t(p.label)}</button>
-          ))}
+    <Sheet title={d.id ? t('Edit rule') : t('Add rule')} onClose={onCancel}>
+      <form class="space-y-5" onSubmit={submit} aria-label={d.id ? t('Edit rule') : t('Add rule')} noValidate>
+        {!d.id && (
+          <div class="flex flex-wrap items-center gap-2" role="group" aria-label={t('Starting points')}>
+            <span class="text-xs text-muted-foreground">{t('Start from')}</span>
+            {ALERT_PRESETS.map((p) => (
+              <Button size="sm" key={p.id} onClick={() => set({ metric: p.metric, raiseAbove: String(p.raiseAbove), clearBelow: String(p.clearBelow) })}>{t(p.label)}</Button>
+            ))}
+          </div>
+        )}
+        <div class={field}>
+          <label for="rule-name">{t('Name (optional)')}</label>
+          <input id="rule-name" class={inputClass} type="text" value={d.name} onInput={(e) => set({ name: e.currentTarget.value })} />
         </div>
-      )}
-      <label for="rule-name">{t('Name (optional)')}</label>
-      <input id="rule-name" type="text" value={d.name} onInput={(e) => set({ name: e.currentTarget.value })} />
-      <label for="rule-target">{t('Applies to')}</label>
-      <select id="rule-target" value={d.targetId} onChange={(e) => set({ targetId: Number(e.currentTarget.value) })}>
-        <option value={0}>{t('Every host')}</option>
-        {targets.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
-      </select>
-      <label for="rule-kind">{t('Kind of check')}</label>
-      <select id="rule-kind" value={d.checkKind} onChange={(e) => set({ checkKind: e.currentTarget.value })}>
-        {KINDS.map((k) => <option key={k.id} value={k.id}>{t(k.label)}</option>)}
-      </select>
-      <label for="rule-metric">{t('Measured value')}</label>
-      <select id="rule-metric" value={d.metric} onChange={(e) => set({ metric: e.currentTarget.value as Draft['metric'] })}>
-        <option value="loss">{t('Packet loss in percent')}</option>
-        <option value="median">{t('Median round trip time in milliseconds')}</option>
-      </select>
-      <div class="rule-grid">
-        <div><label for="rule-raise">{t('Starts when above')}</label><input id="rule-raise" type="text" inputMode="decimal" value={d.raiseAbove} onInput={(e) => set({ raiseAbove: e.currentTarget.value })} /></div>
-        <div><label for="rule-raise-rounds">{t('Rounds in a row to start')}</label><input id="rule-raise-rounds" type="text" inputMode="numeric" value={d.raiseRounds} onInput={(e) => set({ raiseRounds: e.currentTarget.value })} /></div>
-        <div><label for="rule-clear">{t('Ends when at or below')}</label><input id="rule-clear" type="text" inputMode="decimal" value={d.clearBelow} onInput={(e) => set({ clearBelow: e.currentTarget.value })} /></div>
-        <div><label for="rule-clear-rounds">{t('Rounds in a row to end')}</label><input id="rule-clear-rounds" type="text" inputMode="numeric" value={d.clearRounds} onInput={(e) => set({ clearRounds: e.currentTarget.value })} /></div>
-      </div>
-      <p class="muted small">{t('A round without any answer counts as above the limit for the median and never as below it. The most rounds in a row are {max}.', { max: defaults.maxRounds })}</p>
-      {preview && <p class="rule-preview" aria-live="polite">{preview}</p>}
-      <Alert error={error} />
-      <div class="dialog-actions">
-        <button type="button" onClick={onCancel}>{t('Cancel')}</button>
-        <button type="submit" class="primary" disabled={busy}>{t('Save rule')}</button>
-      </div>
-    </form>
+        <div class="grid gap-4 sm:grid-cols-2">
+          <div class={field}>
+            <label for="rule-target">{t('Applies to')}</label>
+            <select id="rule-target" class={inputClass} value={d.targetId} onChange={(e) => set({ targetId: Number(e.currentTarget.value) })}>
+              <option value={0}>{t('Every host')}</option>
+              {targets.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
+            </select>
+          </div>
+          <div class={field}>
+            <label for="rule-kind">{t('Kind of check')}</label>
+            <select id="rule-kind" class={inputClass} value={d.checkKind} onChange={(e) => set({ checkKind: e.currentTarget.value })}>
+              {KINDS.map((k) => <option key={k.id} value={k.id}>{t(k.label)}</option>)}
+            </select>
+          </div>
+        </div>
+        <div class={field}>
+          <label for="rule-metric">{t('Measured value')}</label>
+          <select id="rule-metric" class={inputClass} value={d.metric} onChange={(e) => set({ metric: e.currentTarget.value as Draft['metric'] })}>
+            <option value="loss">{t('Packet loss in percent')}</option>
+            <option value="median">{t('Median round trip time in milliseconds')}</option>
+          </select>
+        </div>
+        <fieldset class="grid gap-4 rounded-lg border p-4 sm:grid-cols-2">
+          <legend class="px-1 text-sm font-medium">{t('Limits')}</legend>
+          {limit('rule-raise', t('Starts when above'), d.raiseAbove, 'raiseAbove', unit(d.metric), 'decimal')}
+          {limit('rule-raise-rounds', t('Rounds in a row to start'), d.raiseRounds, 'raiseRounds', t('rounds'), 'numeric')}
+          {limit('rule-clear', t('Ends when at or below'), d.clearBelow, 'clearBelow', unit(d.metric), 'decimal')}
+          {limit('rule-clear-rounds', t('Rounds in a row to end'), d.clearRounds, 'clearRounds', t('rounds'), 'numeric')}
+          <p class="text-xs text-muted-foreground sm:col-span-2">{t('A round without any answer counts as above the limit for the median and never as below it. The most rounds in a row are {max}.', { max: defaults.maxRounds })}</p>
+        </fieldset>
+        {preview && <p class="rounded-lg border border-brand/30 bg-brand-soft px-3 py-2 text-[13px]" aria-live="polite">{preview}</p>}
+        <Alert error={error} />
+        <div class="flex justify-end gap-2 border-t pt-4">
+          <Button onClick={onCancel}>{t('Cancel')}</Button>
+          <Button type="submit" variant="default" disabled={busy}>{t('Save rule')}</Button>
+        </div>
+      </form>
+    </Sheet>
   )
 }
 
@@ -175,86 +205,101 @@ export function Alerts() {
   }
   const scope = (r: AlertRule) => (r.targetId === 0 ? t('Every host') : pathOf(app.targets, r.targetId) || t('(removed)'))
 
+  const remove = async (r: AlertRule) => {
+    const ok = await confirmAction({ title: t('Delete the rule "{name}"?', { name: r.name }), body: t('Its alarms end, and it raises no new ones. This cannot be undone.'), action: t('Delete rule'), danger: true })
+    if (ok) void run(() => api.deleteAlertRule(r.id))
+  }
+  const th = 'px-4 py-2 text-left font-medium'
   return (
-    <section class="page">
-      <header class="page-head">
-        <div>
-          <h1>{t('Alarms')}</h1>
-          <p class="muted">{t('A rule starts an alarm when a value stays beyond its limit for several rounds in a row, and ends it when the value stays back inside a second limit. The two limits keep an alarm from flickering.')}</p>
-        </div>
-      </header>
-      <Alert error={error} />
+    <Page>
+      <PageHeader title={t('Alarms')}
+        description={t('A rule starts an alarm when a value stays beyond its limit for several rounds in a row, and ends it when the value stays back inside a second limit. The two limits keep an alarm from flickering.')}
+        actions={<Button variant="default" onClick={() => setForm(blank())}><Icon name="plus" />{t('Add rule')}</Button>} />
+      <div class="space-y-8">
+        <Alert error={error} />
 
-      <h2>{t('Active now')}</h2>
-      {loaded && active.length === 0 && <p class="muted">{t('No alarm is active.')}</p>}
-      {active.length > 0 && (
-        <ul class="alarm-list">
-          {active.map((a) => (
-            <li key={`${a.ruleId}-${a.checkId}`} class="alarm">
-              <a href={`/targets/${a.targetId}`} onClick={linkClick}><strong>{a.targetName}</strong></a>
-              <span class="muted small"> {a.ruleName} · {t('since {time}', { time: when(a.since) })}</span>
-              <div>{a.message}</div>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      <h2>{t('Rules')}</h2>
-      {loaded && rules.length === 0 && !form && (
-        <div class="empty">
-          <h3>{t('No rules yet')}</h3>
-          <p>{t('Without a rule nothing raises an alarm. Add one, for example for hosts that stop answering.')}</p>
-        </div>
-      )}
-      {rules.length > 0 && (
-        <table class="data rules">
-          <thead><tr><th>{t('Name')}</th><th>{t('Applies to')}</th><th>{t('Rule')}</th><th><span class="sr-only">{t('Actions')}</span></th></tr></thead>
-          <tbody>
-            {rules.map((r) => (
-              <tr key={r.id} class={r.enabled ? '' : 'off'}>
-                <td>{r.name}{!r.enabled && <span class="muted small"> ({t('off')})</span>}</td>
-                <td>{scope(r)}<span class="muted small"> · {t(KINDS.find((k) => k.id === (r.checkKind ?? ''))?.label ?? r.checkKind)}</span></td>
-                <td class="sentence">{r.sentence}</td>
-                <td class="row-actions">
-                  <button type="button" onClick={() => setForm(edit(r))}>{t('Edit')}</button>
-                  <button type="button" onClick={() => run(() => api.patchAlertRule(r.id, { enabled: !r.enabled }))}>{r.enabled ? t('Turn off') : t('Turn on')}</button>
-                  <button type="button" class="danger" onClick={() => { if (confirm(t('Delete the rule "{name}"? Its alarms end.', { name: r.name }))) void run(() => api.deleteAlertRule(r.id)) }}>{t('Delete')}</button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      {form ? (
-        <RuleForm draft={form} defaults={defaults} onCancel={() => setForm(null)} onSaved={saved} />
-      ) : (
-        <p><button type="button" class="primary" onClick={() => setForm(blank())}>{t('Add rule')}</button></p>
-      )}
-
-      <Channels />
-
-      <h2>{t('History')}</h2>
-      {loaded && events.length === 0 && <p class="muted">{t('Nothing has happened yet.')}</p>}
-      {events.length > 0 && (
-        <div class="table-scroll">
-          <table class="data history">
-            <thead><tr><th>{t('Time')}</th><th>{t('Event')}</th><th>{t('Endpoint')}</th><th>{t('Message')}</th></tr></thead>
-            <tbody>
-              {events.map((e) => (
-                <tr key={e.id}>
-                  <td>{when(e.at)}</td>
-                  <td><span class={`badge ${e.kind === 'raised' ? 'badge-bad' : 'badge-ok'}`}>{e.kind === 'raised' ? t('Started') : t('Ended')}</span></td>
-                  <td>{e.targetName}</td>
-                  <td class="sentence">
-                    {e.message}
-                    {e.traceId > 0 && <> <a class="small" href={`/targets/${e.targetId}?trace=${e.traceId}`} onClick={linkClick}>{t('Show path')}</a></>}
-                  </td>
-                </tr>
+        <section aria-labelledby="alarms-active">
+          <SectionTitle id="alarms-active">{t('Active now')}{active.length > 0 && <Badge tone="bad" class="ml-2">{active.length}</Badge>}</SectionTitle>
+          {loaded && active.length === 0 && (
+            <p class="flex items-center gap-2 rounded-xl border bg-card px-4 py-3 text-muted-foreground"><Icon name="check" class="text-ok" />{t('No alarm is active.')}</p>
+          )}
+          {active.length > 0 && (
+            <ul class="grid gap-3 md:grid-cols-2">
+              {active.map((a) => (
+                <li key={`${a.ruleId}-${a.checkId}`} class="rounded-xl border border-bad/30 bg-bad-soft p-4">
+                  <p class="flex flex-wrap items-baseline gap-x-2">
+                    <a class="font-semibold hover:underline" href={`/targets/${a.targetId}`} onClick={linkClick}>{a.targetName}</a>
+                    <span class="text-xs text-muted-foreground">{a.ruleName} · {t('since {time}', { time: when(a.since) })}</span>
+                  </p>
+                  <p class="mt-1 text-[13px]">{a.message}</p>
+                </li>
               ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </section>
+            </ul>
+          )}
+        </section>
+
+        <section aria-labelledby="alarm-rules">
+          <SectionTitle id="alarm-rules">{t('Rules')}</SectionTitle>
+          {loaded && rules.length === 0 && (
+            <Empty title={t('No rules yet')} body={t('Without a rule nothing raises an alarm. Add one, for example for hosts that stop answering.')} />
+          )}
+          {rules.length > 0 && (
+            <div class="overflow-x-auto rounded-xl border bg-card shadow-xs">
+              <table class="w-full text-[13px]">
+                <thead class="bg-muted/60 text-xs text-muted-foreground">
+                  <tr><th class="w-14 px-4 py-2 text-left font-medium">{t('On')}</th><th class={th}>{t('Name')}</th><th class={th}>{t('Applies to')}</th><th class={th}>{t('Rule')}</th><th class="w-28"><span class="sr-only">{t('Actions')}</span></th></tr>
+                </thead>
+                <tbody>
+                  {rules.map((r) => (
+                    <tr key={r.id} class={cn('border-t align-top', !r.enabled && 'text-muted-foreground')}>
+                      <td class="px-4 py-3"><Switch hideLabel label={t('Active: {name}', { name: r.name })} checked={r.enabled} onChange={() => run(() => api.patchAlertRule(r.id, { enabled: !r.enabled }))} /></td>
+                      <td class="px-4 py-3 font-medium">{r.name}{!r.enabled && <span class="font-normal"> ({t('off')})</span>}</td>
+                      <td class="px-4 py-3">{scope(r)}<span class="block text-xs text-muted-foreground">{t(KINDS.find((k) => k.id === (r.checkKind ?? ''))?.label ?? r.checkKind)}</span></td>
+                      <td class="max-w-prose px-4 py-3">{r.sentence}</td>
+                      <td class="px-3 py-2">
+                        <div class="flex justify-end gap-1">
+                          <Button size="sm" onClick={() => setForm(edit(r))}>{t('Edit')}</Button>
+                          <Menu label={t('More actions for {name}', { name: r.name })} items={[{ label: t('Delete'), danger: true, onSelect: () => void remove(r) }]} />
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+
+        <Channels />
+
+        <section aria-labelledby="alarm-history">
+          <SectionTitle id="alarm-history">{t('History')}</SectionTitle>
+          {loaded && events.length === 0 && <p class="text-muted-foreground">{t('Nothing has happened yet.')}</p>}
+          {events.length > 0 && (
+            <div class="overflow-x-auto rounded-xl border bg-card shadow-xs">
+              <table class="w-full text-[13px]">
+                <thead class="bg-muted/60 text-xs text-muted-foreground">
+                  <tr><th class={th}>{t('Time')}</th><th class={th}>{t('Event')}</th><th class={th}>{t('Endpoint')}</th><th class={th}>{t('Message')}</th></tr>
+                </thead>
+                <tbody>
+                  {events.map((e) => (
+                    <tr key={e.id} class="border-t align-top">
+                      <td class="whitespace-nowrap px-4 py-2.5 text-muted-foreground num">{when(e.at)}</td>
+                      <td class="px-4 py-2.5"><Badge tone={e.kind === 'raised' ? 'bad' : 'ok'}>{e.kind === 'raised' ? t('Started') : t('Ended')}</Badge></td>
+                      <td class="px-4 py-2.5 font-medium">{e.targetName}</td>
+                      <td class="max-w-prose px-4 py-2.5">
+                        {e.message}
+                        {e.traceId > 0 && <> <a class="whitespace-nowrap text-xs font-medium text-brand hover:underline" href={`/targets/${e.targetId}?trace=${e.traceId}`} onClick={linkClick}>{t('Show path')}</a></>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      </div>
+      {form && <RuleForm draft={form} defaults={defaults} onCancel={() => setForm(null)} onSaved={saved} />}
+    </Page>
   )
 }

@@ -10,6 +10,10 @@ import { describeRange } from '../graph/range'
 import { labelOf, useGraphView } from '../graph/useGraphView'
 import { t } from '../i18n'
 import { pathOf, useApp } from '../state'
+import { cn } from '../ui/Button'
+import { Empty } from '../ui/Controls'
+import { inputClass } from '../ui/Feedback'
+import { Page, PageHeader } from '../ui/Page'
 
 type Loaded = { data?: SeriesResponse; error?: unknown }
 
@@ -24,8 +28,7 @@ export function Compare() {
   const key = ids.join(',')
   const [loaded, setLoaded] = useState<Record<number, Loaded>>({})
   const [hidden, setHidden] = useState<number[]>([])
-  // Open at first when nothing is chosen; afterwards it stays as the person left it, also while ticking hosts.
-  const [pickerOpen, setPickerOpen] = useState(ids.length === 0)
+  const [find, setFind] = useState('')
 
   const setIds = (next: number[]) => gv.show(view, { extra: next.length ? { hosts: next.join(',') } : {} }, true)
 
@@ -66,66 +69,67 @@ export function Compare() {
   const heading = describeRange(view, (id) => t('Last {range}', { range: t(labelOf(id)) }), (ms) => new Date(ms).toLocaleString())
   const full = ids.length >= COMPARE_MAX_HOSTS
 
+  const words = find.trim().toLowerCase()
+  const listed = words ? hosts.filter((h) => `${pathOf(app.targets, h.id)} ${h.address}`.toLowerCase().includes(words)) : hosts
   return (
-    <section class="page page-wide">
-      <header class="page-head">
-        <div>
-          <h1>{t('Compare hosts')}</h1>
-          <p class="muted">{t('Several hosts in one graph: the median round trip time of each as a line in its own color.')}</p>
+    <Page>
+      <PageHeader title={t('Compare hosts')} description={t('Several hosts in one graph: the median round trip time of each as a line in its own color.')} />
+      <div class="grid items-start gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
+        <aside class="rounded-xl border bg-card lg:sticky lg:top-4" aria-labelledby="compare-pick">
+          <div class="flex items-baseline gap-2 border-b px-4 py-3">
+            <h2 id="compare-pick" class="text-sm font-semibold">{t('Choose hosts')}</h2>
+            <span class="ml-auto text-xs text-muted-foreground num">({t('{count} of {max}', { count: ids.length, max: COMPARE_MAX_HOSTS })})</span>
+          </div>
+          {hosts.length === 0 ? <p class="p-4 text-muted-foreground">{t('Nothing is monitored yet. Add an endpoint first.')}</p> : (
+            <>
+              <div class="p-2"><input type="search" class={inputClass} placeholder={t('Find a host')} aria-label={t('Find a host to compare')} value={find} onInput={(e) => setFind(e.currentTarget.value)} /></div>
+              <ul class="max-h-[50vh] overflow-y-auto px-2 pb-2 lg:max-h-[60vh]">
+                {listed.map((h) => {
+                  const on = ids.includes(h.id)
+                  const color = on ? colorAt(ids.indexOf(h.id), COMPARE_COLORS) : undefined
+                  return (
+                    <li key={h.id}>
+                      <label class={cn('flex items-center gap-2.5 rounded-md px-2 py-1.5 text-[13px] hover:bg-hover', !on && full && 'opacity-50')}>
+                        <input type="checkbox" class="size-4 accent-[var(--brand)]" checked={on} disabled={!on && full}
+                          onChange={() => setIds(on ? ids.filter((x) => x !== h.id) : [...ids, h.id])} />
+                        <span class="min-w-0 flex-1 truncate">{pathOf(app.targets, h.id)}</span>
+                        {color && <i class="h-1 w-3 shrink-0 rounded-full" style={{ background: color }} aria-hidden="true" />}
+                      </label>
+                    </li>
+                  )
+                })}
+                {listed.length === 0 && <li class="px-2 py-3 text-xs text-muted-foreground">{t('No host matches.')}</li>}
+              </ul>
+            </>
+          )}
+          {full && <p class="border-t px-4 py-2 text-xs text-muted-foreground">{t('The comparison is full. Remove a host to add another one.')}</p>}
+        </aside>
+        <div class="min-w-0 space-y-4">
+          {unknown > 0 && <Alert kind="warning" error={t('{count} host(s) of this link do not exist any more or are beyond the limit of {max}. They are left out.', { count: unknown, max: COMPARE_MAX_HOSTS })} />}
+          {ids.length === 0 ? (
+            <Empty title={t('Pick the hosts to compare')}
+              body={t('Tick the hosts on the left; each one adds its line. The link of this page keeps your choice, so you can bookmark or share it.')} />
+          ) : (
+            <>
+              {failures.map((f) => <Alert key={f} kind="warning" error={f} />)}
+              <CompareGraph
+                toolbar={<GraphToolbar gv={gv} smokeSwitch={false} heading={heading} />}
+                series={series}
+                from={bounds.from}
+                to={bounds.to}
+                logScale={log}
+                rangeText={heading}
+                onToggle={(id) => setHidden(hidden.includes(id) ? hidden.filter((x) => x !== id) : [...hidden, id])}
+                onRemove={(id) => setIds(ids.filter((x) => x !== id))}
+                onZoom={(from, to) => gv.show({ from, to })}
+                onZoomBy={gv.zoomBy}
+                onPan={gv.pan}
+                onReset={gv.reset}
+              />
+            </>
+          )}
         </div>
-      </header>
-
-      <details class="compare-picker" open={pickerOpen} onToggle={(e) => setPickerOpen((e.currentTarget as HTMLDetailsElement).open)}>
-        <summary>{t('Choose hosts')} <span class="muted small">({t('{count} of {max}', { count: ids.length, max: COMPARE_MAX_HOSTS })})</span></summary>
-        {hosts.length === 0 ? <p class="muted">{t('Nothing is monitored yet. Add an endpoint first.')}</p> : (
-          <ul class="compare-list">
-            {hosts.map((h) => {
-              const on = ids.includes(h.id)
-              return (
-                <li key={h.id}>
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={on}
-                      disabled={!on && full}
-                      onChange={() => setIds(on ? ids.filter((x) => x !== h.id) : [...ids, h.id])}
-                    />
-                    {pathOf(app.targets, h.id)}
-                  </label>
-                </li>
-              )
-            })}
-          </ul>
-        )}
-        {full && <p class="muted small">{t('The comparison is full. Remove a host to add another one.')}</p>}
-      </details>
-      {unknown > 0 && <Alert kind="warning" error={t('{count} host(s) of this link do not exist any more or are beyond the limit of {max}. They are left out.', { count: unknown, max: COMPARE_MAX_HOSTS })} />}
-
-      {ids.length === 0 ? (
-        <div class="empty">
-          <h2>{t('Pick the hosts to compare')}</h2>
-          <p>{t('Tick the hosts above; each one adds its line. The link of this page keeps your choice, so you can bookmark or share it.')}</p>
-        </div>
-      ) : (
-        <>
-          <GraphToolbar gv={gv} smokeSwitch={false} />
-          {failures.map((f) => <Alert key={f} kind="warning" error={f} />)}
-          <h2 class="graph-title">{heading}</h2>
-          <CompareGraph
-            series={series}
-            from={bounds.from}
-            to={bounds.to}
-            logScale={log}
-            rangeText={heading}
-            onToggle={(id) => setHidden(hidden.includes(id) ? hidden.filter((x) => x !== id) : [...hidden, id])}
-            onRemove={(id) => setIds(ids.filter((x) => x !== id))}
-            onZoom={(from, to) => gv.show({ from, to })}
-            onZoomBy={gv.zoomBy}
-            onPan={gv.pan}
-            onReset={gv.reset}
-          />
-        </>
-      )}
-    </section>
+      </div>
+    </Page>
   )
 }
