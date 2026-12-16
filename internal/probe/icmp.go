@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/netip"
 	"os"
 	"runtime"
 	"strings"
@@ -434,6 +435,14 @@ func (p *icmpProbe) Run(ctx context.Context, address string, opts Options) (Resu
 	ip, err := p.resolve(ctx, address, version, opts.ResolveCacheTTL)
 	if err != nil {
 		return Result{}, err
+	}
+	// A ping has no connection the guard could watch, so the address it goes to is judged here, before any packet.
+	if opts.Guard != nil {
+		if a, ok := netip.AddrFromSlice(ip); ok {
+			if err := opts.Guard(a); err != nil {
+				return Result{}, err
+			}
+		}
 	}
 	v6 := ip.To4() == nil
 	sourceKey := ""

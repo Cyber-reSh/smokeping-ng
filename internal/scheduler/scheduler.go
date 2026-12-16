@@ -49,6 +49,7 @@ type Scheduler struct {
 	stats   map[int64]*checkStat
 	secrets SecretOpener
 	version string
+	limit   *probe.Limiter // the budget of every address, shared by all checks and test rounds
 	wg      sync.WaitGroup
 
 	// Finished rounds wait in writeQueue for the writer, which saves many of them per transaction.
@@ -87,11 +88,24 @@ type Hints struct {
 
 // New creates a scheduler. probes maps a check kind such as "icmp" to its probe.
 func New(st *store.Store, probes map[string]probe.Probe, vals config.Values, clock Clock) *Scheduler {
-	return &Scheduler{
+	s := &Scheduler{
 		st: st, probes: probes, vals: vals, clock: clock, log: slog.Default(),
 		running: map[int64]*runner{}, lastErr: map[int64]string{}, hints: map[int64]Hints{}, stats: map[int64]*checkStat{},
-		version: "dev",
+		version: "dev", limit: probe.NewLimiter(clock.Now),
 	}
+	SetLimits(s.limit, vals)
+	return s
+}
+
+// SetLimits gives a limiter the settings target.max_packets_per_second, target.max_connections_per_second and
+// target.rate_window_seconds.
+func SetLimits(l *probe.Limiter, v config.Values) {
+	l.Set(v.Int("target.max_packets_per_second"), v.Int("target.max_connections_per_second"), v.Duration("target.rate_window_seconds"))
+}
+
+// charge takes a round from the budget of the address it goes to.
+func (s *Scheduler) charge(ctx context.Context, kind, address string, opts probe.Options) error {
+	return s.limit.Charge(ctx, kind, address, opts)
 }
 
 // SetSecrets sets who opens the sealed header values of HTTP checks. Call it before Run.
@@ -124,6 +138,7 @@ func (s *Scheduler) SetValues(v config.Values) {
 	s.mu.Lock()
 	s.vals = v
 	s.mu.Unlock()
+	SetLimits(s.limit, v)
 }
 
 func (s *Scheduler) values() config.Values {
@@ -398,7 +413,7 @@ func (s *Scheduler) loop(ctx context.Context, id int64, sp spec) {
 
 // JobOptions builds the options of a round that an agent measures: kind, address and settings come from the check.
 // The source address and the guard stay empty: the agent leaves from its own address and builds the guard itself
-// from target.allowed_networks and its own list of allowed networks.
+// from target.allowed_networks, target.denied_networks and its own list of allowed networks.
 func (s *Scheduler) JobOptions(kind, address string, settings map[string]any) (probe.Options, error) {
 	o, err := s.kindOptions(kind, address, settings)
 	o.SourceAddress, o.Guard = "", nil
@@ -496,7 +511,7 @@ func (s *Scheduler) kindOptions(kind, address string, settings map[string]any) (
 		}
 	default: // "icmp"
 		eff := config.ParseCheckSettings(settings).Resolve(v)
-		return probe.Options{
+		o = probe.Options{
 			Count:          eff.Count,
 			PacketSize:     eff.PacketSize,
 			IPVersion:      eff.IPVersion,
@@ -506,15 +521,13 @@ func (s *Scheduler) kindOptions(kind, address string, settings map[string]any) (
 
 			ResolveCacheTTL:    v.Duration("probe.icmp.dns_cache_seconds"),
 			ReceiveBufferBytes: v.Int("probe.icmp.receive_buffer_kb") * 1024,
-		}, nil
-	}
-	if networks := v.List("target.allowed_networks"); len(networks) > 0 {
-		guard, err := probe.NetworkGuard(networks)
-		if err != nil {
-			return probe.Options{}, err
 		}
-		o.Guard = guard
 	}
+	guard, err := probe.TargetGuard(v.List("target.allowed_networks"), v.List("target.denied_networks"))
+	if err != nil {
+		return probe.Options{}, err
+	}
+	o.Guard = guard
 	return o, nil
 }
 
@@ -581,6 +594,11 @@ func (s *Scheduler) measure(ctx context.Context, id int64, sp spec, slot time.Ti
 		// A check that cannot be set up says nothing about the target: leave a gap and say why.
 		s.setErr(id, err.Error())
 		s.log.Warn("check could not run", "check", id, "address", sp.address, "problem", err.Error())
+		return
+	}
+	if err := s.charge(ctx, sp.kind, sp.address, opts); err != nil {
+		// Too many rounds to one address: leave a gap and say why; the next round tries again.
+		s.setErr(id, err.Error())
 		return
 	}
 	started := s.clock.Now()

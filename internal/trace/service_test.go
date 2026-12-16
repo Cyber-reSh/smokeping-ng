@@ -501,3 +501,19 @@ func TestAnAlarmOnAnAgentRowTracesFromTheAgent(t *testing.T) {
 		t.Errorf("the server traced %q itself", f.fake.LastAddress())
 	}
 }
+
+func TestATraceToADeniedNetworkIsRefusedBeforeItRuns(t *testing.T) {
+	for denied, addr := range map[string]string{"127.0.0.0/8": "127.0.0.1", "192.0.2.0/24": "192.0.2.7"} {
+		f := newSvcFixture(t, map[string]string{"target.denied_networks": denied})
+		ran := false
+		f.fake.Do = func(context.Context, string, Options) (Result, error) { ran = true; return pathResult(), nil }
+		tg := f.host("inside", addr)
+		_, err := f.svc.Run(context.Background(), tg.ID)
+		if !strings.Contains(fmt.Sprint(err), "target.denied_networks") {
+			t.Errorf("%s: err = %v, want the refusal naming target.denied_networks", addr, err)
+		}
+		if ran {
+			t.Errorf("%s: the tracer must not run for a denied address", addr)
+		}
+	}
+}

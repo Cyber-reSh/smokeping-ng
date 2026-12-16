@@ -134,3 +134,67 @@ func TestNetworkNamesFollowTheIPVersion(t *testing.T) {
 		}
 	}
 }
+
+func TestTargetGuardRefusesDeniedNetworksFirst(t *testing.T) {
+	g, err := TargetGuard([]string{"10.0.0.0/8"}, []string{"10.9.0.0/16"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := g(netip.MustParseAddr("10.1.2.3")); err != nil {
+		t.Errorf("10.1.2.3 is allowed and not denied: %v", err)
+	}
+	err = g(netip.MustParseAddr("10.9.1.1"))
+	var ae *apperr.Error
+	if !errors.As(err, &ae) || ae.Code != "network_denied" || !strings.Contains(ae.Message, "10.9.1.1") || !strings.Contains(ae.Hint, "target.denied_networks") {
+		t.Errorf("err = %v, want network_denied naming the address and the setting", err)
+	}
+	if err := g(netip.MustParseAddr("192.0.2.1")); !errors.Is(err, apperr.New("network_not_allowed", "", "")) {
+		t.Errorf("192.0.2.1 lies outside the allowed networks: %v", err)
+	}
+}
+
+func TestTargetGuardDeniesWithAnEmptyAllowList(t *testing.T) {
+	g, err := TargetGuard(nil, []string{"127.0.0.0/8", "169.254.0.0/16", "::1/128"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range []string{"127.0.0.1", "169.254.169.254", "::1", "::ffff:127.0.0.1"} {
+		if err := g(netip.MustParseAddr(a)); !errors.Is(err, apperr.New("network_denied", "", "")) {
+			t.Errorf("%s must be denied: %v", a, err)
+		}
+	}
+	if err := g(netip.MustParseAddr("203.0.113.9")); err != nil {
+		t.Errorf("203.0.113.9 is not denied: %v", err)
+	}
+}
+
+func TestTargetGuardWithoutListsIsNil(t *testing.T) {
+	g, err := TargetGuard(nil, nil)
+	if err != nil || g != nil {
+		t.Errorf("TargetGuard(nil, nil) = %v, %v; want no guard", g != nil, err)
+	}
+}
+
+func TestTargetGuardExplainsABadDeniedNetwork(t *testing.T) {
+	_, err := TargetGuard(nil, []string{"127.0.0.1"})
+	var ae *apperr.Error
+	if !errors.As(err, &ae) || ae.Code != "invalid_setting" || !strings.Contains(ae.Message, "target.denied_networks") {
+		t.Errorf("err = %v, want invalid_setting naming target.denied_networks", err)
+	}
+}
+
+func TestCheckAddressAppliesTheGuardToEveryAddressOfAName(t *testing.T) {
+	g, _ := TargetGuard(nil, []string{"127.0.0.0/8", "::1/128"})
+	if err := CheckAddress(context.Background(), "127.0.0.1", g); !errors.Is(err, apperr.New("network_denied", "", "")) {
+		t.Errorf("an IP address must be judged directly: %v", err)
+	}
+	if err := CheckAddress(context.Background(), "localhost", g); !errors.Is(err, apperr.New("network_denied", "", "")) {
+		t.Errorf("localhost resolves to loopback and must be denied: %v", err)
+	}
+	if err := CheckAddress(context.Background(), "name.invalid", g); err != nil {
+		t.Errorf("a name that does not resolve is left to the probe: %v", err)
+	}
+	if err := CheckAddress(context.Background(), "127.0.0.1", nil); err != nil {
+		t.Errorf("no guard allows everything: %v", err)
+	}
+}

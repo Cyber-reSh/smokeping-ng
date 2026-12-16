@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/brightcolor/smokeping-ng/internal/apperr"
 	"github.com/brightcolor/smokeping-ng/internal/config"
 	"github.com/brightcolor/smokeping-ng/internal/probe"
 )
@@ -191,26 +192,35 @@ func (o *optsSpy) Run(_ context.Context, _ string, opts probe.Options) (probe.Re
 	return probe.Result{Sent: opts.Count, RTTs: []time.Duration{time.Millisecond}}, nil
 }
 
-func TestAddressAllowed(t *testing.T) {
+func TestAddressRefusal(t *testing.T) {
 	nets := []string{"10.0.0.0/8", "2001:db8::/32"}
+	denied := []string{"10.9.0.0/16", "127.0.0.0/8"}
 	cases := []struct {
-		host string
-		nets []string
-		want bool
+		host          string
+		allowed, deny []string
+		want          string // the code of the refusal; empty when the host may be monitored
 	}{
-		{"10.1.2.3", nets, true},
-		{"192.0.2.1", nets, false},
-		{"2001:db8::5", nets, true},
-		{"example.org", nets, true}, // a name is only checked when it is measured
-		{"192.0.2.1", nil, true},    // no networks allow everything
+		{"10.1.2.3", nets, nil, ""},
+		{"192.0.2.1", nets, nil, "network_not_allowed"},
+		{"2001:db8::5", nets, nil, ""},
+		{"example.org", nets, denied, ""}, // a name is only checked when it is measured
+		{"192.0.2.1", nil, nil, ""},       // no networks allow everything
+		{"10.9.1.1", nets, denied, "network_denied"},
+		{"127.0.0.1", nil, denied, "network_denied"},
+		{"10.1.2.3", nets, denied, ""},
 	}
 	for _, c := range cases {
-		got, err := AddressAllowed(c.host, c.nets)
-		if err != nil || got != c.want {
-			t.Errorf("AddressAllowed(%q, %v) = %v, %v; want %v", c.host, c.nets, got, err, c.want)
+		err := AddressRefusal(c.host, c.allowed, c.deny)
+		var ae *apperr.Error
+		got := ""
+		if errors.As(err, &ae) {
+			got = ae.Code
+		}
+		if got != c.want || (err != nil && got == "") {
+			t.Errorf("AddressRefusal(%q, %v, %v) = %v; want %q", c.host, c.allowed, c.deny, err, c.want)
 		}
 	}
-	if _, err := AddressAllowed("10.0.0.1", []string{"nonsense"}); err == nil {
+	if err := AddressRefusal("10.0.0.1", []string{"nonsense"}, nil); err == nil {
 		t.Error("a broken network list must be reported")
 	}
 }

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net"
 	"net/netip"
 	"sync"
 	"time"
@@ -41,6 +40,7 @@ type Runner struct {
 	keep    time.Duration
 	most    int // largest delivery in bytes, from the server
 	server  probe.Guard
+	limit   *probe.Limiter // the budget of every address, with the limits of the server
 	jobs    map[int64]*running
 	problem string
 
@@ -55,7 +55,8 @@ type Runner struct {
 // allows. The intervals start at the defaults of the settings and follow the server from its first answer.
 func NewRunner(srv Server, probes map[string]probe.Probe, tracer trace.Tracer, local probe.Guard, clock scheduler.Clock, version string) *Runner {
 	return &Runner{srv: srv, probes: probes, tracer: tracer, local: local, clock: clock, version: version, log: slog.Default(),
-		poll: 15 * time.Second, push: 10 * time.Second, keep: 24 * time.Hour, most: agenthub.DefaultMaxBatchBytes, jobs: map[int64]*running{}}
+		poll: 15 * time.Second, push: 10 * time.Second, keep: 24 * time.Hour, most: agenthub.DefaultMaxBatchBytes, jobs: map[int64]*running{},
+		limit: probe.NewLimiter(clock.Now)}
 }
 
 // Problem returns the latest reason the agent could not reach or use the server; empty when all is well.
@@ -135,7 +136,7 @@ func (r *Runner) refresh(ctx context.Context, wg *sync.WaitGroup) {
 		return
 	}
 	r.setProblem(nil)
-	guard, gerr := probe.NetworkGuard(jobs.AllowedNetworks)
+	guard, gerr := probe.TargetGuard(jobs.AllowedNetworks, jobs.DeniedNetworks)
 	r.mu.Lock()
 	if jobs.PollSeconds > 0 {
 		r.poll = time.Duration(jobs.PollSeconds) * time.Second
@@ -149,6 +150,9 @@ func (r *Runner) refresh(ctx context.Context, wg *sync.WaitGroup) {
 	}
 	if gerr == nil {
 		r.server = guard
+	}
+	if jobs.RateWindowSeconds > 0 {
+		r.limit.Set(jobs.MaxPacketsPerSecond, jobs.MaxConnectionsPerSecond, time.Duration(jobs.RateWindowSeconds)*time.Second)
 	}
 	want := map[int64]agenthub.Job{}
 	for _, j := range jobs.Jobs {
@@ -202,7 +206,7 @@ func (r *Runner) loop(ctx context.Context, j agenthub.Job) {
 		r.mu.Lock()
 		server := r.server
 		r.mu.Unlock()
-		round := measure(ctx, r.probes, j, server, r.local, slot)
+		round := measure(ctx, r.probes, j, server, r.local, r.limit, slot)
 		if ctx.Err() != nil {
 			return
 		}
@@ -276,7 +280,7 @@ func (r *Runner) runTrace(ctx context.Context, tj agenthub.TraceJob) {
 	tctx, cancel := context.WithTimeout(ctx, time.Duration(opts.MaxHops+1)*max(opts.Timeout, time.Second))
 	defer cancel()
 	var out trace.Result
-	err := checkAddress(tctx, tj.Address, both(server, r.local))
+	err := probe.CheckAddress(tctx, tj.Address, both(server, r.local))
 	if err == nil {
 		out, err = r.tracer.Trace(tctx, tj.Address, opts)
 	}
@@ -353,42 +357,29 @@ func both(a, b probe.Guard) probe.Guard {
 	}
 }
 
-// checkAddress applies the allowed networks of the agent to the address of a ping before a round. A name that does
-// not resolve is left to the probe, which reports it as an unreachable host.
-func checkAddress(ctx context.Context, address string, g probe.Guard) error {
-	if ip, err := netip.ParseAddr(address); err == nil {
-		return g(ip)
-	}
-	ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip", address)
-	if err != nil {
-		return nil
-	}
-	for _, ip := range ips {
-		if err := g(ip); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 // measure runs one round of a job, the way the scheduler of the server does.
-func measure(ctx context.Context, probes map[string]probe.Probe, j agenthub.Job, server, local probe.Guard, slot time.Time) agenthub.Round {
+func measure(ctx context.Context, probes map[string]probe.Probe, j agenthub.Job, server, local probe.Guard, limit *probe.Limiter, slot time.Time) agenthub.Round {
 	round := agenthub.Round{CheckID: j.ID, At: slot.UTC()}
 	p := probes[j.Kind]
 	if p == nil {
 		round.Problem = fmt.Sprintf("This agent cannot measure checks of the kind %q. Update the agent to the version of the server.", j.Kind)
 		return round
 	}
-	// The ping has no connection the guard could watch, so its address is checked here. The other kinds apply the
-	// guard to every connection they make, for DNS to the resolver.
-	if local != nil && j.Kind == "icmp" {
-		if err := checkAddress(ctx, j.Address, local); err != nil {
+	// A ping has no connection the guard could watch, so its address is checked here as well as in the probe. The
+	// other kinds apply the guard to every connection they make, for DNS to the resolver.
+	guard := both(server, local)
+	if j.Kind == "icmp" {
+		if err := probe.CheckAddress(ctx, j.Address, guard); err != nil {
 			round.Problem = err.Error()
 			return round
 		}
 	}
 	opts := j.Options
-	opts.Guard = both(server, local)
+	opts.Guard = guard
+	if err := limit.Charge(ctx, j.Kind, j.Address, opts); err != nil {
+		round.Problem = err.Error()
+		return round
+	}
 	res, err := p.Run(ctx, j.Address, opts)
 	switch {
 	case err == nil:

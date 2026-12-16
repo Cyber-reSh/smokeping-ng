@@ -107,7 +107,15 @@ All settings can be changed under **Settings**, in the configuration file or wit
 | `probe.jmap.verify_certificate` | `on` | Check the certificate of the mail server. |
 | `probe.jmap.ip_version` | `auto` | IP version of JMAP checks. |
 | `probe.jmap.source_address` | empty | Source address of JMAP checks. |
-| `probe.mail.pause_after_refusal_minutes` | 30 | Minutes an IMAP or JMAP check stops signing in after the server refused a sign-in; 0 keeps signing in. |
+| `probe.mail.pause_after_refusal_minutes` | 30 | Minutes an IMAP or JMAP check stops signing in after the server refused a sign-in; 5 to 1440. |
+| `target.allowed_networks` | empty | Networks that may be monitored; empty allows every network that is not denied. |
+| `target.denied_networks` | loopback, `0.0.0.0/8`, link-local | Networks that are never monitored; they win over the allowed ones. |
+| `target.max_packets_per_second` | 100 | Ping packets of all checks together to one address per second; 0 switches the limit off. |
+| `target.max_connections_per_second` | 20 | Connections, requests, queries and sign-ins of all checks together to one address per second; 0 switches it off. |
+| `target.rate_window_seconds` | 10 | Seconds over which the limits per address are averaged. |
+| `check.max_checks` | 10000 | Checks that can be added in all; 0 switches the limit off. |
+| `check.max_checks_per_address` | 50 | Checks that can be added for one address; 0 switches the limit off. |
+| `api.max_tests_per_minute` | 30 | Tests, traces, port searches, path tests and test notifications per account and minute; 0 switches it off. |
 | `detect.ports` | `22, 80, 443` | Ports tried when an endpoint is added. |
 | `detect.https_ports` | `443, 8443` | Open ports proposed as HTTPS checks. |
 | `detect.http_ports` | `80, 8080` | Open ports proposed as HTTP checks. |
@@ -198,9 +206,42 @@ the copy, and the test button uses them too.
 
 ## Protection of targets
 
-`target.allowed_networks` applies to every connection of the TCP, HTTP, DNS, IMAP and JMAP checks: to the first one, to every
-redirect and to every new name lookup, always on the address that is actually used. A redirect to a network outside
-the list ends with a readable message. The test button follows the same rule.
+Smokeping-ng sends traffic to the addresses you give it. These limits keep it a measuring tool, also when someone
+gets hold of an account: it cannot be turned against the networks behind it or used to flood a host. Every answer
+returns to Smokeping-ng itself and the source address is always one of this machine, so a check carries no more
+traffic than this machine sends. The denied networks, the limits per address and the limits on checks and tests
+exist since version @@VERSION@@.
+
+**Networks.** `target.allowed_networks` and `target.denied_networks` apply to every check: a ping and a trace to the
+address of the host before the first packet, every other kind to every connection it makes, to every redirect and to
+every new name lookup, always on the address that is actually used. A denied network wins over an allowed one. The
+default of `target.denied_networks` keeps checks away from this machine (`127.0.0.0/8`, `::1/128`, `0.0.0.0/8`,
+`::/128`) and from link-local addresses (`169.254.0.0/16`, `fe80::/10`), where cloud servers answer with their
+metadata. Private networks such as `10.0.0.0/8` stay allowed; add them to `target.denied_networks` when Smokeping-ng
+runs next to services it must not reach. A check outside the networks leaves a gap with a note that names the address
+and the setting. Adding a host, the import and the test button follow the same rules.
+
+**Load per address.** All checks together send at most `target.max_packets_per_second` ping packets (default 100) and
+`target.max_connections_per_second` connections, requests, DNS queries and sign-ins (default 20) to one address,
+averaged over `target.rate_window_seconds` (default 10). A round takes its count from the budget of the address
+before it starts. A round that finds too little is skipped: the graph shows a gap, the row of the check names the
+address and the setting, and the next round tries again. Test rounds count too. A single check stays far below the
+defaults; the limits come into play when many checks point at the same address.
+
+**Number of checks.** `check.max_checks` (default 10000) limits the checks that can be added in all,
+`check.max_checks_per_address` (default 50) those for one address over all hosts that share it. Adding a check or a
+host, cloning and the import answer with a readable message when a limit is reached. The rows for paths and the
+copies a folder hands to its hosts do not count.
+
+**Tests on demand.** Test rounds, traces, the search for open ports, path tests and test notifications share a budget
+of `api.max_tests_per_minute` per account (default 30). Beyond it the server answers with status 429, the time to wait
+and the name of the setting.
+
+**Mail sign-ins.** After a refused sign-in a mail check pauses for `probe.mail.pause_after_refusal_minutes`, at least
+5 minutes, so that a check cannot be used to try passwords against a mail server.
+
+Every limit is a setting with a value of 0 to switch it off, except the pause of mail checks. Agents receive the
+networks and the limits per address from the server and apply them to their own rounds.
 
 ## Alarms
 

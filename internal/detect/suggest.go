@@ -2,6 +2,7 @@ package detect
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/netip"
@@ -78,14 +79,16 @@ func Suggest(ctx context.Context, input string, r Resolver, p probe.Probe, ports
 		}
 	}
 
-	allowed, err := filterAllowed(s.Addresses, vals.List("target.allowed_networks"))
+	allowed, refusal, err := filterAllowed(s.Addresses, vals.List("target.allowed_networks"), vals.List("target.denied_networks"))
 	if err != nil {
 		return Suggestion{}, err
 	}
 	if len(allowed) == 0 {
-		return Suggestion{}, apperr.New("network_not_allowed",
-			fmt.Sprintf("%s resolves to %s, which lies outside the networks Smokeping-ng may monitor.", host, s.Addresses[0]),
-			"An administrator can allow the network in the setting target.allowed_networks.")
+		var ae *apperr.Error
+		if errors.As(refusal, &ae) {
+			return Suggestion{}, apperr.New(ae.Code, fmt.Sprintf("%s resolves to %s. %s", host, s.Addresses[0], ae.Message), ae.Hint)
+		}
+		return Suggestion{}, refusal
 	}
 	s.Addresses = allowed
 
@@ -167,32 +170,39 @@ func portsOpen(open []int) string {
 	return "ports " + text + " are open"
 }
 
-// filterAllowed keeps the addresses inside the allowed networks. An empty list allows every address.
-func filterAllowed(addrs []netip.Addr, networks []string) ([]netip.Addr, error) {
-	guard, err := probe.NetworkGuard(networks)
+// filterAllowed keeps the addresses the settings target.allowed_networks and target.denied_networks let through,
+// and returns the refusal of the first address left out.
+func filterAllowed(addrs []netip.Addr, allowed, denied []string) ([]netip.Addr, error, error) {
+	guard, err := probe.TargetGuard(allowed, denied)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+	if guard == nil {
+		return addrs, nil, nil
 	}
 	var out []netip.Addr
+	var first error
 	for _, a := range addrs {
-		if guard(a) == nil {
+		if refusal := guard(a); refusal == nil {
 			out = append(out, a)
+		} else if first == nil {
+			first = refusal
 		}
 	}
-	return out, nil
+	return out, first, nil
 }
 
-// AddressAllowed reports whether a host may be monitored under the networks of the setting target.allowed_networks.
-// A name passes: where it points is only known when it is measured. An IP address must lie inside one of the networks;
-// without networks everything is allowed.
-func AddressAllowed(host string, networks []string) (bool, error) {
+// AddressRefusal says why a host may not be monitored under the settings target.allowed_networks and
+// target.denied_networks, or returns nil. A name passes: where it points is only known when it is measured, and the
+// guard judges it then.
+func AddressRefusal(host string, allowed, denied []string) error {
 	a, err := netip.ParseAddr(host)
 	if err != nil {
-		return true, nil
+		return nil
 	}
-	allowed, err := filterAllowed([]netip.Addr{a}, networks)
+	_, refusal, err := filterAllowed([]netip.Addr{a}, allowed, denied)
 	if err != nil {
-		return false, err
+		return err
 	}
-	return len(allowed) > 0, nil
+	return refusal
 }

@@ -43,6 +43,7 @@ type Jobs struct {
 	Jobs            []Job      `json:"jobs"`
 	Traces          []TraceJob `json:"traces"`
 	AllowedNetworks []string   `json:"allowedNetworks"`
+	DeniedNetworks  []string   `json:"deniedNetworks"`
 	PollSeconds     int        `json:"pollSeconds"`
 	PushSeconds     int        `json:"pushSeconds"`
 	BufferHours     int        `json:"bufferHours"`
@@ -50,6 +51,11 @@ type Jobs struct {
 	MaxBatchBytes   int        `json:"maxBatchBytes"`
 	// MaxClockSkewSeconds is the setting agent.max_clock_skew_seconds, so that an agent can check its clock.
 	MaxClockSkewSeconds int `json:"maxClockSkewSeconds"`
+	// The limits per address (target.max_packets_per_second, target.max_connections_per_second and
+	// target.rate_window_seconds) apply to the rounds of an agent too. A window of 0 comes from an older server.
+	MaxPacketsPerSecond     int `json:"maxPacketsPerSecond"`
+	MaxConnectionsPerSecond int `json:"maxConnectionsPerSecond"`
+	RateWindowSeconds       int `json:"rateWindowSeconds"`
 }
 
 // Round is one round an agent measured. Problem says why a round could not run or why every packet was lost; a
@@ -181,9 +187,14 @@ func (h *Hub) Jobs(ctx context.Context, p store.Path, version string) (Jobs, err
 	}
 	out := Jobs{Jobs: []Job{}, Traces: h.traces.take(p.ID), AllowedNetworks: v.List("target.allowed_networks"),
 		PollSeconds: v.Int("agent.poll_seconds"), PushSeconds: v.Int("agent.push_seconds"), BufferHours: v.Int("agent.buffer_hours"), ServerTime: now,
-		MaxBatchBytes: DefaultMaxBatchBytes, MaxClockSkewSeconds: v.Int("agent.max_clock_skew_seconds")}
+		MaxBatchBytes: DefaultMaxBatchBytes, MaxClockSkewSeconds: v.Int("agent.max_clock_skew_seconds"),
+		MaxPacketsPerSecond: v.Int("target.max_packets_per_second"), MaxConnectionsPerSecond: v.Int("target.max_connections_per_second"),
+		RateWindowSeconds: v.Int("target.rate_window_seconds")}
 	if out.AllowedNetworks == nil {
 		out.AllowedNetworks = []string{}
+	}
+	if out.DeniedNetworks = v.List("target.denied_networks"); out.DeniedNetworks == nil {
+		out.DeniedNetworks = []string{}
 	}
 	for _, row := range checks {
 		if row.ParentID == 0 || row.PathID != p.ID || !row.Enabled {
