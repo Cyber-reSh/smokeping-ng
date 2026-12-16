@@ -1,0 +1,21 @@
+name: Idea or feature request
+description: Suggest something Smokeping-ng should do.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you want to achieve
+      description: The situation you are in and what is missing today.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How it could work
+      description: Your idea of the solution, if you have one. Screenshots and sketches help.
+  - type: textarea
+    id: smokeping
+    attributes:
+      label: How SmokePing or other tools handle it
+      description: Optional. Useful when you come from another tool.
