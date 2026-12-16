@@ -60,6 +60,14 @@ func Registry() []Setting {
 			Help: "Maximum number of checks that measure at the same moment. A round in progress costs little memory, so the default fits thousands of checks. Lower it on small devices, raise it for tens of thousands of checks.",
 		},
 		{
+			Key: "check.max_checks", Default: "10000", Kind: KindInt, Min: bound(0), Max: bound(1000000),
+			Help: "Most checks that can be added in all, on hosts and folders. Rows for paths and the copies a folder hands to its hosts do not count. 0 switches the limit off.",
+		},
+		{
+			Key: "check.max_checks_per_address", Default: "50", Kind: KindInt, Min: bound(0), Max: bound(100000),
+			Help: "Most checks that can be added for one address, over all hosts with that address. Together with target.max_connections_per_second this keeps one address from being flooded. 0 switches the limit off.",
+		},
+		{
 			Key: "health.late_start_seconds", Default: "5", Kind: KindInt, Unit: "s", Min: bound(1), Max: bound(600),
 			Help: "A round that starts this many seconds after its planned time counts as late and raises a warning.",
 		},

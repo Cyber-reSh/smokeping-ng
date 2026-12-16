@@ -227,6 +227,10 @@ func (s *server) runImport(w http.ResponseWriter, r *http.Request, _ auth.User) 
 			fail(fmt.Sprintf("An item named %q already exists in this folder. Choose another name or leave the entry out.", name))
 			continue
 		}
+		if err := s.roomForChecks(ctx, address, 1); err != nil {
+			fail(err.Error())
+			continue
+		}
 		made, err := s.Store.CreateTarget(ctx, store.Target{ParentID: parent, Kind: store.KindHost, Name: name, Address: address})
 		if err != nil {
 			fail(err.Error())

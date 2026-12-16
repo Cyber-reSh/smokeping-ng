@@ -21,6 +21,7 @@ var statusByCode = map[string]int{
 	"trace_busy":             http.StatusTooManyRequests,
 	"trace_no_permission":    http.StatusServiceUnavailable,
 	"duplicate_name":         http.StatusConflict,
+	"too_many_checks":        http.StatusConflict,
 	"cycle":                  http.StatusConflict,
 	"parent_not_folder":      http.StatusConflict,
 	"target_not_host":        http.StatusConflict,

@@ -209,3 +209,22 @@ func (s *Store) DeleteCheck(ctx context.Context, id int64) error {
 	}
 	return s.SyncChecks(ctx)
 }
+
+// CountChecks returns the number of checks people added, on hosts and folders. The rows for paths and the rows a
+// folder hands to its hosts are copies and do not count.
+func (s *Store) CountChecks(ctx context.Context) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM checks WHERE parent_id IS NULL AND COALESCE(source_id, 0) = 0").Scan(&n)
+	return n, err
+}
+
+// CountChecksAt returns the number of checks people added on the hosts with this address, upper and lower case
+// alike. Copies for paths and folders do not count.
+func (s *Store) CountChecksAt(ctx context.Context, address string) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM checks c JOIN targets t ON t.id = c.target_id
+		 WHERE t.kind = 'host' AND lower(t.address) = lower(?) AND c.parent_id IS NULL AND COALESCE(c.source_id, 0) = 0`,
+		strings.TrimSpace(address)).Scan(&n)
+	return n, err
+}
