@@ -20,7 +20,7 @@ import { TargetPaths } from '../components/TargetPaths'
 import { FolderCard, HostLines } from '../components/Overview'
 import { StateBadge } from '../components/Tree'
 import { detailOf, hostLabel, summarize } from '../status'
-import { pathOf, useApp } from '../state'
+import { childrenOf, pathOf, useApp } from '../state'
 
 export function TargetDetail({ id }: { id: number }) {
   const app = useApp()
@@ -39,6 +39,13 @@ function Actions({ target }: { target: Target }) {
     if (!confirm(t('Delete {what}? This cannot be undone.', { what }))) return
     try { await api.deleteTarget(target.id); await app.reload(); navigate('/') } catch (e) { setError(e) }
   }
+  // One place up or down among the items of the same folder.
+  const siblings = childrenOf(app.targets, target.parentId)
+  const at = siblings.findIndex((x) => x.id === target.id)
+  const shift = async (index: number) => {
+    setError(null)
+    try { await api.patchTarget(target.id, { index }); await app.reload() } catch (e) { setError(e) }
+  }
   const menu = useRef<HTMLDetailsElement>(null)
   // Closes the menu before its action opens a dialog or asks for confirmation.
   const pick = (action: () => void) => () => { if (menu.current) menu.current.open = false; action() }
@@ -49,6 +56,8 @@ function Actions({ target }: { target: Target }) {
         <div class="menu-items">
           <button type="button" onClick={pick(() => setEditing('rename'))}>{t('Rename')}</button>
           <button type="button" onClick={pick(() => setEditing('move'))}>{t('Move')}</button>
+          <button type="button" disabled={at <= 0} onClick={pick(() => void shift(at - 1))}>{t('Move up')}</button>
+          <button type="button" disabled={at < 0 || at >= siblings.length - 1} onClick={pick(() => void shift(at + 1))}>{t('Move down')}</button>
           {target.kind === 'host' && <button type="button" onClick={pick(() => setCloning(true))}>{t('Clone host')}</button>}
           <button type="button" class="danger" onClick={pick(() => void remove())}>{t('Delete')}</button>
         </div>
@@ -89,6 +98,7 @@ function FolderView({ target }: { target: Target }) {
         <div class="head-actions">
         {below.length > 1 && <a class="button" href={`/compare?hosts=${below.slice(0, COMPARE_MAX_HOSTS).join(',')}`} onClick={linkClick}>{t('Compare the hosts in this folder')}</a>}
         <a class="button" href={`/import?folder=${target.id}`} onClick={linkClick}>{t('Import hosts here')}</a>
+        <button type="button" onClick={() => app.openNewFolder(target.id)}><Icon name="folder" />{t('New subfolder')}</button>
         <button type="button" class="primary" onClick={() => app.openAdd(target.id)}>{t('Add endpoint here')}</button>
         <Actions target={target} />
         </div>

@@ -1,10 +1,38 @@
-# Checks and paths on folders
+# Folders
 
-Checks on folders exist since version @@VERSION@@.
+Checks on folders exist since version @@VERSION@@. Creating folders in the interface and a free order of folders and
+hosts exist since version @@VERSION@@.
 
 A folder groups hosts, and it can hand checks and paths to every host inside, also to hosts in its subfolders. A
 check is then set up once for a whole group of hosts: a ping for every customer router, `HTTPS /health` for every
 web server. Each host measures it with its own address and keeps its own measurements, graph and alarms.
+
+## Creating folders and subfolders
+
+**New folder** in the sidebar opens a dialog with the **Name** of the folder and **Inside**, the folder it goes into:
+**Top level** or any existing folder, shown with its path such as `Office / Floor 1`. On a folder page, **New
+subfolder** opens the same dialog with that folder already chosen. The new folder comes last in the folder it goes
+into, and its page opens.
+
+A name must be unique among the items of one folder; a second `Floor 1` in `Office` is refused with a message that
+names it. Folders also come from the [import](import.md), where a slash in the folder column creates subfolders.
+
+## Order of folders and hosts
+
+Folders and hosts keep the order you give them. The sidebar, the folder lists on the overview and the subfolders of a
+folder page follow it. A new folder or host comes last in its folder.
+
+- **Drag in the sidebar.** Drop an item on the upper or lower edge of another to put it before or after that one,
+  also into another folder. Drop it on the middle of a folder to put it last inside that folder. A line or a tinted
+  folder shows where it lands; a folder cannot go into itself or one of its subfolders.
+- **Move up** and **Move down** in the **…** menu of a host or folder page move it one place within its folder. This
+  works on a phone and with the keyboard too.
+- **Move** in the same menu puts an item into another folder, as the last one there.
+
+The hosts on a folder page stay sorted by state, the worst on top, because that list answers what needs attention.
+
+Up to version 0.19 the tree showed folders first and then hosts by name. The update keeps exactly that order as the
+starting point.
 
 ## Adding a check to a folder
 
@@ -60,12 +88,15 @@ All paths need a signed-in session.
 
 | Method and path | What it does |
 |---|---|
+| `POST /api/v1/targets` | `{"kind": "folder", "name": "Floor 2", "parentId": 3}` creates a folder; `parentId` 0 or missing means the top level. The new item comes last. |
+| `PATCH /api/v1/targets/{id}` | `"index": 0` puts the item at this place in its folder, counted from 0; an index past the end puts it last. With `"parentId"` as well, the item moves into that folder at that place. A negative index answers `400` with code `invalid_index`. `"parentId"` alone moves the item to the end of that folder. |
 | `POST /api/v1/targets/{id}/checks` | Takes a folder as well as a host. A check on a folder measures on every host below it. |
 | `PATCH /api/v1/targets/{id}` | Takes `"selection": {"paths": [1, 2], "groups": [5]}` for the paths of a host or folder; `null` follows the folder above. |
 | `PATCH /api/v1/checks/{id}` | `"selection": null` lets a check follow its host and folders. An inherited check takes only `enabled`; anything else answers `409` with code `check_inherited` and names the folder. |
 | `DELETE /api/v1/checks/{id}` | An inherited check answers `409` with code `check_inherited` while its folder still hands it down. |
 
-`GET /api/v1/targets` lists every target with `selection` and every check with:
+`GET /api/v1/targets` lists every target with `position`, its place in its folder counted from 0, in the stored order,
+and with `selection`. Every check comes with:
 
 - `selection`: its own paths, missing when it follows,
 - `effectiveSelection`: the paths it measures over,

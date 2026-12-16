@@ -55,8 +55,8 @@ func (s *Store) CloneHost(ctx context.Context, sourceID int64, t Target) (Target
 	if err != nil {
 		return Target{}, nil, nil, err
 	}
-	res, err := tx.ExecContext(ctx, "INSERT INTO targets (parent_id, kind, name, address, created_at, selection) VALUES (?, ?, ?, ?, ?, ?)",
-		nullID(host.ParentID), host.Kind, host.Name, host.Address, now.UnixMilli(), hostSel)
+	res, err := tx.ExecContext(ctx, "INSERT INTO targets (parent_id, kind, name, address, created_at, selection, position) VALUES (?, ?, ?, ?, ?, ?, "+nextPosition+")",
+		nullID(host.ParentID), host.Kind, host.Name, host.Address, now.UnixMilli(), hostSel, nullID(host.ParentID))
 	if isUnique(err) {
 		return Target{}, nil, nil, duplicateName(host.Name)
 	}

@@ -21,6 +21,8 @@ export interface Target {
   kind: 'folder' | 'host'
   name: string
   address: string
+  /** The place among the items of its folder, counted from 0. */
+  position?: number
   /** The paths the checks of a host, or of every host in a folder, measure over; missing follows the folder above. */
   selection?: PathSelection | null
 }
@@ -432,7 +434,7 @@ export const api = {
   },
   createTarget: (body: { parentId?: number; kind: string; name?: string; address?: string; checks?: CheckProposal[] }) =>
     request<{ target: Target; checks: Check[] }>('POST', `${base}/targets`, body),
-  patchTarget: (id: number, body: { name?: string; parentId?: number; selection?: PathSelection | null }) => request<{ target: Target }>('PATCH', `${base}/targets/${id}`, body),
+  patchTarget: (id: number, body: { name?: string; parentId?: number; index?: number; selection?: PathSelection | null }) => request<{ target: Target }>('PATCH', `${base}/targets/${id}`, body),
   deleteTarget: (id: number) => request<void>('DELETE', `${base}/targets/${id}`),
   /** Creates a host from another one with copies of its checks and alert rules; measurements stay with the source. */
   cloneTarget: (id: number, body: { name?: string; address: string; parentId?: number }) =>
