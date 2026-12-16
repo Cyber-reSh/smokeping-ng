@@ -172,3 +172,43 @@ func TestCheckSelectionNullFollows(t *testing.T) {
 		t.Errorf("effective selection after clearing = %v, want the path Server", eff)
 	}
 }
+
+func TestANewHostTakesTheFolderPingInsteadOfItsOwn(t *testing.T) {
+	h := newHarness(t)
+	h.setup()
+	folder, _, _ := h.folderWithHost()
+	resp, out := h.call("POST", "/api/v1/targets", map[string]any{"kind": "host", "address": "192.0.2.9", "parentId": folder,
+		"checks": []map[string]any{{"kind": "icmp"}, {"kind": "tcp", "settings": map[string]any{"port": 22}}}})
+	if resp.StatusCode != 201 {
+		t.Fatalf("create: %d %v", resp.StatusCode, out)
+	}
+	host := num(out["target"].(map[string]any)["id"])
+	if made := out["checks"].([]any); len(made) != 1 || made[0].(map[string]any)["label"] != "TCP 22" {
+		t.Errorf("own checks made = %v, want only TCP 22, since the folder brings the ping", made)
+	}
+	active := 0
+	for _, v := range h.viewsOf(host) {
+		if v["enabled"] == true {
+			active++
+		}
+	}
+	if active != 2 {
+		t.Errorf("checks measuring on the new host = %d, want the folder ping and the own TCP 22", active)
+	}
+}
+
+func TestImportedHostsTakeTheFolderPing(t *testing.T) {
+	h := newHarness(t)
+	h.setup()
+	folder, _, _ := h.folderWithHost()
+	resp, out := h.call("POST", "/api/v1/imports", map[string]any{"parentId": folder, "entries": []map[string]any{{"name": "gw", "address": "10.1.0.1"}}})
+	if resp.StatusCode != 200 || num(out["createdHosts"]) != 1 {
+		t.Fatalf("import: %d %v", resp.StatusCode, out)
+	}
+	for _, c := range h.rawChecks() {
+		tg, _ := h.st.GetTarget(context.Background(), c.TargetID)
+		if tg.Name == "gw" && c.SourceID == 0 {
+			t.Errorf("the imported host got an own check %+v next to the folder ping", c)
+		}
+	}
+}

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -176,8 +177,16 @@ func (s *server) createTarget(w http.ResponseWriter, r *http.Request, _ auth.Use
 		writeError(w, r, err)
 		return
 	}
+	brought, err := s.inheritedLabels(r.Context(), created)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
 	var made []checkView
 	for _, c := range checks {
+		if brought[c.Kind+"\x00"+config.CheckLabel(c.Kind, c.Settings, created.Address)] {
+			continue // the folder brings this check; an own one would switch it off on this host
+		}
 		c.TargetID = created.ID
 		saved, err := s.Store.CreateCheck(r.Context(), c)
 		if err != nil {
@@ -189,6 +198,21 @@ func (s *server) createTarget(w http.ResponseWriter, r *http.Request, _ auth.Use
 	}
 	s.reloadScheduler(r.Context())
 	writeJSON(w, http.StatusCreated, map[string]any{"target": created, "checks": made})
+}
+
+// inheritedLabels returns kind and label of every check a new host receives from its folders.
+func (s *server) inheritedLabels(ctx context.Context, host store.Target) (map[string]bool, error) {
+	checks, err := s.Store.ListChecksForTarget(ctx, host.ID)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for _, c := range checks {
+		if c.SourceID != 0 && c.ParentID == 0 {
+			out[c.Kind+"\x00"+config.CheckLabel(c.Kind, c.Settings, host.Address)] = true
+		}
+	}
+	return out, nil
 }
 
 type cloneTargetRequest struct {

@@ -32,6 +32,8 @@ The checks that lose stay switched off on the host.
 ## Moving hosts and deleting folder checks
 
 - A host that moves into a folder gets the checks of that folder at once.
+- A new host added or imported into a folder gets no own check where the folder brings one of the same kind and
+  name; the proposed ping, for example, comes from the folder then.
 - A host that leaves a folder stops measuring its checks. The cards stay with their measurements and say
   **No longer inherited from the folder.** Moving the host back continues on the same cards.
 - Deleting a check of a folder stops it on every host in the same way. **Delete** on the card of a host removes the
