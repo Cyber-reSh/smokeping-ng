@@ -41,6 +41,7 @@ type fakeScheduler struct {
 type testCall struct {
 	Kind, Address string
 	Settings      map[string]any
+	Source        string
 }
 
 func (f *fakeScheduler) Hints(id int64) scheduler.Hints {
@@ -49,10 +50,14 @@ func (f *fakeScheduler) Hints(id int64) scheduler.Hints {
 	return f.hints[id]
 }
 
-func (f *fakeScheduler) Test(_ context.Context, kind, address string, settings map[string]any) (scheduler.TestResult, error) {
+func (f *fakeScheduler) Test(ctx context.Context, kind, address string, settings map[string]any) (scheduler.TestResult, error) {
+	return f.TestFrom(ctx, kind, address, settings, "")
+}
+
+func (f *fakeScheduler) TestFrom(_ context.Context, kind, address string, settings map[string]any, source string) (scheduler.TestResult, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.tests = append(f.tests, testCall{kind, address, settings})
+	f.tests = append(f.tests, testCall{kind, address, settings, source})
 	return f.testResult, f.testErr
 }
 

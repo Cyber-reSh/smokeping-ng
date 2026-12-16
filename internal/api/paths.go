@@ -1,0 +1,361 @@
+package api
+
+import (
+	"context"
+	"fmt"
+	"math"
+	"net/http"
+	"net/netip"
+	"sort"
+	"strings"
+
+	"github.com/brightcolor/smokeping-ng/internal/apperr"
+	"github.com/brightcolor/smokeping-ng/internal/auth"
+	"github.com/brightcolor/smokeping-ng/internal/detect"
+	"github.com/brightcolor/smokeping-ng/internal/store"
+)
+
+// pathView is a path with the number of checks that measure over it.
+type pathView struct {
+	store.Path
+	Usage int `json:"usage"`
+}
+
+// pathState is one path of a check as the interface shows it: its row, whether it measures and why not.
+type pathState struct {
+	PathID  int64  `json:"pathId"`
+	Name    string `json:"name"`
+	CheckID int64  `json:"checkId"`
+	Enabled bool   `json:"enabled"`
+	Note    string `json:"note,omitempty"`
+}
+
+// pathContext holds what the views of checks need to name their paths.
+type pathContext struct {
+	paths  map[int64]store.Path
+	groups []store.PathGroup
+	rows   map[int64][]store.Check // parent → path rows
+}
+
+func (s *server) loadPathContext(ctx context.Context, checks []store.Check) (pathContext, error) {
+	paths, err := s.Store.ListPaths(ctx)
+	if err != nil {
+		return pathContext{}, err
+	}
+	groups, err := s.Store.ListPathGroups(ctx)
+	if err != nil {
+		return pathContext{}, err
+	}
+	if checks == nil {
+		if checks, err = s.Store.ListChecks(ctx); err != nil {
+			return pathContext{}, err
+		}
+	}
+	pc := pathContext{paths: map[int64]store.Path{}, groups: groups, rows: map[int64][]store.Check{}}
+	for _, p := range paths {
+		pc.paths[p.ID] = p
+	}
+	for _, c := range checks {
+		if c.ParentID != 0 {
+			pc.rows[c.ParentID] = append(pc.rows[c.ParentID], c)
+		}
+	}
+	return pc, nil
+}
+
+// statesOf lists the paths a check measures over: the path Server first when chosen, then the switched-on path
+// rows by the name of their path.
+func (s *server) statesOf(c store.Check, pc pathContext) []pathState {
+	out := []pathState{}
+	if store.ServerSelected(c.Selection, pc.groups) {
+		note, _ := s.Scheduler.LastError(c.ID)
+		out = append(out, pathState{PathID: store.ServerPathID, Name: pc.paths[store.ServerPathID].Name, CheckID: c.ID, Enabled: c.Enabled, Note: note})
+	}
+	var rows []pathState
+	for _, row := range pc.rows[c.ID] {
+		if !row.Enabled {
+			continue
+		}
+		note, _ := s.Scheduler.LastError(row.ID)
+		rows = append(rows, pathState{PathID: row.PathID, Name: pc.paths[row.PathID].Name, CheckID: row.ID, Enabled: c.Enabled, Note: note})
+	}
+	sort.Slice(rows, func(i, j int) bool { return strings.ToLower(rows[i].Name) < strings.ToLower(rows[j].Name) })
+	return append(out, rows...)
+}
+
+func (s *server) listPaths(w http.ResponseWriter, r *http.Request, _ auth.User) {
+	paths, err := s.Store.ListPaths(r.Context())
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	views := make([]pathView, 0, len(paths))
+	for _, p := range paths {
+		n, err := s.Store.PathUsage(r.Context(), p.ID)
+		if err != nil {
+			writeError(w, r, err)
+			return
+		}
+		views = append(views, pathView{Path: p, Usage: n})
+	}
+	groups, err := s.Store.ListPathGroups(r.Context())
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	if groups == nil {
+		groups = []store.PathGroup{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"paths": views, "groups": groups})
+}
+
+// sourceAddress checks the source address of a path: empty or an IP address of this machine.
+func sourceAddress(v string) (string, error) {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return "", nil
+	}
+	if _, err := netip.ParseAddr(v); err != nil {
+		return "", apperr.New("invalid_source_address", fmt.Sprintf("%q is not an IP address.", v),
+			"Enter an IPv4 or IPv6 address of this machine, for example 192.0.2.10, or leave the field empty.")
+	}
+	return v, nil
+}
+
+type pathRequest struct {
+	Name          *string `json:"name"`
+	SourceAddress *string `json:"sourceAddress"`
+}
+
+func (s *server) createPath(w http.ResponseWriter, r *http.Request, _ auth.User) {
+	var req pathRequest
+	if err := decode(w, r, &req); err != nil {
+		writeError(w, r, err)
+		return
+	}
+	p := store.Path{Kind: store.PathServer}
+	if req.Name != nil {
+		p.Name = *req.Name
+	}
+	if req.SourceAddress != nil {
+		src, err := sourceAddress(*req.SourceAddress)
+		if err != nil {
+			writeError(w, r, err)
+			return
+		}
+		p.SourceAddress = src
+	}
+	made, err := s.Store.CreatePath(r.Context(), p)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	s.reloadScheduler(r.Context())
+	writeJSON(w, http.StatusCreated, map[string]any{"path": pathView{Path: made}})
+}
+
+func (s *server) patchPath(w http.ResponseWriter, r *http.Request, _ auth.User) {
+	id, err := parseID(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	var req pathRequest
+	if err := decode(w, r, &req); err != nil {
+		writeError(w, r, err)
+		return
+	}
+	p, err := s.Store.GetPath(r.Context(), id)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	if req.Name != nil {
+		p.Name = *req.Name
+	}
+	if req.SourceAddress != nil {
+		if p.SourceAddress, err = sourceAddress(*req.SourceAddress); err != nil {
+			writeError(w, r, err)
+			return
+		}
+	}
+	if err := s.Store.UpdatePath(r.Context(), p); err != nil {
+		writeError(w, r, err)
+		return
+	}
+	p, _ = s.Store.GetPath(r.Context(), id)
+	n, _ := s.Store.PathUsage(r.Context(), id)
+	s.reloadScheduler(r.Context())
+	writeJSON(w, http.StatusOK, map[string]any{"path": pathView{Path: p, Usage: n}})
+}
+
+// deletePath removes a path. A path that still measures checks is deleted only with ?confirm=true, because its
+// measurements go with it.
+func (s *server) deletePath(w http.ResponseWriter, r *http.Request, _ auth.User) {
+	id, err := parseID(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	p, err := s.Store.GetPath(r.Context(), id)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	if id != store.ServerPathID && r.URL.Query().Get("confirm") != "true" {
+		n, err := s.Store.PathUsage(r.Context(), id)
+		if err != nil {
+			writeError(w, r, err)
+			return
+		}
+		if n > 0 {
+			writeError(w, r, apperr.New("path_in_use", fmt.Sprintf("The path %s measures %d checks.", p.Name, n),
+				"Delete it again with ?confirm=true to delete these measurements too."))
+			return
+		}
+	}
+	if err := s.Store.DeletePath(r.Context(), id); err != nil {
+		writeError(w, r, err)
+		return
+	}
+	s.reloadScheduler(r.Context())
+	w.WriteHeader(http.StatusNoContent)
+}
+
+type pathTestRequest struct {
+	SourceAddress string `json:"sourceAddress"`
+	Address       string `json:"address"`
+}
+
+// testPath measures one ping round from the source address of a path, so a new uplink can be tried before it is
+// saved. Without an address it measures the address of the setting paths.test_address.
+func (s *server) testPath(w http.ResponseWriter, r *http.Request, _ auth.User) {
+	var req pathTestRequest
+	if err := decode(w, r, &req); err != nil {
+		writeError(w, r, err)
+		return
+	}
+	src, err := sourceAddress(req.SourceAddress)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	address := strings.TrimSpace(req.Address)
+	if address == "" {
+		address = s.Settings.Current().String("paths.test_address")
+	}
+	if address, err = detect.Normalize(address); err != nil {
+		writeError(w, r, err)
+		return
+	}
+	res, err := s.Scheduler.TestFrom(r.Context(), "icmp", address, nil, src)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	rtts := res.RTTs
+	if rtts == nil {
+		rtts = []float64{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"result": map[string]any{
+		"address": address, "sent": res.Sent, "rtts": rtts, "lossPercent": math.Round(res.LossPercent*10) / 10, "note": res.Note,
+	}})
+}
+
+func (s *server) listPathGroups(w http.ResponseWriter, r *http.Request, _ auth.User) {
+	groups, err := s.Store.ListPathGroups(r.Context())
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	if groups == nil {
+		groups = []store.PathGroup{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"groups": groups})
+}
+
+type pathGroupRequest struct {
+	Name    *string  `json:"name"`
+	Members *[]int64 `json:"members"`
+}
+
+func (s *server) createPathGroup(w http.ResponseWriter, r *http.Request, _ auth.User) {
+	var req pathGroupRequest
+	if err := decode(w, r, &req); err != nil {
+		writeError(w, r, err)
+		return
+	}
+	g := store.PathGroup{}
+	if req.Name != nil {
+		g.Name = *req.Name
+	}
+	if req.Members != nil {
+		g.Members = *req.Members
+	}
+	made, err := s.Store.CreatePathGroup(r.Context(), g)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	s.reloadScheduler(r.Context())
+	writeJSON(w, http.StatusCreated, map[string]any{"group": made})
+}
+
+func (s *server) patchPathGroup(w http.ResponseWriter, r *http.Request, _ auth.User) {
+	id, err := parseID(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	var req pathGroupRequest
+	if err := decode(w, r, &req); err != nil {
+		writeError(w, r, err)
+		return
+	}
+	groups, err := s.Store.ListPathGroups(r.Context())
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	var g *store.PathGroup
+	for i := range groups {
+		if groups[i].ID == id {
+			g = &groups[i]
+		}
+	}
+	if g == nil {
+		writeError(w, r, apperr.New("path_group_not_found", fmt.Sprintf("There is no path group with the number %d.", id), "Reload the page; the group may have been deleted."))
+		return
+	}
+	if req.Name != nil {
+		g.Name = *req.Name
+	}
+	if req.Members != nil {
+		g.Members = *req.Members
+	}
+	if err := s.Store.UpdatePathGroup(r.Context(), *g); err != nil {
+		writeError(w, r, err)
+		return
+	}
+	s.reloadScheduler(r.Context())
+	writeJSON(w, http.StatusOK, map[string]any{"group": g})
+}
+
+func (s *server) deletePathGroup(w http.ResponseWriter, r *http.Request, _ auth.User) {
+	id, err := parseID(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	if err := s.Store.DeletePathGroup(r.Context(), id); err != nil {
+		writeError(w, r, err)
+		return
+	}
+	s.reloadScheduler(r.Context())
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// pathRowError refuses a change of a path row: it follows its check.
+func pathRowError() error {
+	return apperr.New("path_check_readonly", "This row belongs to a path of another check.", "Change the check it belongs to.")
+}

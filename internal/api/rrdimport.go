@@ -109,7 +109,7 @@ func (s *server) importRRD(w http.ResponseWriter, r *http.Request, _ auth.User) 
 	}
 	var check store.Check
 	for _, c := range checks {
-		if c.TargetID == targetID && c.Kind == "icmp" {
+		if c.TargetID == targetID && c.Kind == "icmp" && c.ParentID == 0 {
 			check = c
 			break
 		}
