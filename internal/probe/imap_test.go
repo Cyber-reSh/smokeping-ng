@@ -29,6 +29,12 @@ type fakeIMAP struct {
 	connections int
 }
 
+func (f *fakeIMAP) connectionCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.connections
+}
+
 func (f *fakeIMAP) commands() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -312,8 +318,8 @@ func TestIMAPRefusalStopsTheRoundAndPauses(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "paused until 2026-12-16 12:05 UTC") {
 		t.Errorf("err = %v, want the pause until 12:05", err)
 	}
-	if f.connections != 1 {
-		t.Errorf("connections = %d, the paused round must not connect", f.connections)
+	if f.connectionCount() != 1 {
+		t.Errorf("connections = %d, the paused round must not connect", f.connectionCount())
 	}
 
 	now = now.Add(5 * time.Minute)
@@ -404,8 +410,8 @@ func TestIMAPGuardRefusesTheAddress(t *testing.T) {
 	if err != nil || len(res.RTTs) != 0 || !strings.Contains(res.Note, "outside the networks") {
 		t.Fatalf("result = %+v, err = %v", res, err)
 	}
-	if f.connections != 0 {
-		t.Errorf("connections = %d, want none", f.connections)
+	if f.connectionCount() != 0 {
+		t.Errorf("connections = %d, want none", f.connectionCount())
 	}
 }
 
