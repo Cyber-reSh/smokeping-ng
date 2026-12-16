@@ -14,6 +14,7 @@ import { Login, Setup } from './pages/Auth'
 import { Compare } from './pages/Compare'
 import { Import } from './pages/Import'
 import { ImportMeasurements } from './pages/ImportMeasurements'
+import { Paths } from './pages/Paths'
 import { Settings } from './pages/Settings'
 import { TargetDetail } from './pages/TargetDetail'
 import { linkClick, navigate, usePath } from './router'
@@ -130,6 +131,7 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
   if (path === '/settings') page = <Settings />
   else if (path === '/alerts') page = <Alerts />
   else if (path === '/compare') page = <Compare />
+  else if (path === '/paths') page = <Paths />
   else if (path === '/import') page = <Import />
   else if (path === '/import/measurements') page = <ImportMeasurements />
   else if (match) page = <TargetDetail id={selected} />
@@ -143,6 +145,7 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
         <a href="/" class="brand" onClick={linkClick}><span class="brand-mark" aria-hidden="true" />Smokeping-ng</a>
         <span class="spacer" />
         <a href="/compare" onClick={linkClick} aria-current={path === '/compare' ? 'page' : undefined}>{t('Compare')}</a>
+        <a href="/paths" onClick={linkClick} aria-current={path === '/paths' ? 'page' : undefined}>{t('Paths')}</a>
         <a href="/alerts" onClick={linkClick} aria-current={path === '/alerts' ? 'page' : undefined}>{t('Alarms')}{alarms.length > 0 && <span class="badge badge-bad count" aria-label={t('{count} active', { count: alarms.length })}>{alarms.length}</span>}</a>
         <a href="/settings" onClick={linkClick} aria-current={path === '/settings' ? 'page' : undefined}>{t('Settings')}</a>
         <button type="button" onClick={toggleTheme}>{t('Light / dark')}</button>

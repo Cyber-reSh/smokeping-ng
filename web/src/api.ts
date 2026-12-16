@@ -38,6 +38,37 @@ export interface Check {
   note?: string
   /** When the certificate of an HTTPS check expires (ISO time). */
   certExpires?: string
+  /** The paths and groups the check measures over; an older server sends none. */
+  selection?: PathSelection
+  /** The paths the check measures over with the row of each, the path Server first. */
+  paths?: PathState[]
+}
+export interface PathSelection {
+  paths: number[]
+  groups: number[]
+}
+export interface PathState {
+  pathId: number
+  name: string
+  /** The row that holds the measurements of this path; for the path Server the check itself. */
+  checkId: number
+  enabled: boolean
+  /** Why the latest round over this path could not run or lost packets. */
+  note?: string
+}
+/** A way a check measures its host: from the server, over its own source address, or from an agent. */
+export interface Path {
+  id: number
+  name: string
+  kind: 'server' | 'agent'
+  sourceAddress: string
+  /** How many checks measure over the path. */
+  usage: number
+}
+export interface PathGroup {
+  id: number
+  name: string
+  members: number[]
 }
 /** The own settings of a check; the keys depend on the kind (see docs/checks.md). */
 export type CheckSettings = Record<string, unknown>
@@ -55,6 +86,7 @@ export interface CheckInput {
   settings?: CheckSettings
   /** A check whose saved header values fill in the masked ones of a copy. */
   copyFrom?: number
+  selection?: PathSelection
 }
 /** One trial round of a check that is not saved. */
 export interface CheckTestResult {
@@ -140,6 +172,8 @@ export interface SeriesResponse {
   to: string
   points: Point[]
   lastError: string
+  /** The path the measurements came over. */
+  path?: string
   /** What the check measures; absent when talking to an older server. */
   probe?: { kind: string; count: number; stepSeconds: number; label?: string; packetSize?: number; ipVersion?: string; sourceAddress?: string }
 }
@@ -379,7 +413,7 @@ export const api = {
     const r = await request<RRDResult>('POST', `${base}/imports/rrd?target=${targetId}&file=${encodeURIComponent(file)}`, content)
     return { ...r, levels: r.levels ?? [] }
   },
-  patchCheck: (id: number, body: { stepSeconds?: number; enabled?: boolean; settings?: CheckSettings }) =>
+  patchCheck: (id: number, body: { stepSeconds?: number; enabled?: boolean; settings?: CheckSettings; selection?: PathSelection }) =>
     request<{ check: Check }>('PATCH', `${base}/checks/${id}`, body),
   createCheck: (targetId: number, body: CheckInput) => request<{ check: Check }>('POST', `${base}/targets/${targetId}/checks`, body),
   deleteCheck: (id: number) => request<void>('DELETE', `${base}/checks/${id}`),
@@ -430,6 +464,22 @@ export const api = {
   patchChannel: (id: number, body: ChannelInput) => request<{ channel: Channel }>('PATCH', `${base}/notification-channels/${id}`, body),
   deleteChannel: (id: number) => request<void>('DELETE', `${base}/notification-channels/${id}`),
   testChannel: (body: { id?: number; url?: string }) => request<TestResult>('POST', `${base}/notification-tests`, body),
+  paths: async () => {
+    const r = await request<{ paths: Path[] | null; groups: PathGroup[] | null }>('GET', `${base}/paths`)
+    return { paths: r.paths ?? [], groups: (r.groups ?? []).map((g) => ({ ...g, members: g.members ?? [] })) }
+  },
+  createPath: (body: { name: string; sourceAddress: string }) => request<{ path: Path }>('POST', `${base}/paths`, body),
+  patchPath: (id: number, body: { name?: string; sourceAddress?: string }) => request<{ path: Path }>('PATCH', `${base}/paths/${id}`, body),
+  /** Deletes a path; confirm also deletes the measurements of the checks that measure over it. */
+  deletePath: (id: number, confirm = false) => request<void>('DELETE', `${base}/paths/${id}${confirm ? '?confirm=true' : ''}`),
+  /** Measures one ping round from a source address; without an address the server uses the setting paths.test_address. */
+  testPath: async (body: { sourceAddress: string; address?: string }) => {
+    const r = await request<{ result: CheckTestResult & { address: string } }>('POST', `${base}/paths/test`, body)
+    return { ...r.result, rtts: r.result.rtts ?? [] }
+  },
+  createPathGroup: (body: { name: string; members: number[] }) => request<{ group: PathGroup }>('POST', `${base}/path-groups`, body),
+  patchPathGroup: (id: number, body: { name?: string; members?: number[] }) => request<{ group: PathGroup }>('PATCH', `${base}/path-groups/${id}`, body),
+  deletePathGroup: (id: number) => request<void>('DELETE', `${base}/path-groups/${id}`),
   settings: () => request<{ settings: SettingItem[]; problems: string[] }>('GET', `${base}/settings`),
   putSetting: (key: string, value: string) => request<SettingItem>('PUT', `${base}/settings/${encodeURIComponent(key)}`, { value }),
   resetSetting: (key: string) => request<SettingItem>('DELETE', `${base}/settings/${encodeURIComponent(key)}`),

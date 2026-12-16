@@ -16,7 +16,10 @@ interface Props {
   logScale?: boolean
   rangeText: string
   onToggle: (id: number) => void
-  onRemove: (id: number) => void
+  /** Removes a line from the comparison; without it the legend has no remove column. */
+  onRemove?: (id: number) => void
+  /** The heading of the name column of the legend. */
+  nameHeading?: string
   onZoom?: (from: number, to: number) => void
   onZoomBy?: (factor: number, anchor: number) => void
   onPan?: (share: number) => void
@@ -26,7 +29,7 @@ interface Props {
 const fmtTime = (ms: number) => new Date(ms).toLocaleString()
 
 /** Several hosts in one graph: a median line per host, a legend table with numbers and switches per host. */
-export function CompareGraph({ series, from, to, logScale, rangeText, onToggle, onRemove, onZoom, onZoomBy, onPan, onReset }: Props) {
+export function CompareGraph({ series, from, to, logScale, rangeText, onToggle, onRemove, nameHeading, onZoom, onZoomBy, onPan, onReset }: Props) {
   const [hoverMs, setHoverMs] = useState<number | null>(null)
   const gc = useGraphCanvas({
     from, to, onZoom, onZoomBy, onPan, onReset,
@@ -105,13 +108,13 @@ export function CompareGraph({ series, from, to, logScale, rangeText, onToggle, 
           <caption class="sr-only">{t('Hosts in this comparison')}</caption>
           <thead>
             <tr>
-              <th scope="col">{t('Host')}</th>
+              <th scope="col">{nameHeading ?? t('Host')}</th>
               <th scope="col">{t('average')}</th>
               <th scope="col">{t('highest')}</th>
               <th scope="col">{t('lowest')}</th>
               <th scope="col">{t('now')}</th>
               <th scope="col">{t('Packet loss')}</th>
-              <th scope="col"><span class="sr-only">{t('Remove')}</span></th>
+              {onRemove && <th scope="col"><span class="sr-only">{t('Remove')}</span></th>}
             </tr>
           </thead>
           <tbody>
@@ -131,7 +134,7 @@ export function CompareGraph({ series, from, to, logScale, rangeText, onToggle, 
                   <td>{fmtMs(st?.medianMin ?? null)}</td>
                   <td>{fmtMs(st?.current ?? null)}</td>
                   <td>{fmtLoss(st?.loss ?? null)}</td>
-                  <td><button type="button" class="link" onClick={() => onRemove(s.id)} aria-label={t('Remove {name} from the comparison', { name: s.name })}>{t('Remove')}</button></td>
+                  {onRemove && <td><button type="button" class="link" onClick={() => onRemove(s.id)} aria-label={t('Remove {name} from the comparison', { name: s.name })}>{t('Remove')}</button></td>}
                 </tr>
               )
             })}

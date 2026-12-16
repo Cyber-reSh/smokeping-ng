@@ -346,3 +346,24 @@ button.link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2p
 .proposals { border: 1px solid var(--line); border-radius: var(--radius); padding: 0.4rem 0.8rem 0.6rem; margin: 0.6rem 0 0; }
 .proposals legend { font-weight: 600; font-size: 0.9rem; padding: 0 0.3rem; }
 .proposals label.tick { display: flex; align-items: center; gap: 0.5rem; margin: 0.3rem 0 0; font-weight: 400; }
+
+/* Paths: the page, the choice in the check form and the state of each path on a card */
+.tick-list { list-style: none; margin: 0.4rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: 0.2rem 1rem; }
+.tick-list label { display: inline-flex; align-items: center; gap: 0.5rem; margin: 0; font-weight: 400; }
+.tick-list input { width: auto; }
+.path-picker, .path-group { border: 1px solid var(--line); border-radius: var(--radius); padding: 0.5rem 0.9rem 0.8rem; margin: 0.8rem 0; }
+.path-picker legend, .path-group legend { font-weight: 600; padding: 0 0.3rem; }
+.path-group { background: var(--surface); max-width: 48rem; }
+.path-list { list-style: none; padding: 0; margin: 1rem 0; display: grid; gap: 0.5rem; max-width: 48rem; }
+.path-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 0.6rem 0.9rem; }
+.path-row p { margin: 0.15rem 0 0; }
+.path-row .actions { margin: 0; }
+.path-edit { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.6rem; width: 100%; }
+.path-form { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 1rem 1.2rem; margin: 1rem 0; max-width: 48rem; }
+.path-form h2 { margin-top: 0; }
+.check-paths { list-style: none; margin: 0.3rem 0; padding: 0; display: grid; gap: 0.15rem; }
+.check-paths .check-state { margin: 0; }
+label.inline { display: inline-flex; align-items: center; gap: 0.4rem; margin: 0; font-weight: 400; }
+label.inline select { width: auto; }
+.check-grid .field input { display: block; margin-top: 0.25rem; }
+.check-grid .field > span { display: block; font-weight: 400; margin-top: 0.15rem; }
