@@ -35,6 +35,7 @@ var agentCommands = map[string]command{
 	"install":   {summary: "install the agent as a service of this machine", run: agentInstall},
 	"uninstall": {summary: "remove the service of the agent (program file and configuration stay)", run: agentUninstall},
 	"status":    {summary: "show whether the service of the agent is installed and running", run: agentStatus},
+	"check":     {summary: "check the server, the token, the clock and pings, without changing anything", run: agentCheck},
 }
 
 func agentCommand(ctx context.Context, args []string, out io.Writer) int {
@@ -62,6 +63,9 @@ func agentUsage(out io.Writer) {
 		fmt.Fprintf(out, "  %-10s %s\n", name, agentCommands[name].summary)
 	}
 }
+
+// goos is the operating system the commands plan for; tests replace it.
+var goos = runtime.GOOS
 
 // pingCheck sends one ping to this machine, to learn whether the agent may send pings; tests replace it.
 var pingCheck = func(ctx context.Context) error {
@@ -149,6 +153,9 @@ func runAgent(ctx context.Context, cfg agent.Config, out io.Writer) int {
 	probes := map[string]probe.Probe{"icmp": icmp, "tcp": probe.NewTCP(), "http": probe.NewHTTP(), "dns": probe.NewDNS()}
 	client := agent.NewClient(cfg, version, agentRequestTimeout)
 	runner := agent.NewRunner(client, probes, trace.NewRaw(), local, scheduler.RealClock{}, version)
+	if cfg.Status != "" {
+		runner.SetStatusFile(cfg.Status)
+	}
 	slog.Info("The Smokeping-ng agent is running", "version", version, "server", cfg.Server)
 	if err := runner.Run(ctx); err != nil {
 		slog.Error("The agent stopped because of a problem", "problem", err.Error())
@@ -160,7 +167,7 @@ func runAgent(ctx context.Context, cfg agent.Config, out io.Writer) int {
 // agentOptionFlags are the places of the agent service, with the layout of this system as default.
 func agentOptionFlags(fs *flag.FlagSet) *svc.Options {
 	exe, _ := os.Executable()
-	o := svc.DefaultAgentOptions(runtime.GOOS, exe, "")
+	o := svc.DefaultAgentOptions(goos, exe, "")
 	fs.StringVar(&o.Name, "name", o.Name, "name of the service")
 	fs.StringVar(&o.BinDir, "bin-dir", o.BinDir, "folder the program file is copied to")
 	fs.StringVar(&o.ConfigPath, "config", o.ConfigPath, "configuration file of the agent (holds the token)")
@@ -193,11 +200,14 @@ func agentInstall(ctx context.Context, args []string, out io.Writer) int {
 		fmt.Fprintln(out, "Pings: this machine allows them.")
 	case errors.Is(err, probe.ErrNoPermission):
 		fmt.Fprintln(out, "Pings: this account may not send them, so ping checks would leave gaps.", err)
-		if runtime.GOOS == "linux" {
+		if goos == "linux" {
 			fmt.Fprintln(out, "The service itself gets the capability CAP_NET_RAW from systemd, so pings work there even without the change.")
 		}
 	default:
 		fmt.Fprintln(out, "Pings: the test ping to this machine failed:", err)
+	}
+	if goos == "freebsd" && o.User == "" {
+		fmt.Fprintln(out, "On FreeBSD the service runs as root, because only root may send pings there.")
 	}
 	o.AgentConfig = cfg.Content()
 	steps, err := svc.InstallPlan(*o)

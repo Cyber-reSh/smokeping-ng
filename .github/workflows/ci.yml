@@ -59,3 +59,19 @@ jobs:
       - run: npm --prefix web ci && npm --prefix web run build
       - run: go build -o spng ./cmd/spng
       - run: scripts/e2e.sh ./spng
+
+  packaging:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r packaging/opnsense/requirements-test.txt
+      - name: Test the OPNsense plugin and its package source
+        run: python -W error::SyntaxWarning -m unittest discover -s packaging/opnsense/tests -v
+      - name: Check the PHP files of the plugin
+        run: find packaging/opnsense -name '*.php' -o -name '*.inc' | xargs -n1 php -l
