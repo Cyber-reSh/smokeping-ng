@@ -412,10 +412,14 @@ func StepOf(c store.Check, vals config.Values) time.Duration { return stepFor(c,
 func OffsetFor(id int64, step time.Duration) time.Duration { return offsetFor(id, step) }
 
 // LatestSlot returns the newest slot of a check at or before now.
-func LatestSlot(now time.Time, step, offset time.Duration) time.Time { return latestSlot(now, step, offset) }
+func LatestSlot(now time.Time, step, offset time.Duration) time.Time {
+	return latestSlot(now, step, offset)
+}
 
 // NextSlot returns the first slot of a check strictly after now.
-func NextSlot(now time.Time, step, offset time.Duration) time.Time { return nextSlot(now, step, offset) }
+func NextSlot(now time.Time, step, offset time.Duration) time.Time {
+	return nextSlot(now, step, offset)
+}
 
 // options builds the options of one round. A non-empty source replaces the source address of every kind: it is the
 // source address of the path the round measures over.

@@ -8,7 +8,7 @@ import (
 func TestAgentSettingsHaveBounds(t *testing.T) {
 	cases := []struct {
 		key, low, high, ok string
-		max               string
+		max                string
 	}{
 		{"agent.offline_after_seconds", "59", "3601", "60", "3600"},
 		{"agent.poll_seconds", "4", "301", "5", "300"},
