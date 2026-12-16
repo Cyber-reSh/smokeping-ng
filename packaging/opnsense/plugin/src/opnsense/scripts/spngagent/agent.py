@@ -15,6 +15,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -23,13 +24,16 @@ PATH_SPNG = "@@PATH_SPNG@@"
 PATH_CONFIG = "@@PATH_CONFIG@@"
 PATH_STATUS = "@@PATH_STATUS@@"
 PATH_CHECK_DIR = "@@PATH_CHECK_DIR@@"
-PATH_LOG = "@@PATH_LOG@@"
+PATH_LOG_DIR = "@@PATH_LOG_DIR@@"
+SERVICE_COMMAND = ["/usr/sbin/service"]
 LOG_LINES = int("@@LOG_LINES@@")
 STATUS_STALE_SECONDS = int("@@STATUS_STALE_SECONDS@@")
 CHECK_TIMEOUT_SECONDS = int("@@CHECK_TIMEOUT_SECONDS@@")
 SERVICE_TIMEOUT_SECONDS = int("@@SERVICE_TIMEOUT_SECONDS@@")
 
 CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
+# Header of a syslog line (RFC 5424) as OPNsense writes it: <prio>1 time host tag pid - [meta ...] message
+SYSLOG_HEADER = re.compile(r"^<\d+>1 \S+ \S+ \S+ \S+ \S+ (?:\[[^\]]*\] )?")
 
 
 def emit(data):
@@ -37,13 +41,16 @@ def emit(data):
 
 
 def service(action):
-    """Runs the rc script and returns (exit code, output)."""
+    """Runs the rc script and returns (exit code, output). The output goes to a file: daemon(8) keeps running with
+    the output of its caller, and reading a pipe would wait until the agent stops."""
     try:
-        result = subprocess.run(["/usr/sbin/service", SERVICE_NAME, action], capture_output=True, text=True,
-                                timeout=SERVICE_TIMEOUT_SECONDS)
+        with tempfile.TemporaryFile(mode="w+") as out:
+            result = subprocess.run(SERVICE_COMMAND + [SERVICE_NAME, action], stdin=subprocess.DEVNULL, stdout=out,
+                                    stderr=subprocess.STDOUT, text=True, timeout=SERVICE_TIMEOUT_SECONDS)
+            out.seek(0)
+            return result.returncode, out.read().strip()
     except (OSError, subprocess.TimeoutExpired) as problem:
         return 1, "The service %s could not be called: %s" % (SERVICE_NAME, problem)
-    return result.returncode, (result.stdout + result.stderr).strip()
 
 
 def service_running():
@@ -101,16 +108,34 @@ def info():
     return {"running": running, "status": status, "stale": stale, "message": message}
 
 
+def log_files():
+    """The log files of the agent, oldest first. OPNsense writes one file a day (<name>_YYYYMMDD.log); a
+    latest.log pointing to the newest one is read only once."""
+    folder = Path(PATH_LOG_DIR)
+    files, seen = [], set()
+    for path in sorted(folder.glob("*.log"), key=lambda p: (p.name == "latest.log", p.name)):
+        real = path.resolve()
+        if real in seen or path.name == "latest.log" and files and path.read_bytes() == files[-1].read_bytes():
+            continue
+        seen.add(real)
+        files.append(path)
+    return files
+
+
 def log():
-    path = Path(PATH_LOG)
     try:
-        with path.open("r", encoding="utf-8", errors="replace") as handle:
-            lines = handle.read().splitlines()
-    except FileNotFoundError:
-        return {"lines": [], "message": "There is no log yet. The agent writes one once it runs."}
+        files = log_files()
+        lines = []
+        for path in reversed(files):
+            with path.open("r", encoding="utf-8", errors="replace") as handle:
+                lines = handle.read().splitlines() + lines
+            if len(lines) >= LOG_LINES:
+                break
     except OSError as problem:
-        return {"lines": [], "message": "The log %s cannot be read: %s." % (PATH_LOG, problem)}
-    return {"lines": [CONTROL.sub("", line) for line in lines[-LOG_LINES:]], "message": ""}
+        return {"lines": [], "message": "The log in %s cannot be read: %s." % (PATH_LOG_DIR, problem)}
+    if not files:
+        return {"lines": [], "message": "There is no log yet. The agent writes one once it runs."}
+    return {"lines": [CONTROL.sub("", SYSLOG_HEADER.sub("", line)) for line in lines[-LOG_LINES:]], "message": ""}
 
 
 def spng_command(conf):

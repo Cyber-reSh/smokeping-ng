@@ -20,7 +20,7 @@ class ScriptTest(unittest.TestCase):
         self.check_dir = self.tmp / "check"
         self.check_dir.mkdir()
         self.mod = load_agent_script(self.tmp, PATH_STATUS=(self.tmp / "status.json").as_posix(),
-                                     PATH_LOG=(self.tmp / "agent.log").as_posix(),
+                                     PATH_LOG_DIR=(self.tmp / "log").as_posix(),
                                      PATH_CHECK_DIR=self.check_dir.as_posix(),
                                      PATH_CONFIG=(self.tmp / "etc" / "agent.conf").as_posix(), LOG_LINES="3",
                                      STATUS_STALE_SECONDS="60", CHECK_TIMEOUT_SECONDS="2")
@@ -90,10 +90,37 @@ class ScriptTest(unittest.TestCase):
             messages.add(self.call("info")[1]["message"])
         self.assertEqual(len(messages), 5)
 
+    def write_log(self, name, *messages):
+        folder = self.tmp / "log"
+        folder.mkdir(exist_ok=True)
+        lines = ['<29>1 2026-12-16T19:10:47+01:00 HOMEsense.vnet spng-agent 53751 - [meta sequenceId="%d"] %s'
+                 % (n, m) for n, m in enumerate(messages, 1)]
+        (folder / name).write_text("\n".join(lines) + "\n")
+
     def test_log_strips_control_characters_and_takes_the_last_lines(self):
-        (self.tmp / "agent.log").write_text("one\ntwo\nthree\x1b[31m red\nfour\x07\nfive\n")
+        self.write_log("spngagent_20261216.log", "one", "two", "three\x1b[31m red", "four\x07", "five")
         _, log = self.call("log")
         self.assertEqual(log["lines"], ["three[31m red", "four", "five"])
+
+    def test_log_reads_the_dated_files_of_opnsense(self):
+        # OPNsense 26.7 writes <name>_YYYYMMDD.log, one file a day; a latest.log may be missing.
+        self.write_log("spngagent_20261214.log", "older")
+        self.write_log("spngagent_20261215.log", "yesterday 1", "yesterday 2", "yesterday 3")
+        self.write_log("spngagent_20261216.log", "today 1")
+        _, log = self.call("log")
+        self.assertEqual(log["lines"], ["yesterday 2", "yesterday 3", "today 1"])
+
+    def test_log_reads_latest_log_once(self):
+        self.write_log("spngagent_20261216.log", "a", "b")
+        (self.tmp / "log" / "latest.log").write_text((self.tmp / "log" / "spngagent_20261216.log").read_text())
+        _, log = self.call("log")
+        self.assertEqual(log["lines"], ["a", "b"])
+
+    def test_log_keeps_lines_without_syslog_header(self):
+        (self.tmp / "log").mkdir()
+        (self.tmp / "log" / "spngagent_20261216.log").write_text("plain line\n")
+        _, log = self.call("log")
+        self.assertEqual(log["lines"], ["plain line"])
 
     def test_log_without_file_says_so(self):
         _, log = self.call("log")
