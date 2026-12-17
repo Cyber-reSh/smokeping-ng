@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/brightcolor/smokeping-ng/internal/apperr"
 	"github.com/brightcolor/smokeping-ng/internal/probe"
@@ -202,6 +204,24 @@ func ruleStatusList(value string) *ruleError {
 func ruleURLPath(value string) *ruleError {
 	if _, err := pathValue(value); err != nil {
 		return &ruleError{"the path must start with / and must not contain spaces or control characters.", "Write the path as in the address bar, for example /.well-known/jmap."}
+	}
+	return nil
+}
+
+// ruleIssuer keeps the name of the issuer usable in an otpauth address: it must not be empty, hold a colon (which
+// separates issuer and account there) or control characters.
+func ruleIssuer(value string) *ruleError {
+	n := utf8.RuneCountInString(strings.TrimSpace(value))
+	if n == 0 || n > 64 {
+		return &ruleError{fmt.Sprintf("The name needs 1 to 64 characters, %q has %d.", value, n), "Choose a short name, for example Smokeping-ng."}
+	}
+	if strings.Contains(value, ":") {
+		return &ruleError{fmt.Sprintf("%q contains a colon, which authenticator apps read as the end of the name.", value), "Leave out the colon, for example Smokeping-ng Office."}
+	}
+	for _, r := range value {
+		if unicode.IsControl(r) {
+			return &ruleError{"The name contains control characters.", "Use letters, digits, spaces and common punctuation."}
+		}
 	}
 	return nil
 }

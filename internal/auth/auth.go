@@ -20,6 +20,7 @@ import (
 
 	"github.com/brightcolor/smokeping-ng/internal/apperr"
 	"github.com/brightcolor/smokeping-ng/internal/config"
+	"github.com/brightcolor/smokeping-ng/internal/secret"
 	"github.com/brightcolor/smokeping-ng/internal/store"
 )
 
@@ -66,11 +67,19 @@ type Service struct {
 
 	gate     hashGate
 	failures addressFailures
+	sealer   *secret.Cipher // seals the keys of authenticator apps; nil turns two-step sign-in off
 }
 
 // New creates the service. now is the clock; pass time.Now outside tests.
 func New(st *store.Store, vals config.Values, now func() time.Time) *Service {
 	return &Service{st: st, vals: vals, now: now}
+}
+
+// SetSealer sets the cipher that seals the keys of authenticator apps. Without it two-step sign-in cannot be used.
+func (s *Service) SetSealer(c *secret.Cipher) {
+	s.mu.Lock()
+	s.sealer = c
+	s.mu.Unlock()
 }
 
 // SetValues replaces the settings (for example after an administrator changed one).
@@ -242,9 +251,16 @@ func (s *Service) createSession(ctx context.Context, db execer, u User) (Session
 	return Session{ID: id, User: u, ExpiresAt: exp}, nil
 }
 
-// Login checks the credentials and opens a session. After auth.max_failed_logins wrong attempts in a row the
-// account is locked for auth.lockout_minutes, even for the right password.
+// Login checks the credentials and opens a session. It is SignIn without a code, for accounts without an
+// authenticator app.
 func (s *Service) Login(ctx context.Context, username, password string) (Session, error) {
+	return s.SignIn(ctx, username, password, "")
+}
+
+// SignIn checks the password and, when the account uses two-step sign-in, the code of the authenticator app or a
+// recovery code, and opens a session. After auth.max_failed_logins wrong passwords or codes in a row the account is
+// locked for auth.lockout_minutes, even for the right ones. Without a code such an account answers ErrCodeRequired.
+func (s *Service) SignIn(ctx context.Context, username, password, code string) (Session, error) {
 	// Every password check needs much memory; only auth.max_concurrent_logins run at once, the rest wait.
 	release, err := s.hashSlot(ctx)
 	if err != nil {
@@ -256,11 +272,7 @@ func (s *Service) Login(ctx context.Context, username, password string) (Session
 	now := s.now()
 	_, _ = db.ExecContext(ctx, "DELETE FROM sessions WHERE expires_at <= ?", now.UnixMilli())
 
-	var u User
-	var hash string
-	var lockedUntil int64
-	err = db.QueryRowContext(ctx, "SELECT id, name, role, password_hash, locked_until FROM users WHERE name = ?", strings.TrimSpace(username)).
-		Scan(&u.ID, &u.Name, &u.Role, &hash, &lockedUntil)
+	a, err := s.loadAccount(ctx, "name = ?", strings.TrimSpace(username))
 	if errors.Is(err, sql.ErrNoRows) {
 		// Spend the same time as for a real user so the answer time does not reveal which names exist.
 		s.dummyOnce.Do(func() { s.dummyHash, _ = hashPassword("dummy-password-for-timing") })
@@ -270,39 +282,87 @@ func (s *Service) Login(ctx context.Context, username, password string) (Session
 	if err != nil {
 		return Session{}, err
 	}
-
-	if lockedUntil > now.UnixMilli() {
-		return Session{}, lockedError(now, lockedUntil)
+	if err := s.authenticate(ctx, a, password, code, now); err != nil {
+		return Session{}, err
 	}
-	if !verify(password, hash) {
-		// Counted in the database itself, so that parallel attempts cannot overwrite each other's count.
-		var failed int
-		if err := db.QueryRowContext(ctx, "UPDATE users SET failed_logins = failed_logins + 1 WHERE id = ? RETURNING failed_logins", u.ID).Scan(&failed); err != nil {
-			return Session{}, err
+	return s.createSession(ctx, db, a.User)
+}
+
+// account is the row of a user as the sign-in needs it.
+type account struct {
+	User
+	hash        string
+	lockedUntil int64
+	otpKey      string // sealed key of the authenticator app, empty when two-step sign-in is off
+}
+
+func (s *Service) loadAccount(ctx context.Context, where string, arg any) (account, error) {
+	var a account
+	err := s.st.DB().QueryRowContext(ctx, "SELECT id, name, role, password_hash, locked_until, totp_key FROM users WHERE "+where, arg).
+		Scan(&a.ID, &a.Name, &a.Role, &a.hash, &a.lockedUntil, &a.otpKey)
+	return a, err
+}
+
+// authenticate checks the password and, when the account has an authenticator app, the code. Wrong passwords and
+// codes count toward the lockout; a complete success clears the count. The caller holds a slot of the hash gate.
+func (s *Service) authenticate(ctx context.Context, a account, password, code string, now time.Time) error {
+	db := s.st.DB()
+	if a.lockedUntil > now.UnixMilli() {
+		return lockedError(now, a.lockedUntil)
+	}
+	if !verify(password, a.hash) {
+		if err := s.countFailure(ctx, a.ID, now); err != nil {
+			return err
 		}
-		if failed >= s.values().Int("auth.max_failed_logins") {
-			until := now.Add(s.values().Duration("auth.lockout_minutes")).UnixMilli()
-			if _, err := db.ExecContext(ctx, "UPDATE users SET failed_logins = 0, locked_until = ? WHERE id = ?", until, u.ID); err != nil {
-				return Session{}, err
+		return ErrInvalidCredentials
+	}
+	if a.otpKey != "" {
+		// A right password alone neither counts nor clears the count, so that it cannot reset the guesses of a code.
+		if strings.TrimSpace(code) == "" {
+			return ErrCodeRequired
+		}
+		if err := s.checkSecondFactor(ctx, a.ID, a.otpKey, code, now); err != nil {
+			if isCodeFailure(err) {
+				if cerr := s.countFailure(ctx, a.ID, now); cerr != nil {
+					return cerr
+				}
 			}
+			return err
 		}
-		return Session{}, ErrInvalidCredentials
 	}
 	// The right password counts only while the account is not locked: attempts running in parallel may have
 	// locked it after this one read the row.
-	res, err := db.ExecContext(ctx, "UPDATE users SET failed_logins = 0, locked_until = 0 WHERE id = ? AND locked_until <= ?", u.ID, now.UnixMilli())
+	res, err := db.ExecContext(ctx, "UPDATE users SET failed_logins = 0, locked_until = 0 WHERE id = ? AND locked_until <= ?", a.ID, now.UnixMilli())
 	if err != nil {
-		return Session{}, err
+		return err
 	}
 	if n, err := res.RowsAffected(); err != nil {
-		return Session{}, err
+		return err
 	} else if n == 0 {
-		if err := db.QueryRowContext(ctx, "SELECT locked_until FROM users WHERE id = ?", u.ID).Scan(&lockedUntil); err != nil {
-			return Session{}, err
+		var lockedUntil int64
+		if err := db.QueryRowContext(ctx, "SELECT locked_until FROM users WHERE id = ?", a.ID).Scan(&lockedUntil); err != nil {
+			return err
 		}
-		return Session{}, lockedError(now, lockedUntil)
+		return lockedError(now, lockedUntil)
 	}
-	return s.createSession(ctx, db, u)
+	return nil
+}
+
+// countFailure counts one wrong password or code and locks the account once auth.max_failed_logins is reached.
+func (s *Service) countFailure(ctx context.Context, userID int64, now time.Time) error {
+	db := s.st.DB()
+	// Counted in the database itself, so that parallel attempts cannot overwrite each other's count.
+	var failed int
+	if err := db.QueryRowContext(ctx, "UPDATE users SET failed_logins = failed_logins + 1 WHERE id = ? RETURNING failed_logins", userID).Scan(&failed); err != nil {
+		return err
+	}
+	if failed >= s.values().Int("auth.max_failed_logins") {
+		until := now.Add(s.values().Duration("auth.lockout_minutes")).UnixMilli()
+		if _, err := db.ExecContext(ctx, "UPDATE users SET failed_logins = 0, locked_until = ? WHERE id = ?", until, userID); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func lockedError(now time.Time, lockedUntil int64) error {
