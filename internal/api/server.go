@@ -78,6 +78,7 @@ type server struct {
 // knownPaths lists the shapes of the API paths, so that a wrong method can be told from an unknown path.
 var knownPaths = []*regexp.Regexp{
 	regexp.MustCompile(`^/api/v1/(status|setup|session|health|detect|targets|settings|alerts|alert-rules|notification-channels|notification-tests|imports|paths|path-groups)$`),
+	regexp.MustCompile(`^/api/v1/account/totp(/setup|/enable|/disable|/recovery-codes)?$`),
 	regexp.MustCompile(`^/api/v1/paths/(\d+|test)$`),
 	regexp.MustCompile(`^/api/v1/paths/\d+/token$`),
 	regexp.MustCompile(`^/api/v1/agent/(jobs|results|traces)$`),
@@ -115,6 +116,11 @@ func NewServer(d Deps) http.Handler {
 	mux.HandleFunc("GET /api/v1/session", s.authed(s.whoami))
 	mux.HandleFunc("POST /api/v1/session", s.login)
 	mux.HandleFunc("DELETE /api/v1/session", s.logout)
+	mux.HandleFunc("GET /api/v1/account/totp", s.authed(s.twoFactorState))
+	mux.HandleFunc("POST /api/v1/account/totp/setup", s.authed(s.beginTwoFactor))
+	mux.HandleFunc("POST /api/v1/account/totp/enable", s.authed(s.enableTwoFactor))
+	mux.HandleFunc("POST /api/v1/account/totp/disable", s.authed(s.disableTwoFactor))
+	mux.HandleFunc("POST /api/v1/account/totp/recovery-codes", s.authed(s.newRecoveryCodes))
 	mux.HandleFunc("GET /api/v1/health", s.authed(s.measuring))
 	mux.HandleFunc("GET /api/v1/targets", s.authed(s.listTargets))
 	mux.HandleFunc("POST /api/v1/targets", s.authed(s.createTarget))

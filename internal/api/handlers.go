@@ -51,8 +51,16 @@ func (s *server) setup(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"user": sess.User})
 }
 
+// loginRequest is a sign-in. Code is the code of the authenticator app or a recovery code; it is needed only when the
+// account uses two-step sign-in, which the answer totp_required tells.
+type loginRequest struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
+	Code     string `json:"code"`
+}
+
 func (s *server) login(w http.ResponseWriter, r *http.Request) {
-	var req credentials
+	var req loginRequest
 	if err := decode(w, r, &req); err != nil {
 		writeError(w, r, err)
 		return
@@ -64,9 +72,9 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
-	sess, err := s.Auth.Login(r.Context(), req.Username, req.Password)
+	sess, err := s.Auth.SignIn(r.Context(), req.Username, req.Password, req.Code)
 	if err != nil {
-		if errors.Is(err, auth.ErrInvalidCredentials) {
+		if auth.IsSignInFailure(err) {
 			s.Auth.RecordFailure(client)
 		}
 		writeError(w, r, err)

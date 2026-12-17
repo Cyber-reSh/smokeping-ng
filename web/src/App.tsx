@@ -24,6 +24,7 @@ import { Compare } from './pages/Compare'
 import { Import } from './pages/Import'
 import { ImportMeasurements } from './pages/ImportMeasurements'
 import { Paths } from './pages/Paths'
+import { Account } from './pages/Account'
 import { Settings } from './pages/Settings'
 import { TargetDetail } from './pages/TargetDetail'
 import { linkClick, navigate, usePath } from './router'
@@ -191,6 +192,7 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
     { id: 'folder', text: t('New folder'), icon: 'folder', run: () => setNewFolder(selectedFolder) },
     { id: 'import', text: t('Import many hosts'), icon: 'import', run: () => navigate('/import') },
     { id: 'theme', text: t('Switch between light and dark'), icon: 'moon', run: () => chooseTheme(document.documentElement.getAttribute('data-theme') === 'dark' || (!theme && matchMedia('(prefers-color-scheme: dark)').matches) ? 'light' : 'dark') },
+    { id: 'account', text: t('Account and two-step sign-in'), icon: 'lock', run: () => navigate('/account') },
     { id: 'keys', text: t('Keyboard shortcuts'), icon: 'keyboard', keys: '?', run: () => setKeysHelp(true) },
   ]
   const nav = pages.map((p) => {
@@ -213,6 +215,7 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
 
   let page
   if (path === '/settings') page = <Settings />
+  else if (path === '/account') page = <Account />
   else if (path === '/alerts') page = <Alerts />
   else if (path === '/compare') page = <Compare />
   else if (path === '/paths') page = <Paths />
@@ -253,6 +256,7 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
             <Menu label={t('Account and display')} icon="settings" align="end" class="[&_[role=menu]]:bottom-full [&_[role=menu]]:top-auto [&_[role=menu]]:mb-1" items={[
               themeItem('light', t('Light'), 'sun'), themeItem('dark', t('Dark'), 'moon'), themeItem('', t('Like the system'), 'monitor'),
               'separator',
+              { label: t('Account and two-step sign-in'), icon: 'lock', onSelect: () => navigate('/account') },
               { label: t('Keyboard shortcuts'), icon: 'keyboard', hint: '?', onSelect: () => setKeysHelp(true) },
               'separator',
               { label: t('Sign out'), icon: 'signout', onSelect: onSignOut },

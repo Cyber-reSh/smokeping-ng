@@ -429,7 +429,7 @@ func Registry() []Setting {
 		},
 		{
 			Key: "security.key_file", Restart: true, Default: "secret.key", Kind: KindString,
-			Help: "The file with the key that seals the addresses of notification channels. A relative path lies in the data folder. Keep the file in the backup together with the database; without it the saved addresses cannot be read.",
+			Help: "The file with the key that seals the addresses of notification channels, header values, mail passwords and the keys of authenticator apps. A relative path lies in the data folder. Keep the file in the backup together with the database; without it these values cannot be read, and two-step sign-in has to be reset with spng totp-reset.",
 		},
 		{
 			Key: "detect.ping_count", Default: "3", Kind: KindInt, Min: bound(1), Max: bound(10),
@@ -542,6 +542,34 @@ func Registry() []Setting {
 		{
 			Key: "auth.address_ipv6_prefix", Default: "64", Kind: KindInt, Min: bound(32), Max: bound(128),
 			Help: "IPv6 addresses count together per network of this prefix length, because one connection usually has a whole /64.",
+		},
+		{
+			Key: "auth.totp_issuer", Default: "Smokeping-ng", Kind: KindString, rule: ruleIssuer,
+			Help: "Name an authenticator app shows above the codes of this server. Give each server its own name, for example Smokeping-ng Office. Applies to apps set up afterwards.",
+		},
+		{
+			Key: "auth.totp_algorithm", Default: "SHA1", Kind: KindString, Options: []string{"SHA1", "SHA256", "SHA512"},
+			Help: "Hash for the codes of authenticator apps (RFC 6238). Many apps only know SHA1. Applies to apps set up afterwards.",
+		},
+		{
+			Key: "auth.totp_digits", Default: "6", Kind: KindInt, Min: bound(6), Max: bound(8),
+			Help: "Digits of a code from the authenticator app. Many apps only know 6. Applies to apps set up afterwards.",
+		},
+		{
+			Key: "auth.totp_period_seconds", Default: "30", Kind: KindInt, Unit: "s", Min: bound(15), Max: bound(120),
+			Help: "Seconds a code of the authenticator app stays the same. Many apps only know 30. Applies to apps set up afterwards.",
+		},
+		{
+			Key: "auth.totp_drift_steps", Default: "1", Kind: KindInt, Min: bound(0), Max: bound(10),
+			Help: "How many earlier and later codes count as well, for clocks that run a little ahead or behind. 1 accepts the code before and after the current one; 0 only the current one.",
+		},
+		{
+			Key: "auth.totp_setup_minutes", Default: "10", Kind: KindInt, Unit: "min", Min: bound(1), Max: bound(1440),
+			Help: "Minutes to confirm a new authenticator app with its first code. After that the setup has to start again.",
+		},
+		{
+			Key: "auth.totp_recovery_codes", Default: "10", Kind: KindInt, Min: bound(1), Max: bound(50),
+			Help: "Recovery codes an account gets when it turns on two-step sign-in. Each one replaces the app code for one sign-in.",
 		},
 		{
 			Key: "graph.default_range_hours", Default: "3", Kind: KindInt, Unit: "h", Min: bound(1), Max: bound(8760),

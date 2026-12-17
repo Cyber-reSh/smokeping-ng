@@ -44,7 +44,7 @@ const GROUP_TITLES: Record<string, string> = {
 const UNIT_ENDINGS = ['seconds', 'ms', 'kb', 'mb', 'hours', 'days', 'minutes', 'percent']
 
 /** Words that keep their capitals in a readable name. */
-const ACRONYMS = new Set(['ip', 'icmp', 'tcp', 'udp', 'http', 'https', 'dns', 'tls', 'ttl', 'mtu', 'api', 'url', 'mcp', 'ui', 'id', 'imap', 'jmap'])
+const ACRONYMS = new Set(['ip', 'icmp', 'tcp', 'udp', 'http', 'https', 'dns', 'tls', 'ttl', 'mtu', 'api', 'url', 'mcp', 'ui', 'id', 'imap', 'jmap', 'totp'])
 
 export function groupOf(key: string): string {
   const parts = key.split('.')

@@ -205,6 +205,25 @@ export interface User {
   name: string
   role: string
 }
+/** Two-step sign-in of the own account. */
+export interface TwoFactor {
+  enabled: boolean
+  algorithm?: string
+  digits?: number
+  period?: number
+  recoveryCodesLeft: number
+}
+/** A new authenticator app that waits for its first code. */
+export interface TotpSetup {
+  secret: string
+  uri: string
+  /** data: URL of the QR code with the uri. */
+  qr: string
+  algorithm: string
+  digits: number
+  period: number
+  expiresAt: string
+}
 export interface SeriesResponse {
   targetId: number
   checkId: number
@@ -423,7 +442,14 @@ const base = '/api/v1'
 export const api = {
   status: () => request<Status>('GET', `${base}/status`),
   setup: (code: string, username: string, password: string) => request<{ user: User }>('POST', `${base}/setup`, { code, username, password }),
-  login: (username: string, password: string) => request<{ user: User }>('POST', `${base}/session`, { username, password }),
+  /** Signs in. With two-step sign-in on, the first try without code answers the error code totp_required. */
+  login: (username: string, password: string, code?: string) =>
+    request<{ user: User }>('POST', `${base}/session`, code === undefined ? { username, password } : { username, password, code }),
+  totp: () => request<{ totp: TwoFactor }>('GET', `${base}/account/totp`),
+  totpSetup: (password: string) => request<{ setup: TotpSetup }>('POST', `${base}/account/totp/setup`, { password }),
+  totpEnable: (code: string) => request<{ recoveryCodes: string[] }>('POST', `${base}/account/totp/enable`, { code }),
+  totpDisable: (password: string, code: string) => request<void>('POST', `${base}/account/totp/disable`, { password, code }),
+  totpRecoveryCodes: (password: string, code: string) => request<{ recoveryCodes: string[] }>('POST', `${base}/account/totp/recovery-codes`, { password, code }),
   logout: () => request<void>('DELETE', `${base}/session`),
   me: () => request<{ user: User }>('GET', `${base}/session`),
   targets: () => request<{ targets: Target[]; checks: Check[] }>('GET', `${base}/targets`),
