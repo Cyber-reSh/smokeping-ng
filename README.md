@@ -101,6 +101,7 @@ It can also take over the RRD files, so your graphs keep their history. See [Imp
 | Topic | Covers |
 | --- | --- |
 | [Installing](docs/install.md) | Docker, service install, first start, configuration, sizing |
+| [Two-step sign-in](docs/two-step-sign-in.md) | Codes from an authenticator app, recovery codes, reset by the operator |
 | [The smoke graph](docs/graph.md) | Reading the graph, zoom, compare, export |
 | [Checks](docs/checks.md) and [ping settings](docs/ping-settings.md) | Ping, TCP, HTTP, DNS, IMAP and JMAP, presets, cloning |
 | [Folders](docs/folders.md) and [overview](docs/overview.md) | Host groups, inherited checks, states |

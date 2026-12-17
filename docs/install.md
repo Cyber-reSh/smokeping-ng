@@ -140,9 +140,11 @@ address has to be added there; requests from any other sender count with the add
 
 ## Sign-in protection
 
-- **Per account.** After `auth.max_failed_logins` wrong passwords in a row, the account is locked for
+- **Two-step sign-in.** An account can require a code from an authenticator app (TOTP) after the password. See
+  [Two-step sign-in](two-step-sign-in.md).
+- **Per account.** After `auth.max_failed_logins` wrong passwords or codes in a row, the account is locked for
   `auth.lockout_minutes`. Attempts that run at the same time are counted one by one.
-- **Per address.** After `auth.max_failures_per_address` failed sign-ins or setup codes within
+- **Per address.** After `auth.max_failures_per_address` failed sign-ins, codes or setup codes within
   `auth.address_window_minutes`, sign-ins from that address pause until the window has passed. IPv6 addresses count
   together per network of `auth.address_ipv6_prefix` bits (default `/64`). Sign-ins from other addresses go on.
 - **Memory.** Checking a password needs about 19 MB of memory. At most `auth.max_concurrent_logins` checks run at
