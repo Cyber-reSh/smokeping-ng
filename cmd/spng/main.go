@@ -31,6 +31,7 @@ var commands = map[string]command{
 	},
 	"serve":      {summary: "run the server (web interface, API and measurements)", run: serve},
 	"setup-code": {summary: "print the one-time code for the first-run setup", run: setupCode},
+	"totp-reset": {summary: "turn two-step sign-in off for an account that lost its app", run: totpReset},
 }
 
 // run dispatches args to a subcommand and returns the process exit code.

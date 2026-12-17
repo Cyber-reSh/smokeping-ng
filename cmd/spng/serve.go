@@ -119,6 +119,7 @@ func serveUntil(ctx context.Context, configFile string, out io.Writer) int {
 		return fail(out, err)
 	}
 	sched.SetSecrets(sealer)
+	authSvc.SetSealer(sealer)
 	sched.SetVersion(version)
 	notifier := notify.New(st, notify.Shoutrrr{}, sealer, vals, time.Now)
 	tracer := trace.NewService(st, trace.NewRaw(), vals, time.Now)
@@ -215,5 +216,34 @@ func setupCode(ctx context.Context, args []string, out io.Writer) int {
 		return fail(out, err)
 	}
 	fmt.Fprintln(out, code)
+	return 0
+}
+
+// totpReset turns two-step sign-in off for one account, when its authenticator app and recovery codes are lost.
+func totpReset(ctx context.Context, args []string, out io.Writer) int {
+	fs := flag.NewFlagSet("totp-reset", flag.ContinueOnError)
+	fs.SetOutput(out)
+	configFile := configFlag(fs)
+	fs.Usage = func() {
+		fmt.Fprintln(out, "Usage: spng totp-reset [-config file] <user name>")
+		fs.PrintDefaults()
+	}
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if fs.NArg() != 1 {
+		fmt.Fprintln(out, "Name exactly one account, for example: spng totp-reset admin")
+		return 2
+	}
+	st, mgr, err := boot(ctx, *configFile)
+	if err != nil {
+		return fail(out, err)
+	}
+	defer st.Close()
+	if err := auth.New(st, mgr.Current(), time.Now).ResetTwoFactor(ctx, fs.Arg(0)); err != nil {
+		fmt.Fprintln(out, "Two-step sign-in could not be turned off:", err)
+		return 1
+	}
+	fmt.Fprintf(out, "Two-step sign-in is off for %q. The account signs in with its password now and can set up an authenticator app again.\n", fs.Arg(0))
 	return 0
 }

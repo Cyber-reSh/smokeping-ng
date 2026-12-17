@@ -34,7 +34,7 @@ func TestUnknownCommandReturnsHint(t *testing.T) {
 	if !strings.Contains(msg, `Unknown command "bogus"`) {
 		t.Fatalf("message does not name the command: %q", msg)
 	}
-	for _, name := range []string{"version", "serve", "setup-code"} {
+	for _, name := range []string{"version", "serve", "setup-code", "totp-reset"} {
 		if !strings.Contains(msg, name) {
 			t.Errorf("message does not list %q: %q", name, msg)
 		}
@@ -197,4 +197,16 @@ func TestHealthcheckAgainstRunningAndMissingServer(t *testing.T) {
 	}
 	cancel()
 	<-done
+}
+
+func TestTOTPResetNamesTheAccountAndRefusesUnknownOnes(t *testing.T) {
+	t.Setenv("SPNG_DATA_DIR", t.TempDir())
+	var out bytes.Buffer
+	if code := run(context.Background(), []string{"totp-reset"}, &out); code != 2 || !strings.Contains(out.String(), "spng totp-reset admin") {
+		t.Fatalf("without a name: exit %d, %q", code, out.String())
+	}
+	out.Reset()
+	if code := run(context.Background(), []string{"totp-reset", "nobody"}, &out); code == 0 || !strings.Contains(out.String(), "no account") {
+		t.Fatalf("unknown account: exit %d, %q", code, out.String())
+	}
 }

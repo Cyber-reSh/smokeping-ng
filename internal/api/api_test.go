@@ -122,6 +122,7 @@ func newHarnessWith(t *testing.T, adjust func(*Deps)) *harness {
 		t.Fatal(err)
 	}
 	h.auth = auth.New(st, mgr.Current(), time.Now)
+	h.auth.SetSealer(h.sealer)
 	mgr.OnChange(h.auth.SetValues)
 	web := fstest.MapFS{
 		"index.html":  {Data: []byte("<!doctype html><title>spng</title>")},
