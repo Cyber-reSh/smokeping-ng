@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -55,8 +56,11 @@ func (s *Store) CloneHost(ctx context.Context, sourceID int64, t Target) (Target
 	if err != nil {
 		return Target{}, nil, nil, err
 	}
-	res, err := tx.ExecContext(ctx, "INSERT INTO targets (parent_id, kind, name, address, created_at, selection, position) VALUES (?, ?, ?, ?, ?, ?, "+nextPosition+")",
-		nullID(host.ParentID), host.Kind, host.Name, host.Address, now.UnixMilli(), hostSel, nullID(host.ParentID))
+	res, pid, err := insertTarget(func(pid string) (sql.Result, error) {
+		return tx.ExecContext(ctx, "INSERT INTO targets (public_id, parent_id, kind, name, address, created_at, selection, position) VALUES (?, ?, ?, ?, ?, ?, ?, "+nextPosition+")",
+			pid, nullID(host.ParentID), host.Kind, host.Name, host.Address, now.UnixMilli(), hostSel, nullID(host.ParentID))
+	})
+	host.PublicID = pid
 	if isUnique(err) {
 		return Target{}, nil, nil, duplicateName(host.Name)
 	}

@@ -21,7 +21,9 @@ const maxNameLength = 200
 
 // Target is a node of the target tree: a folder or a host. ParentID 0 means the root.
 type Target struct {
-	ID        int64     `json:"id"`
+	ID int64 `json:"id"`
+	// PublicID is the short random ID in the address of the item's page in the browser.
+	PublicID  string    `json:"publicId"`
 	ParentID  int64     `json:"parentId"`
 	Kind      string    `json:"kind"`
 	Name      string    `json:"name"`
@@ -34,13 +36,13 @@ type Target struct {
 	Selection *PathSelection `json:"selection,omitempty"`
 }
 
-const targetColumns = "id, COALESCE(parent_id, 0), kind, name, address, created_at, selection, position"
+const targetColumns = "id, public_id, COALESCE(parent_id, 0), kind, name, address, created_at, selection, position"
 
 func scanTarget(row rowScanner) (Target, error) {
 	var t Target
 	var ms int64
 	var sel string
-	if err := row.Scan(&t.ID, &t.ParentID, &t.Kind, &t.Name, &t.Address, &ms, &sel, &t.Position); err != nil {
+	if err := row.Scan(&t.ID, &t.PublicID, &t.ParentID, &t.Kind, &t.Name, &t.Address, &ms, &sel, &t.Position); err != nil {
 		return Target{}, err
 	}
 	t.CreatedAt = time.UnixMilli(ms).UTC()
@@ -120,9 +122,12 @@ func (s *Store) CreateTarget(ctx context.Context, t Target) (Target, error) {
 	}
 	t.CreatedAt = time.Now().UTC().Truncate(time.Millisecond)
 	// A new item comes last in its folder.
-	res, err := s.db.ExecContext(ctx,
-		"INSERT INTO targets (parent_id, kind, name, address, created_at, position) VALUES (?, ?, ?, ?, ?, "+nextPosition+")",
-		nullID(t.ParentID), t.Kind, t.Name, t.Address, t.CreatedAt.UnixMilli(), nullID(t.ParentID))
+	res, pid, err := insertTarget(func(pid string) (sql.Result, error) {
+		return s.db.ExecContext(ctx,
+			"INSERT INTO targets (public_id, parent_id, kind, name, address, created_at, position) VALUES (?, ?, ?, ?, ?, ?, "+nextPosition+")",
+			pid, nullID(t.ParentID), t.Kind, t.Name, t.Address, t.CreatedAt.UnixMilli(), nullID(t.ParentID))
+	})
+	t.PublicID = pid
 	if isUnique(err) {
 		return Target{}, duplicateName(t.Name)
 	}
