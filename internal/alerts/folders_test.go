@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/brightcolor/smokeping-ng/internal/store"
+	"github.com/brightcolor/spng/internal/store"
 )
 
 func TestInheritedRowRaisesAnAlarmOnItsHost(t *testing.T) {

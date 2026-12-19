@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/brightcolor/smokeping-ng/internal/store"
+	"github.com/brightcolor/spng/internal/store"
 )
 
 // statusOf reads the status of the first check of the target from the list of targets.

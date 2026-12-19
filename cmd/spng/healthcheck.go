@@ -10,7 +10,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/brightcolor/smokeping-ng/internal/config"
+	"github.com/brightcolor/spng/internal/config"
 )
 
 func init() {

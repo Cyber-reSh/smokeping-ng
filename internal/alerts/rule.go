@@ -7,9 +7,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/brightcolor/smokeping-ng/internal/apperr"
-	"github.com/brightcolor/smokeping-ng/internal/config"
-	"github.com/brightcolor/smokeping-ng/internal/store"
+	"github.com/brightcolor/spng/internal/apperr"
+	"github.com/brightcolor/spng/internal/config"
+	"github.com/brightcolor/spng/internal/store"
 )
 
 // maxMedianMs is the highest median limit a rule may name; a larger value cannot occur because a ping

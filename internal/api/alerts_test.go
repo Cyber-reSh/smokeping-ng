@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/brightcolor/smokeping-ng/internal/store"
+	"github.com/brightcolor/spng/internal/store"
 )
 
 func (h *harness) host(name string) (int64, int64) {

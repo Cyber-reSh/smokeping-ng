@@ -10,7 +10,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/brightcolor/smokeping-ng/internal/apperr"
+	"github.com/brightcolor/spng/internal/apperr"
 )
 
 // isUnresolvable reports whether the error says that a host name could not be turned into an address.

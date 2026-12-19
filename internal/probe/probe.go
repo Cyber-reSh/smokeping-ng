@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/brightcolor/smokeping-ng/internal/apperr"
+	"github.com/brightcolor/spng/internal/apperr"
 )
 
 // ErrHostUnresolvable is returned when the name of a target cannot be resolved to an address.

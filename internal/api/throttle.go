@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/brightcolor/smokeping-ng/internal/apperr"
-	"github.com/brightcolor/smokeping-ng/internal/auth"
+	"github.com/brightcolor/spng/internal/apperr"
+	"github.com/brightcolor/spng/internal/auth"
 )
 
 // actionWindow is the span the setting api.max_tests_per_minute counts over; the name of the setting fixes it.

@@ -10,10 +10,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/brightcolor/smokeping-ng/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/brightcolor/smokeping-ng?sort=semver&label=release&color=2459d1"></a>
-  <a href="https://github.com/brightcolor/smokeping-ng/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/brightcolor/smokeping-ng/ci.yml?branch=main&label=CI"></a>
+  <a href="https://github.com/brightcolor/spng/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/brightcolor/spng?sort=semver&label=release&color=2459d1"></a>
+  <a href="https://github.com/brightcolor/spng/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/brightcolor/spng/ci.yml?branch=main&label=CI"></a>
   <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-2459d1"></a>
-  <a href="https://github.com/brightcolor/smokeping-ng/pkgs/container/smokeping-ng"><img alt="Container image on ghcr.io" src="https://img.shields.io/badge/container-ghcr.io-2459d1?logo=docker&logoColor=white"></a>
+  <a href="https://github.com/brightcolor/spng/pkgs/container/spng"><img alt="Container image on ghcr.io" src="https://img.shields.io/badge/container-ghcr.io-2459d1?logo=docker&logoColor=white"></a>
   <img alt="Platforms: Linux, FreeBSD, macOS, Windows" src="https://img.shields.io/badge/platforms-Linux%20%C2%B7%20FreeBSD%20%C2%B7%20macOS%20%C2%B7%20Windows-5a616d">
 </p>
 
@@ -21,7 +21,7 @@
   <a href="#quick-start">Quick start</a> ·
   <a href="docs/install.md">Install guide</a> ·
   <a href="#documentation">Documentation</a> ·
-  <a href="https://github.com/brightcolor/smokeping-ng/releases">Releases</a>
+  <a href="https://github.com/brightcolor/spng/releases">Releases</a>
 </p>
 
 <picture>
@@ -60,14 +60,14 @@ API in one program. It runs as a container or as a single file that installs its
 ```sh
 docker run -d --name spng --restart unless-stopped -p 8080:8080 -v spng-data:/data \
   --sysctl net.ipv4.ping_group_range="0 2147483647" --cap-add NET_RAW \
-  ghcr.io/brightcolor/smokeping-ng
+  ghcr.io/brightcolor/spng
 ```
 
 A ready Compose file is [docker-compose.yml](docker-compose.yml).
 
 **Single file as a service** (Linux, FreeBSD, macOS, Windows; amd64 and arm64)
 
-Download the file for your system from the [releases page](https://github.com/brightcolor/smokeping-ng/releases),
+Download the file for your system from the [releases page](https://github.com/brightcolor/spng/releases),
 then:
 
 ```sh
@@ -116,7 +116,7 @@ The REST API lives under `/api/v1` and covers everything the interface does; eac
 
 Next on the list: watching DNS zones and name lists with an inbox for new hosts, API tokens with an OpenAPI
 description, a built-in MCP server (read-only by default) and a Prometheus export. The
-[issues](https://github.com/brightcolor/smokeping-ng/issues) show what is in progress.
+[issues](https://github.com/brightcolor/spng/issues) show what is in progress.
 
 ## Contributing and security
 

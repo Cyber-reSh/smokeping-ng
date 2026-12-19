@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/brightcolor/smokeping-ng/internal/apperr"
+	"github.com/brightcolor/spng/internal/apperr"
 )
 
 // Limiter caps what all checks together send to one address: the packets of pings, and the connections, requests,

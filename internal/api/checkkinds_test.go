@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/brightcolor/smokeping-ng/internal/scheduler"
-	"github.com/brightcolor/smokeping-ng/internal/store"
+	"github.com/brightcolor/spng/internal/scheduler"
+	"github.com/brightcolor/spng/internal/store"
 )
 
 // hostAt creates a host with the given address and returns its number.

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/brightcolor/smokeping-ng/internal/apperr"
+	"github.com/brightcolor/spng/internal/apperr"
 )
 
 func TestCipherSealsAndOpensAndNeverRepeats(t *testing.T) {

@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/brightcolor/smokeping-ng/internal/rrd"
-	"github.com/brightcolor/smokeping-ng/internal/store"
+	"github.com/brightcolor/spng/internal/rrd"
+	"github.com/brightcolor/spng/internal/store"
 )
 
 // The sample was written by RRDtool with the sources of SmokePing: uptime, loss, median and ping1 to ping5, a step

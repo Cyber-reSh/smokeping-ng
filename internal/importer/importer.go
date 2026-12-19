@@ -8,8 +8,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/brightcolor/smokeping-ng/internal/apperr"
-	"github.com/brightcolor/smokeping-ng/internal/detect"
+	"github.com/brightcolor/spng/internal/apperr"
+	"github.com/brightcolor/spng/internal/detect"
 )
 
 // Formats the importer reads. Auto looks at the text and chooses.

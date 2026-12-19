@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/brightcolor/smokeping-ng/internal/apperr"
-	"github.com/brightcolor/smokeping-ng/internal/config"
+	"github.com/brightcolor/spng/internal/apperr"
+	"github.com/brightcolor/spng/internal/config"
 )
 
 // CloneHost creates a new host from an existing one in one transaction: the host with t.ParentID, t.Name and

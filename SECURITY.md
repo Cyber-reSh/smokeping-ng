@@ -2,13 +2,13 @@
 
 ## Supported versions
 
-Fixes go into the next release. Please run the [latest release](https://github.com/brightcolor/smokeping-ng/releases/latest);
+Fixes go into the next release. Please run the [latest release](https://github.com/brightcolor/spng/releases/latest);
 older versions receive no separate patches.
 
 ## Reporting a vulnerability
 
 Please report security problems privately through
-[GitHub's private vulnerability reporting](https://github.com/brightcolor/smokeping-ng/security/advisories/new)
+[GitHub's private vulnerability reporting](https://github.com/brightcolor/spng/security/advisories/new)
 and keep them out of public issues until a fix is released.
 
 A helpful report names the version, how Smokeping-ng runs (Docker image, service, agent, OPNsense plugin), the steps

@@ -2,7 +2,7 @@
 // is a server setting instead (see Settings in the interface).
 
 /** Where the guides of the project live; pages link to single files below it. */
-export const DOCS_URL = 'https://github.com/brightcolor/smokeping-ng/blob/main/docs/'
+export const DOCS_URL = 'https://github.com/brightcolor/spng/blob/main/docs/'
 
 /** Milliseconds the browser waits for an answer before it explains the delay. */
 export const REQUEST_TIMEOUT_MS = 20_000

@@ -4,7 +4,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/brightcolor/smokeping-ng/internal/agenthub"
+	"github.com/brightcolor/spng/internal/agenthub"
 )
 
 // Buffer keeps the rounds that wait for delivery, oldest first. It is safe for concurrent use.

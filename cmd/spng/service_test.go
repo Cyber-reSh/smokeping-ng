@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/brightcolor/smokeping-ng/internal/svc"
+	"github.com/brightcolor/spng/internal/svc"
 )
 
 type recSystem struct {

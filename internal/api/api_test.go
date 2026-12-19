@@ -17,12 +17,12 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/brightcolor/smokeping-ng/internal/auth"
-	"github.com/brightcolor/smokeping-ng/internal/probe"
-	"github.com/brightcolor/smokeping-ng/internal/scheduler"
-	"github.com/brightcolor/smokeping-ng/internal/secret"
-	"github.com/brightcolor/smokeping-ng/internal/settings"
-	"github.com/brightcolor/smokeping-ng/internal/store"
+	"github.com/brightcolor/spng/internal/auth"
+	"github.com/brightcolor/spng/internal/probe"
+	"github.com/brightcolor/spng/internal/scheduler"
+	"github.com/brightcolor/spng/internal/secret"
+	"github.com/brightcolor/spng/internal/settings"
+	"github.com/brightcolor/spng/internal/store"
 )
 
 type fakeScheduler struct {

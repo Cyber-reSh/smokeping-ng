@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/brightcolor/smokeping-ng/internal/probe"
-	"github.com/brightcolor/smokeping-ng/internal/store"
+	"github.com/brightcolor/spng/internal/probe"
+	"github.com/brightcolor/spng/internal/store"
 )
 
 func allKinds(f probe.Probe) map[string]probe.Probe {

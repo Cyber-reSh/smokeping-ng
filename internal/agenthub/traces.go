@@ -4,8 +4,8 @@ import (
 	"context"
 	"sync"
 
-	"github.com/brightcolor/smokeping-ng/internal/apperr"
-	"github.com/brightcolor/smokeping-ng/internal/trace"
+	"github.com/brightcolor/spng/internal/apperr"
+	"github.com/brightcolor/spng/internal/trace"
 )
 
 // TraceJob asks an agent to measure the route to an address. The agent picks it up with its next jobs and answers

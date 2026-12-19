@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/brightcolor/smokeping-ng/internal/agenthub"
-	"github.com/brightcolor/smokeping-ng/internal/apperr"
-	"github.com/brightcolor/smokeping-ng/internal/probe"
-	"github.com/brightcolor/smokeping-ng/internal/scheduler"
-	"github.com/brightcolor/smokeping-ng/internal/trace"
+	"github.com/brightcolor/spng/internal/agenthub"
+	"github.com/brightcolor/spng/internal/apperr"
+	"github.com/brightcolor/spng/internal/probe"
+	"github.com/brightcolor/spng/internal/scheduler"
+	"github.com/brightcolor/spng/internal/trace"
 )
 
 var t0 = time.Date(2026, 12, 16, 3, 0, 0, 0, time.UTC)

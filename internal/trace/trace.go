@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/brightcolor/smokeping-ng/internal/apperr"
+	"github.com/brightcolor/spng/internal/apperr"
 )
 
 // ErrNoPermission is returned when the system does not allow Smokeping-ng to open a raw ICMP socket. Pings

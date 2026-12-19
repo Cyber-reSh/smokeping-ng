@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/brightcolor/smokeping-ng/internal/probe"
-	"github.com/brightcolor/smokeping-ng/internal/store"
+	"github.com/brightcolor/spng/internal/probe"
+	"github.com/brightcolor/spng/internal/store"
 )
 
 // delayProbe answers after a fixed pause and counts its runs, like a real ping round of a reachable host.

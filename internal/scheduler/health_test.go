@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/brightcolor/smokeping-ng/internal/probe"
+	"github.com/brightcolor/spng/internal/probe"
 )
 
 func TestAssessLateStartUsesTheSetting(t *testing.T) {

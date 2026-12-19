@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/brightcolor/smokeping-ng/internal/apperr"
-	"github.com/brightcolor/smokeping-ng/internal/config"
-	"github.com/brightcolor/smokeping-ng/internal/store"
+	"github.com/brightcolor/spng/internal/apperr"
+	"github.com/brightcolor/spng/internal/config"
+	"github.com/brightcolor/spng/internal/store"
 )
 
 var svcT0 = time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)

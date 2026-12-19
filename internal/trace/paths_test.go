@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/brightcolor/smokeping-ng/internal/store"
+	"github.com/brightcolor/spng/internal/store"
 )
 
 func TestAlarmTraceUsesTheSourceOfThePath(t *testing.T) {

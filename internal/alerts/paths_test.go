@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/brightcolor/smokeping-ng/internal/store"
+	"github.com/brightcolor/spng/internal/store"
 )
 
 // paths gives the check two paths besides the server and returns the row of the path Uplink B.

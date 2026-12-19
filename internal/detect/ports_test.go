@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/brightcolor/smokeping-ng/internal/probe"
+	"github.com/brightcolor/spng/internal/probe"
 )
 
 // fakePorts answers for a map of open ports and records every question.

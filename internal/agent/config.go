@@ -8,8 +8,8 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/brightcolor/smokeping-ng/internal/apperr"
-	"github.com/brightcolor/smokeping-ng/internal/probe"
+	"github.com/brightcolor/spng/internal/apperr"
+	"github.com/brightcolor/spng/internal/probe"
 )
 
 // Config is what an agent needs: the address of the server, its token and the networks it may measure.

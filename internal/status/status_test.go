@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/brightcolor/smokeping-ng/internal/store"
+	"github.com/brightcolor/spng/internal/store"
 )
 
 var now = time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)

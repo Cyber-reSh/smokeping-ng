@@ -8,7 +8,7 @@ import (
 
 	"rsc.io/qr"
 
-	"github.com/brightcolor/smokeping-ng/internal/auth"
+	"github.com/brightcolor/spng/internal/auth"
 )
 
 // ---- two-step sign-in of the own account ----

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/brightcolor/smokeping-ng/internal/apperr"
+	"github.com/brightcolor/spng/internal/apperr"
 )
 
 // ServerPathID is the built-in path: the server itself, without an own source address unless one is set.

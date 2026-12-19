@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/brightcolor/smokeping-ng/internal/apperr"
-	"github.com/brightcolor/smokeping-ng/internal/config"
+	"github.com/brightcolor/spng/internal/apperr"
+	"github.com/brightcolor/spng/internal/config"
 )
 
 // Check is one measurement attached to a host. StepSeconds 0 means: use the setting check.step_seconds.

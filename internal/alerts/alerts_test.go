@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/brightcolor/smokeping-ng/internal/config"
-	"github.com/brightcolor/smokeping-ng/internal/store"
+	"github.com/brightcolor/spng/internal/config"
+	"github.com/brightcolor/spng/internal/store"
 )
 
 var t0 = time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/brightcolor/smokeping-ng/internal/config"
-	"github.com/brightcolor/smokeping-ng/internal/store"
+	"github.com/brightcolor/spng/internal/config"
+	"github.com/brightcolor/spng/internal/store"
 )
 
 func noEnv(string) string { return "" }

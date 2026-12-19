@@ -3,7 +3,7 @@ package trace
 import (
 	"fmt"
 
-	"github.com/brightcolor/smokeping-ng/internal/config"
+	"github.com/brightcolor/spng/internal/config"
 )
 
 const (

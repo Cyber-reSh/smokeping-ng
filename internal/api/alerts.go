@@ -5,10 +5,10 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/brightcolor/smokeping-ng/internal/alerts"
-	"github.com/brightcolor/smokeping-ng/internal/apperr"
-	"github.com/brightcolor/smokeping-ng/internal/auth"
-	"github.com/brightcolor/smokeping-ng/internal/store"
+	"github.com/brightcolor/spng/internal/alerts"
+	"github.com/brightcolor/spng/internal/apperr"
+	"github.com/brightcolor/spng/internal/auth"
+	"github.com/brightcolor/spng/internal/store"
 )
 
 // ruleView is an alert rule with its description in plain words.

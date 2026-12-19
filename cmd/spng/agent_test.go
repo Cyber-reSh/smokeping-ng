@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/brightcolor/smokeping-ng/internal/probe"
+	"github.com/brightcolor/spng/internal/probe"
 )
 
 // fakeAgentServer answers the jobs of an agent: 200 for the token spng_good, 401 for every other.

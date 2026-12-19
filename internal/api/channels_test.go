@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/brightcolor/smokeping-ng/internal/apperr"
-	"github.com/brightcolor/smokeping-ng/internal/notify"
-	"github.com/brightcolor/smokeping-ng/internal/store"
+	"github.com/brightcolor/spng/internal/apperr"
+	"github.com/brightcolor/spng/internal/notify"
+	"github.com/brightcolor/spng/internal/store"
 )
 
 // fakeNotifier keeps channels in memory.

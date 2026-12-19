@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/brightcolor/smokeping-ng/internal/apperr"
+	"github.com/brightcolor/spng/internal/apperr"
 )
 
 // ErrTraceNotFound is returned for a trace number that does not exist. Compare with errors.Is.

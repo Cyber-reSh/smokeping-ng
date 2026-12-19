@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/brightcolor/smokeping-ng/internal/apperr"
+	"github.com/brightcolor/spng/internal/apperr"
 )
 
 func TestParallelWrongPasswordsLockTheAccountAtTheLimit(t *testing.T) {

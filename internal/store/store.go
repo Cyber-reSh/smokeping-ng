@@ -11,7 +11,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/brightcolor/smokeping-ng/internal/apperr"
+	"github.com/brightcolor/spng/internal/apperr"
 	_ "modernc.org/sqlite" // registers the "sqlite" driver (pure Go)
 )
 
