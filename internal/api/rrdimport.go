@@ -10,11 +10,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/brightcolor/smokeping-ng/internal/apperr"
-	"github.com/brightcolor/smokeping-ng/internal/auth"
-	"github.com/brightcolor/smokeping-ng/internal/importer"
-	"github.com/brightcolor/smokeping-ng/internal/rrd"
-	"github.com/brightcolor/smokeping-ng/internal/store"
+	"github.com/brightcolor/spng/internal/apperr"
+	"github.com/brightcolor/spng/internal/auth"
+	"github.com/brightcolor/spng/internal/importer"
+	"github.com/brightcolor/spng/internal/rrd"
+	"github.com/brightcolor/spng/internal/store"
 )
 
 func (s *server) rrdOptions() importer.RRDOptions {

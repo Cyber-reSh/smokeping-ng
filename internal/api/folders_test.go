@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/brightcolor/smokeping-ng/internal/store"
+	"github.com/brightcolor/spng/internal/store"
 )
 
 // folderWithHost makes a folder with one host inside and a ping on the folder; it returns folder, host and the

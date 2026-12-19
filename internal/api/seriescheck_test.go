@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/brightcolor/smokeping-ng/internal/store"
+	"github.com/brightcolor/spng/internal/store"
 )
 
 // twoChecks gives a host a ping check and a TCP check (port 22) with one round each; the TCP round is slower.

@@ -1,6 +1,6 @@
 # On merge of a pull request into main this assigns the next version: the level comes from the pull request
 # labels (major, minor or patch; without one of them patch applies). The VERSION file and the placeholder
-# @@VERSION@@ in the READMEs are set, one commit and an annotated tag vMAJOR.MINOR.PATCH follow.
+# @@VERSION@@ in README.md and docs/ are set, one commit and an annotated tag vMAJOR.MINOR.PATCH follow.
 # Pull requests never touch VERSION. The last step starts the build and publishing workflow (build.yml) for the tag.
 #
 # The starting point is the version on main before the merge (first parent of the merge commit).
@@ -59,8 +59,9 @@ jobs:
           git fetch origin main
           git checkout -B main origin/main
           printf '%s\n' "$NEW" > VERSION
-          sed -i "s/@@VERSION@@/$NEW/g" README.md
-          git add VERSION README.md
+          mapfile -t placeholders < <(git grep -l '@@VERSION@@' -- README.md docs || true)
+          if [ "${#placeholders[@]}" -gt 0 ]; then sed -i "s/@@VERSION@@/$NEW/g" "${placeholders[@]}"; fi
+          git add VERSION "${placeholders[@]}"
           git commit -m "Version $NEW (pull request #$NUMBER)" -m "[skip ci]"
           for attempt in 1 2 3; do
             if git push origin main; then break; fi

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/brightcolor/smokeping-ng/internal/apperr"
+	"github.com/brightcolor/spng/internal/apperr"
 )
 
 var opts = Options{MaxEntries: 100, PingProbes: []string{"FPing", "FPing6", "FPingContinuous"}}

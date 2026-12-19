@@ -12,7 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/brightcolor/smokeping-ng/internal/apperr"
+	"github.com/brightcolor/spng/internal/apperr"
 )
 
 const keyBytes = 32 // AES-256

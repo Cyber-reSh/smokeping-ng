@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/brightcolor/smokeping-ng/internal/probe"
-	"github.com/brightcolor/smokeping-ng/internal/store"
+	"github.com/brightcolor/spng/internal/probe"
+	"github.com/brightcolor/spng/internal/store"
 )
 
 // sourceProbe answers every round and remembers the source address and count of each call.

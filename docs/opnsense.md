@@ -8,7 +8,10 @@ firewall needs nothing else.
 A firewall is a good place for an agent: it sits directly at the line, so the graph shows whether latency and loss
 start inside your own network or on the way out.
 
-Available since version @@VERSION@@, for OPNsense 26.7 on amd64.
+Available since version 0.21.0, for OPNsense 26.7 on amd64.
+
+With version @@VERSION@@ the package source moved to `brightcolor.github.io/spng`. A firewall that was set up before
+still asks the old address and gets no updates: run the line of step 1 once more, then update as usual.
 
 ## 1. Add the package source
 
@@ -16,7 +19,7 @@ The plugin comes from the package source of Smokeping-ng on GitHub Pages. Add it
 (Console or SSH, option 8 "Shell"):
 
 ```sh
-fetch -o - https://brightcolor.github.io/smokeping-ng/opnsense/setup.sh | sh
+fetch -o - https://brightcolor.github.io/spng/opnsense/setup.sh | sh
 ```
 
 The script writes the public key of the source to `/usr/local/etc/pkg/keys/spng.pub` and the source itself to
@@ -26,8 +29,8 @@ both files again and says so.
 By hand, the same in two files:
 
 ```sh
-fetch -o /usr/local/etc/pkg/keys/spng.pub https://brightcolor.github.io/smokeping-ng/opnsense/spng.pub
-fetch -o /usr/local/etc/pkg/repos/spng.conf https://brightcolor.github.io/smokeping-ng/opnsense/spng.conf
+fetch -o /usr/local/etc/pkg/keys/spng.pub https://brightcolor.github.io/spng/opnsense/spng.pub
+fetch -o /usr/local/etc/pkg/repos/spng.conf https://brightcolor.github.io/spng/opnsense/spng.conf
 pkg update -r spng
 ```
 

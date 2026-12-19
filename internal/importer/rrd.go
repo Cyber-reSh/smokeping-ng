@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/brightcolor/smokeping-ng/internal/apperr"
-	"github.com/brightcolor/smokeping-ng/internal/rrd"
-	"github.com/brightcolor/smokeping-ng/internal/store"
+	"github.com/brightcolor/spng/internal/apperr"
+	"github.com/brightcolor/spng/internal/rrd"
+	"github.com/brightcolor/spng/internal/store"
 )
 
 // RRDOptions come from the settings of the server.

@@ -33,7 +33,7 @@ checksum:
 release:
   github:
     owner: brightcolor
-    name: smokeping-ng
+    name: spng
 
 changelog:
   disable: true

@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/brightcolor/smokeping-ng/internal/apperr"
+	"github.com/brightcolor/spng/internal/apperr"
 )
 
 // tokenPrefix starts every agent token, so that a token is easy to recognise in a configuration file.

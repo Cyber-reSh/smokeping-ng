@@ -10,8 +10,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/brightcolor/smokeping-ng/internal/apperr"
-	"github.com/brightcolor/smokeping-ng/internal/probe"
+	"github.com/brightcolor/spng/internal/apperr"
+	"github.com/brightcolor/spng/internal/probe"
 )
 
 // ruleError is the result of a failed setting-specific rule.

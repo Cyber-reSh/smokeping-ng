@@ -3,9 +3,9 @@ package api
 import (
 	"net/http"
 
-	"github.com/brightcolor/smokeping-ng/internal/apperr"
-	"github.com/brightcolor/smokeping-ng/internal/auth"
-	"github.com/brightcolor/smokeping-ng/internal/notify"
+	"github.com/brightcolor/spng/internal/apperr"
+	"github.com/brightcolor/spng/internal/auth"
+	"github.com/brightcolor/spng/internal/notify"
 )
 
 // channelRequest holds the fields a person sent for a channel. The address is only sent when it is new or changed.

@@ -12,7 +12,7 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/brightcolor/smokeping-ng/internal/svc"
+	"github.com/brightcolor/spng/internal/svc"
 )
 
 // stdin is where confirmations are read from; tests replace it.

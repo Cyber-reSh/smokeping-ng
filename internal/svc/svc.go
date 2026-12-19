@@ -11,8 +11,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/brightcolor/smokeping-ng/internal/apperr"
-	"github.com/brightcolor/smokeping-ng/internal/config"
+	"github.com/brightcolor/spng/internal/apperr"
+	"github.com/brightcolor/spng/internal/config"
 )
 
 // DefaultName is the service name when none is given.

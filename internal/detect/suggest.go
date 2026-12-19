@@ -8,9 +8,9 @@ import (
 	"net/netip"
 	"strconv"
 
-	"github.com/brightcolor/smokeping-ng/internal/apperr"
-	"github.com/brightcolor/smokeping-ng/internal/config"
-	"github.com/brightcolor/smokeping-ng/internal/probe"
+	"github.com/brightcolor/spng/internal/apperr"
+	"github.com/brightcolor/spng/internal/config"
+	"github.com/brightcolor/spng/internal/probe"
 )
 
 // Resolver looks up the addresses of a name. *net.Resolver implements it.

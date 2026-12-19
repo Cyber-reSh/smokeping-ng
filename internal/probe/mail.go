@@ -13,7 +13,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/brightcolor/smokeping-ng/internal/apperr"
+	"github.com/brightcolor/spng/internal/apperr"
 )
 
 // MailLogin describes the sign-in of an IMAP or JMAP check. The password travels in plain form to the probe (and to

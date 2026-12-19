@@ -1,6 +1,6 @@
 # Paths
 
-Paths exist since version @@VERSION@@.
+Paths exist since version 0.15.0.
 
 A path is one way a check measures its host. Every check measures over the path **Server** by default: from the
 server, with the source address the operating system chooses. Further paths let the same check measure the same host

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/brightcolor/smokeping-ng/internal/apperr"
+	"github.com/brightcolor/spng/internal/apperr"
 )
 
 // Target kinds.

@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/brightcolor/smokeping-ng/internal/store"
-	"github.com/brightcolor/smokeping-ng/internal/trace"
+	"github.com/brightcolor/spng/internal/store"
+	"github.com/brightcolor/spng/internal/trace"
 )
 
 func pathFor(addr string) trace.Result {

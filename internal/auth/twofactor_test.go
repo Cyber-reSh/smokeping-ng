@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/brightcolor/smokeping-ng/internal/config"
-	"github.com/brightcolor/smokeping-ng/internal/secret"
+	"github.com/brightcolor/spng/internal/config"
+	"github.com/brightcolor/spng/internal/secret"
 )
 
 func withSealer(t *testing.T, f *fixture) *fixture {

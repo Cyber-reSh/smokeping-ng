@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/brightcolor/smokeping-ng/internal/config"
-	"github.com/brightcolor/smokeping-ng/internal/store"
+	"github.com/brightcolor/spng/internal/config"
+	"github.com/brightcolor/spng/internal/store"
 )
 
 // Engine checks every finished round against the alert rules. The state of each rule and check is kept in

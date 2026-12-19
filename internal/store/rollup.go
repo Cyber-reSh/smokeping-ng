@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/brightcolor/smokeping-ng/internal/apperr"
+	"github.com/brightcolor/spng/internal/apperr"
 )
 
 // Level is one condensed level: rounds are merged into buckets of BucketSeconds and kept for RetentionDays.

@@ -18,10 +18,10 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/brightcolor/smokeping-ng/internal/apperr"
-	"github.com/brightcolor/smokeping-ng/internal/config"
-	"github.com/brightcolor/smokeping-ng/internal/secret"
-	"github.com/brightcolor/smokeping-ng/internal/store"
+	"github.com/brightcolor/spng/internal/apperr"
+	"github.com/brightcolor/spng/internal/config"
+	"github.com/brightcolor/spng/internal/secret"
+	"github.com/brightcolor/spng/internal/store"
 )
 
 // Errors that callers compare with errors.Is.

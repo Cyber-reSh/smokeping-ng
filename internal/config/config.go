@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/brightcolor/smokeping-ng/internal/apperr"
+	"github.com/brightcolor/spng/internal/apperr"
 )
 
 // EnvPrefix is put in front of the upper-cased setting key to form the environment variable name.

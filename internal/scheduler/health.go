@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/brightcolor/smokeping-ng/internal/config"
+	"github.com/brightcolor/spng/internal/config"
 )
 
 // checkStat is what the scheduler remembers about the latest rounds of one check.

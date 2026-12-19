@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/brightcolor/smokeping-ng/internal/scheduler"
+	"github.com/brightcolor/spng/internal/scheduler"
 )
 
 func (h *harness) createPath(name, source string) int64 {

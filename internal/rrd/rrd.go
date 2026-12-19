@@ -14,7 +14,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/brightcolor/smokeping-ng/internal/apperr"
+	"github.com/brightcolor/spng/internal/apperr"
 )
 
 // floatCookie is the number every RRD file carries to show the byte order and the format of its doubles.

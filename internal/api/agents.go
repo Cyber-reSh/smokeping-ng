@@ -7,10 +7,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/brightcolor/smokeping-ng/internal/agenthub"
-	"github.com/brightcolor/smokeping-ng/internal/apperr"
-	"github.com/brightcolor/smokeping-ng/internal/auth"
-	"github.com/brightcolor/smokeping-ng/internal/store"
+	"github.com/brightcolor/spng/internal/agenthub"
+	"github.com/brightcolor/spng/internal/apperr"
+	"github.com/brightcolor/spng/internal/auth"
+	"github.com/brightcolor/spng/internal/store"
 )
 
 // AgentHub is the part of the agent hub the API uses.
@@ -22,7 +22,7 @@ type AgentHub interface {
 }
 
 // AgentImage is the container image the setup of an agent names.
-const AgentImage = "ghcr.io/brightcolor/smokeping-ng"
+const AgentImage = "ghcr.io/brightcolor/spng"
 
 var errAgentsDisabled = apperr.New("agents_disabled", "This server does not take agents.",
 	"Start the server with spng serve; agents are wired there.")

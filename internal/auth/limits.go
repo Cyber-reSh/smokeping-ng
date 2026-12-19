@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/brightcolor/smokeping-ng/internal/apperr"
+	"github.com/brightcolor/spng/internal/apperr"
 )
 
 // verify checks a password against its hash; tests replace it to watch how many checks run at once.

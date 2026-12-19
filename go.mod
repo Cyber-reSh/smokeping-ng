@@ -1,4 +1,4 @@
-module github.com/brightcolor/smokeping-ng
+module github.com/brightcolor/spng
 
 go 1.27
 

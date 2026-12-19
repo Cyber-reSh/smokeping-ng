@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/brightcolor/smokeping-ng/internal/config"
-	"github.com/brightcolor/smokeping-ng/internal/probe"
-	"github.com/brightcolor/smokeping-ng/internal/store"
-	"github.com/brightcolor/smokeping-ng/internal/trace"
+	"github.com/brightcolor/spng/internal/config"
+	"github.com/brightcolor/spng/internal/probe"
+	"github.com/brightcolor/spng/internal/store"
+	"github.com/brightcolor/spng/internal/trace"
 )
 
 var t0 = time.Date(2026, 12, 16, 3, 0, 0, 0, time.UTC)

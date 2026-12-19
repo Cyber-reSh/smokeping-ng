@@ -11,9 +11,9 @@ import (
 	"os"
 	"time"
 
-	"github.com/brightcolor/smokeping-ng/internal/agent"
-	"github.com/brightcolor/smokeping-ng/internal/apperr"
-	"github.com/brightcolor/smokeping-ng/internal/probe"
+	"github.com/brightcolor/spng/internal/agent"
+	"github.com/brightcolor/spng/internal/apperr"
+	"github.com/brightcolor/spng/internal/probe"
 )
 
 // checkResult is one line of spng agent check.

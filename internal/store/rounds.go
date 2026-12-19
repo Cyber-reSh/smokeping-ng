@@ -8,7 +8,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/brightcolor/smokeping-ng/internal/apperr"
+	"github.com/brightcolor/spng/internal/apperr"
 )
 
 // Round is the result of one measurement round of a check. RTTs holds the answered round-trip times

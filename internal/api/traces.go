@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/brightcolor/smokeping-ng/internal/apperr"
-	"github.com/brightcolor/smokeping-ng/internal/auth"
-	"github.com/brightcolor/smokeping-ng/internal/trace"
+	"github.com/brightcolor/spng/internal/apperr"
+	"github.com/brightcolor/spng/internal/auth"
+	"github.com/brightcolor/spng/internal/trace"
 )
 
 // Tracing is the part of the trace service the API uses.

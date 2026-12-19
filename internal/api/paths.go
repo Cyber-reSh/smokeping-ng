@@ -9,11 +9,11 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/brightcolor/smokeping-ng/internal/apperr"
-	"github.com/brightcolor/smokeping-ng/internal/auth"
-	"github.com/brightcolor/smokeping-ng/internal/detect"
-	"github.com/brightcolor/smokeping-ng/internal/status"
-	"github.com/brightcolor/smokeping-ng/internal/store"
+	"github.com/brightcolor/spng/internal/apperr"
+	"github.com/brightcolor/spng/internal/auth"
+	"github.com/brightcolor/spng/internal/detect"
+	"github.com/brightcolor/spng/internal/status"
+	"github.com/brightcolor/spng/internal/store"
 )
 
 // pathView is a path with the number of checks that measure over it.

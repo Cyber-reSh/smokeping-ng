@@ -5,7 +5,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/brightcolor/smokeping-ng/internal/detect"
+	"github.com/brightcolor/spng/internal/detect"
 )
 
 var (

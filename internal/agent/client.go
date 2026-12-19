@@ -10,8 +10,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/brightcolor/smokeping-ng/internal/agenthub"
-	"github.com/brightcolor/smokeping-ng/internal/apperr"
+	"github.com/brightcolor/spng/internal/agenthub"
+	"github.com/brightcolor/spng/internal/apperr"
 )
 
 // Server is what the agent needs from the server.

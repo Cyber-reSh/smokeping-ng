@@ -13,11 +13,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/brightcolor/smokeping-ng/internal/agent"
-	"github.com/brightcolor/smokeping-ng/internal/probe"
-	"github.com/brightcolor/smokeping-ng/internal/scheduler"
-	"github.com/brightcolor/smokeping-ng/internal/svc"
-	"github.com/brightcolor/smokeping-ng/internal/trace"
+	"github.com/brightcolor/spng/internal/agent"
+	"github.com/brightcolor/spng/internal/probe"
+	"github.com/brightcolor/spng/internal/scheduler"
+	"github.com/brightcolor/spng/internal/svc"
+	"github.com/brightcolor/spng/internal/trace"
 )
 
 // agentRequestTimeout limits one request of the agent to the server.

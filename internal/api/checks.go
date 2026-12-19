@@ -14,12 +14,12 @@ import (
 
 	"net/http"
 
-	"github.com/brightcolor/smokeping-ng/internal/apperr"
-	"github.com/brightcolor/smokeping-ng/internal/auth"
-	"github.com/brightcolor/smokeping-ng/internal/config"
-	"github.com/brightcolor/smokeping-ng/internal/secret"
-	"github.com/brightcolor/smokeping-ng/internal/status"
-	"github.com/brightcolor/smokeping-ng/internal/store"
+	"github.com/brightcolor/spng/internal/apperr"
+	"github.com/brightcolor/spng/internal/auth"
+	"github.com/brightcolor/spng/internal/config"
+	"github.com/brightcolor/spng/internal/secret"
+	"github.com/brightcolor/spng/internal/status"
+	"github.com/brightcolor/spng/internal/store"
 )
 
 // MaskedValue stands in for the value of a header wherever a check is shown. The interface sends it back unchanged

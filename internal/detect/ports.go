@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/brightcolor/smokeping-ng/internal/config"
+	"github.com/brightcolor/spng/internal/config"
 )
 
 // PortProber asks whether a TCP port of an address accepts connections.

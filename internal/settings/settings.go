@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/brightcolor/smokeping-ng/internal/config"
-	"github.com/brightcolor/smokeping-ng/internal/store"
+	"github.com/brightcolor/spng/internal/config"
+	"github.com/brightcolor/spng/internal/store"
 )
 
 // Item describes one setting for the interface.

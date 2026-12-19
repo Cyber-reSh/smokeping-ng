@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/brightcolor/smokeping-ng/internal/store"
+	"github.com/brightcolor/spng/internal/store"
 )
 
 // sampleRRD is a file RRDtool wrote with the sources of SmokePing; its rounds start at 2025-12-06 06:10 UTC.

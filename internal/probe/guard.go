@@ -8,7 +8,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/brightcolor/smokeping-ng/internal/apperr"
+	"github.com/brightcolor/spng/internal/apperr"
 )
 
 // Guard decides whether a connection to an IP address is allowed. It returns an *apperr.Error that says why not.

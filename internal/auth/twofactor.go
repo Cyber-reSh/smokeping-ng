@@ -7,8 +7,8 @@ import (
 	"errors"
 	"time"
 
-	"github.com/brightcolor/smokeping-ng/internal/apperr"
-	"github.com/brightcolor/smokeping-ng/internal/secret"
+	"github.com/brightcolor/spng/internal/apperr"
+	"github.com/brightcolor/spng/internal/secret"
 )
 
 // Errors of two-step sign-in that callers compare with errors.Is.

@@ -65,7 +65,7 @@ and the page says so.
 ## Links
 
 The page of a folder or host has the address `/targets/<public ID>`, for example `/targets/h7k2m9qx4t`. The public ID is
-a random text of 10 lower-case letters and digits that each item gets when it is created (since version @@VERSION@@);
+a random text of 10 lower-case letters and digits that each item gets when it is created (since version 0.26.0);
 it says nothing about the number or order of the items. Links with the internal number, such as `/targets/9`, still
 open the page.
 
