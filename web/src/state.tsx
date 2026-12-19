@@ -53,3 +53,23 @@ export function pathOf(targets: Target[], id: number): string {
   for (let cur = byId.get(id); cur; cur = cur.parentId ? byId.get(cur.parentId) : undefined) parts.unshift(cur.name)
   return parts.join(' / ')
 }
+
+/** The key of a folder or host in addresses: its short public ID, or the number when the server sent none. */
+export function targetKey(x: { id: number; publicId?: string }): string {
+  return x.publicId || String(x.id)
+}
+
+/** The address of the page of a folder or host, /targets/<public ID>, so links do not show the internal number. */
+export function targetPath(x: { id: number; publicId?: string }): string {
+  return `/targets/${targetKey(x)}`
+}
+
+/** targetPath for an item known only by its number, for example from an alarm. */
+export function targetPathOf(targets: Target[], id: number): string {
+  return targetPath(targets.find((x) => x.id === id) ?? { id })
+}
+
+/** The folder or host a key in an address names: by public ID, or by number for links from before public IDs. */
+export function targetByKey(targets: Target[], key: string): Target | undefined {
+  return targets.find((x) => x.publicId === key) ?? (/^\d+$/.test(key) ? targets.find((x) => x.id === Number(key)) : undefined)
+}

@@ -17,6 +17,8 @@ export class ApiError extends Error {
 
 export interface Target {
   id: number
+  /** Short random ID for the address of the page; missing on an older server. */
+  publicId?: string
   parentId: number
   kind: 'folder' | 'host'
   name: string

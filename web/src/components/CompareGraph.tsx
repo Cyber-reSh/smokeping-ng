@@ -10,6 +10,7 @@ import { t } from '../i18n'
 import { buttonClass, cn } from '../ui/Button'
 import { Icon } from './Icon'
 import { linkClick } from '../router'
+import { targetPath } from '../state'
 
 interface Props {
   series: CompareSeries[]
@@ -134,7 +135,7 @@ export function CompareGraph({ series, from, to, logScale, rangeText, onToggle, 
                     <label class="inline-flex items-center gap-2.5">
                       <input type="checkbox" class="size-4 accent-[var(--brand)]" checked={s.visible} onChange={() => onToggle(s.id)} aria-label={t('Show {name} in the graph', { name: s.name })} />
                       <i class="h-1 w-4 rounded-full" style={{ background: s.color }} aria-hidden="true" />
-                      <a class="font-medium hover:underline" href={s.href ?? `/targets/${s.id}`} onClick={linkClick}>{s.name}</a>
+                      <a class="font-medium hover:underline" href={s.href ?? targetPath({ id: s.id })} onClick={linkClick}>{s.name}</a>
                     </label>
                   </th>
                   <td class={num}>{fmtMs(st?.avg ?? null)}</td>

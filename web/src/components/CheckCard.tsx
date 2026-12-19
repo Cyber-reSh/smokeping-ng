@@ -6,7 +6,7 @@ import { hostsBelow } from '../graph/compare'
 import { estimateStepSeconds } from '../graph/math'
 import { t } from '../i18n'
 import { linkClick } from '../router'
-import { useApp } from '../state'
+import { targetPathOf, useApp } from '../state'
 import { Alert } from './Alert'
 import { SmokeGraph } from './SmokeGraph'
 import { Button, cn } from '../ui/Button'
@@ -127,7 +127,7 @@ export function CheckCard({ check, target, from, to, selected, certWarnDays, onS
           <button type="button" class="truncate text-left font-medium hover:underline" aria-label={t('Show the graph of {label}', { label })} onClick={onSelect}>{label}</button>
           {selected && <span class="rounded bg-brand-soft px-1.5 text-xs font-medium text-brand">{t('Shown in the graph')}</span>}
         </p>
-        {from_ && !ended && <p class="text-xs"><a class="text-brand hover:underline" href={`/targets/${from_.targetId}`} onClick={linkClick}>{t('From folder {name}', { name: from_.name })}</a></p>}
+        {from_ && !ended && <p class="text-xs"><a class="text-brand hover:underline" href={targetPathOf(app.targets, from_.targetId)} onClick={linkClick}>{t('From folder {name}', { name: from_.name })}</a></p>}
         {ended && <p class="text-xs text-muted-foreground">{t('No longer inherited from the folder. Its measurements stay until you delete it.')}</p>}
         {onFolder ? (
           <p class={line}><Dot tone={check.enabled ? 'ok' : 'none'} state={check.enabled ? 'ok' : 'off'} /><span>{check.enabled ? t('Measures on every host in this folder: {count}.', { count: reach }) : t('Switched off')}</span></p>

@@ -5,7 +5,7 @@ import { Channels } from '../components/Channels'
 import { ALERTS_REFRESH_SECONDS, ALERT_PRESETS } from '../defaults'
 import { t } from '../i18n'
 import { linkClick } from '../router'
-import { pathOf, useApp } from '../state'
+import { pathOf, targetPathOf, useApp } from '../state'
 import { Icon } from '../components/Icon'
 import { Button, cn } from '../ui/Button'
 import { Badge, Empty, Switch } from '../ui/Controls'
@@ -232,7 +232,7 @@ export function Alerts() {
               {active.map((a) => (
                 <li key={`${a.ruleId}-${a.checkId}`} class="rounded-xl border border-bad/30 bg-bad-soft p-4">
                   <p class="flex flex-wrap items-baseline gap-x-2">
-                    <a class="font-semibold hover:underline" href={`/targets/${a.targetId}`} onClick={linkClick}>{a.targetName}</a>
+                    <a class="font-semibold hover:underline" href={targetPathOf(app.targets, a.targetId)} onClick={linkClick}>{a.targetName}</a>
                     <span class="text-xs text-muted-foreground">{a.ruleName} · {t('since {time}', { time: when(a.since) })}</span>
                   </p>
                   <p class="mt-1 text-[13px]">{a.message}</p>
@@ -297,7 +297,7 @@ export function Alerts() {
                       <td class="hidden px-4 py-2.5 font-medium md:table-cell">{e.targetName}</td>
                       <td class="max-w-prose px-4 py-2.5">
                         {e.message}
-                        {e.traceId > 0 && <> <a class="whitespace-nowrap text-xs font-medium text-brand hover:underline" href={`/targets/${e.targetId}?trace=${e.traceId}`} onClick={linkClick}>{t('Show path')}</a></>}
+                        {e.traceId > 0 && <> <a class="whitespace-nowrap text-xs font-medium text-brand hover:underline" href={`${targetPathOf(app.targets, e.targetId)}?trace=${e.traceId}`} onClick={linkClick}>{t('Show path')}</a></>}
                       </td>
                     </tr>
                   ))}

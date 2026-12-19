@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks'
 import { api, type Target } from '../api'
 import { t } from '../i18n'
 import { navigate } from '../router'
-import { pathOf, useApp } from '../state'
+import { pathOf, targetPath, useApp } from '../state'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { Field, inputClass } from '../ui/Feedback'
@@ -26,7 +26,7 @@ export function CloneHost({ source, onClose }: { source: Target; onClose: () => 
       const r = await api.cloneTarget(source.id, { address: address.trim(), parentId: parent, ...(name.trim() ? { name: name.trim() } : {}) })
       await app.reload()
       onClose()
-      navigate(`/targets/${r.target.id}`)
+      navigate(targetPath(r.target))
     } catch (err) {
       setError(err)
     } finally {

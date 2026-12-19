@@ -26,7 +26,7 @@ import { TargetPaths } from '../components/TargetPaths'
 import { FolderCard, HostTiles } from '../components/Overview'
 import { StateBadge, toneOf } from '../components/Tree'
 import { detailOf, hostLabel, summarize } from '../status'
-import { childrenOf, pathOf, useApp } from '../state'
+import { childrenOf, pathOf, targetKey, targetPath, useApp } from '../state'
 
 export function TargetDetail({ id }: { id: number }) {
   const app = useApp()
@@ -93,7 +93,7 @@ function Crumbs({ target }: { target: Target }) {
     <nav aria-label={t('Breadcrumb')} class="mb-1">
       <ol class="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
         <li><a class="hover:text-foreground" href="/" onClick={linkClick}>{t('Overview')}</a></li>
-        {chain.map((f) => <li key={f.id} class="flex items-center gap-1"><Icon name="right" class="size-3" /><a class="hover:text-foreground" href={`/targets/${f.id}`} onClick={linkClick}>{f.name}</a></li>)}
+        {chain.map((f) => <li key={f.id} class="flex items-center gap-1"><Icon name="right" class="size-3" /><a class="hover:text-foreground" href={targetPath(f)} onClick={linkClick}>{f.name}</a></li>)}
       </ol>
     </nav>
   )
@@ -110,7 +110,7 @@ function FolderView({ target }: { target: Target }) {
       <PageHeader crumbs={<Crumbs target={target} />} title={target.name}
         description={tn(below.length, '{n} host in this folder and below', '{n} hosts in this folder and below', { n: below.length })}
         actions={<>
-          {below.length > 1 && <a class={buttonClass('outline')} href={`/compare?hosts=${below.slice(0, COMPARE_MAX_HOSTS).join(',')}`} onClick={linkClick}><Icon name="compare" />{t('Compare the hosts in this folder')}</a>}
+          {below.length > 1 && <a class={buttonClass('outline')} href={`/compare?hosts=${below.slice(0, COMPARE_MAX_HOSTS).map((id) => targetKey(app.targets.find((x) => x.id === id) ?? { id })).join(',')}`} onClick={linkClick}><Icon name="compare" />{t('Compare the hosts in this folder')}</a>}
           <Menu label={t('Add')} icon="plus" variant="default" text={t('Add')} align="end" items={[
             { label: t('Add endpoint here'), icon: 'plus', onSelect: () => app.openAdd(target.id) },
             { label: t('New subfolder'), icon: 'folder', onSelect: () => app.openNewFolder(target.id) },
@@ -205,7 +205,7 @@ function EditTarget({ target, mode, onClose }: { target: Target; mode: 'rename' 
 
 function HostView({ target }: { target: Target }) {
   const app = useApp()
-  const here = `/targets/${target.id}`
+  const here = targetPath(target)
   const gv = useGraphView(here, ['check', 'path'])
   const { view, bounds, log, smoke, show } = gv
   const [data, setData] = useState<SeriesResponse | null>(null)
@@ -304,7 +304,7 @@ function HostView({ target }: { target: Target }) {
         }
         description={<>{summary.main && summary.state !== 'off' && summary.state !== 'ok' && <span class={TONE_TEXT[toneOf(summary.state)]}>{detailOf(summary.state, summary.main.row, step)} · </span>}{target.address} · <span>{check?.enabled ? t('{label} every {n} s', { label: labelOf(check), n: data?.probe?.stepSeconds ?? (check.stepSeconds || stepSeconds) }) : t('No active check')}</span></>}
         actions={<>
-          <a class={buttonClass('outline')} href={`/compare?hosts=${target.id}`} onClick={linkClick} aria-label={t('Compare with other hosts')}><Icon name="compare" />{t('Compare')}</a>
+          <a class={buttonClass('outline')} href={`/compare?hosts=${targetKey(target)}`} onClick={linkClick} aria-label={t('Compare with other hosts')}><Icon name="compare" />{t('Compare')}</a>
           <Actions target={target} />
         </>}>
         <Tabs id={`host-${target.id}`} label={t('Sections of {name}', { name: target.name })} tabs={tabs} value={tab} onChange={openTab} />
