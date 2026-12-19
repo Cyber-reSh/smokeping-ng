@@ -96,8 +96,9 @@ All paths need a signed-in session.
 | `PATCH /api/v1/checks/{id}` | `"selection": null` lets a check follow its host and folders. An inherited check takes only `enabled`; anything else answers `409` with code `check_inherited` and names the folder. |
 | `DELETE /api/v1/checks/{id}` | An inherited check answers `409` with code `check_inherited` while its folder still hands it down. |
 
-`GET /api/v1/targets` lists every target with `position`, its place in its folder counted from 0, in the stored order,
-and with `selection`. Every check comes with:
+`GET /api/v1/targets` lists every target with `publicId` (the short random ID in the address of its page), `position`,
+its place in its folder counted from 0, in the stored order, and with `selection`. The API itself keeps using the
+number `id`. Every check comes with:
 
 - `selection`: its own paths, missing when it follows,
 - `effectiveSelection`: the paths it measures over,
