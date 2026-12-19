@@ -1,7 +1,7 @@
 # Folders
 
-Checks on folders exist since version @@VERSION@@. Creating folders in the interface and a free order of folders and
-hosts exist since version @@VERSION@@.
+Checks on folders exist since version 0.16.0. Creating folders in the interface and a free order of folders and
+hosts exist since version 0.20.0.
 
 A folder groups hosts, and it can hand checks and paths to every host inside, also to hosts in its subfolders. A
 check is then set up once for a whole group of hosts: a ping for every customer router, `HTTPS /health` for every

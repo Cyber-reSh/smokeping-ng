@@ -4,7 +4,7 @@ A check is anything that yields round-trip times and loss per round. Every check
 stores the sorted values and shows them in the smoke graph. Alarm rules, path traces, notifications and retention
 work the same way for every kind. A host can have any number of checks; its page shows one card per check.
 
-Kinds beyond ping exist since version @@VERSION@@.
+Kinds beyond ping exist since version 0.13.0.
 
 | Kind | What a round measures | What counts as lost |
 | --- | --- | --- |
@@ -156,7 +156,7 @@ so and you enter the headers again.
 
 ## Mail sign-in checks
 
-Mail sign-in checks exist since version @@VERSION@@.
+Mail sign-in checks exist since version 0.23.0.
 
 An IMAP or JMAP check signs in to a real mailbox with every request, so its graph shows when signing in grows slower:
 a busy server, a slow directory behind it or slow storage. Every sign-in uses a new connection, so the time includes
@@ -190,7 +190,7 @@ and a clone keeps it too. The password and the token go only to the host of the 
 
 ## Cloning
 
-Cloning exists since version @@VERSION@@.
+Cloning exists since version 0.14.0.
 
 **Clone host** on the page of a host asks for an address, a name and a folder. The new host gets a copy of every
 check of the source with its step, its switch and its own settings, headers included, and a copy of every alert rule
@@ -210,7 +210,7 @@ Smokeping-ng sends traffic to the addresses you give it. These limits keep it a 
 gets hold of an account: it cannot be turned against the networks behind it or used to flood a host. Every answer
 returns to Smokeping-ng itself and the source address is always one of this machine, so a check carries no more
 traffic than this machine sends. The denied networks, the limits per address and the limits on checks and tests
-exist since version @@VERSION@@.
+exist since version 0.24.0.
 
 **Networks.** `target.allowed_networks` and `target.denied_networks` apply to every check: a ping and a trace to the
 address of the host before the first packet, every other kind to every connection it makes, to every redirect and to

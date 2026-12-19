@@ -10,7 +10,7 @@ to submit it under the project license, as described in the [DCO](https://develo
 
 ## Reporting bugs and ideas
 
-Use the [issue forms](https://github.com/brightcolor/smokeping-ng/issues/new/choose). Security problems go through a
+Use the [issue forms](https://github.com/brightcolor/spng/issues/new/choose). Security problems go through a
 private report instead, see [SECURITY.md](SECURITY.md).
 
 ## Building from source
@@ -36,8 +36,8 @@ SPNG_DATA_DIR=./data ./spng serve
 
 ## Versions and tags
 
-On merge, CI computes the next version from the label, writes it into `VERSION`, replaces `@@VERSION@@` in the
-README, commits with `[skip ci]` and sets the annotated tag `vX.Y.Z`. The tag starts the build of the release files,
+On merge, CI computes the next version from the label, writes it into `VERSION`, replaces `@@VERSION@@` in
+`README.md` and `docs/`, commits with `[skip ci]` and sets the annotated tag `vX.Y.Z`. The tag starts the build of the release files,
 the container image and the OPNsense package source.
 
 ## Conventions

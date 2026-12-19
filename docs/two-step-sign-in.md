@@ -1,6 +1,6 @@
 # Two-step sign-in
 
-Two-step sign-in exists since version @@VERSION@@.
+Two-step sign-in exists since version 0.25.0.
 
 Everything Smokeping-ng can do, from adding checks to sending test messages, depends on the administrator account.
 With two-step sign-in, a stolen or guessed password alone no longer opens it: signing in also needs a code from an

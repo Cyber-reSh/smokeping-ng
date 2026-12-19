@@ -1,6 +1,6 @@
 # Agents
 
-Agents exist since version @@VERSION@@.
+Agents exist since version 0.17.0.
 
 An agent is the same program `spng` on another machine: in an office, at a customer, in a second data centre. It
 measures the checks of its [path](paths.md) from where it stands and delivers the rounds to the server. The graph of a
@@ -62,7 +62,7 @@ connection test. See [OPNsense](opnsense.md).
 docker run -d --name spng-agent --restart unless-stopped --no-healthcheck \
   --sysctl net.ipv4.ping_group_range="0 2147483647" --cap-add NET_RAW \
   -e SPNG_AGENT_SERVER=https://spng.example.org -e SPNG_AGENT_TOKEN=spng_… \
-  ghcr.io/brightcolor/smokeping-ng:<version> agent run
+  ghcr.io/brightcolor/spng:<version> agent run
 ```
 
 `--sysctl` and `--cap-add` allow the pings, `--no-healthcheck` switches off the health check of the image, which asks
