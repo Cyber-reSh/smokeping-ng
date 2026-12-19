@@ -58,10 +58,16 @@ its own color on shared axes, so that a slow link and a fast one can be read aga
 
 Screenshot with four hosts and the tooltip: [compare-dark.jpg](acceptance/compare-dark.jpg).
 
-The link carries the hosts: `/compare?hosts=4,7,9&range=30h&scale=log`. Hosts that do not exist any more are left out
+The link carries the hosts by their public IDs: `/compare?hosts=h7k2m9qx4t,b3n8r2s6wa&range=30h&scale=log`. Hosts
+that do not exist any more are left out
 and the page says so.
 
 ## Links
+
+The page of a folder or host has the address `/targets/<public ID>`, for example `/targets/h7k2m9qx4t`. The public ID is
+a random text of 10 lower-case letters and digits that each item gets when it is created (since version @@VERSION@@);
+it says nothing about the number or order of the items. Links with the internal number, such as `/targets/9`, still
+open the page.
 
 The view is part of the address, so it can be bookmarked and shared:
 
@@ -71,7 +77,7 @@ The view is part of the address, so it can be bookmarked and shared:
 | `from=` and `to=` | A fixed range as ISO times or epoch seconds. Replaces `range`. |
 | `scale=log` | Logarithmic scale. |
 | `smoke=off` | Smoke hidden. |
-| `hosts=4,7,9` | Hosts of the comparison page. |
+| `hosts=h7k2m9qx4t,b3n8r2s6wa` | Hosts of the comparison page, by their public IDs. |
 
 ## API
 

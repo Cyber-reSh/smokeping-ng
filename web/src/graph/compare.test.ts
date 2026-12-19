@@ -8,8 +8,8 @@ const series = (id: number, points: Point[], visible = true): CompareSeries => (
 
 describe('parseHosts', () => {
   it('reads a list, drops junk and duplicates, and stops at the maximum', () => {
-    expect(parseHosts('4, 7,x,7,0,-2,1.5,9', 10)).toEqual([4, 7, 9])
-    expect(parseHosts('1,2,3,4,5', 3)).toEqual([1, 2, 3])
+    expect(parseHosts('k7m2p9xq4t, 7,X,7,0,-2,1.5,b3n8r2s6wa', 10)).toEqual(['k7m2p9xq4t', '7', 'b3n8r2s6wa'])
+    expect(parseHosts('1,2,3,4,5', 3)).toEqual(['1', '2', '3'])
     expect(parseHosts(null, 3)).toEqual([])
     expect(parseHosts('', 3)).toEqual([])
   })

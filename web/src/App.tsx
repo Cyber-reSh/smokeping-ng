@@ -28,7 +28,7 @@ import { Account } from './pages/Account'
 import { Settings } from './pages/Settings'
 import { TargetDetail } from './pages/TargetDetail'
 import { linkClick, navigate, usePath } from './router'
-import { AppContext } from './state'
+import { AppContext, targetByKey } from './state'
 
 type Phase = 'loading' | 'setup' | 'login' | 'ready' | 'down'
 
@@ -145,8 +145,10 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
   }, [reload])
   useEffect(() => setMenu(false), [path])
 
-  const match = /^\/targets\/(\d+)\/?$/.exec(path)
-  const selected = match ? Number(match[1]) : 0
+  // /targets/<public ID>; a number from a link of an older version still finds its item.
+  const match = /^\/targets\/([a-z0-9]+)\/?$/.exec(path)
+  const selectedTarget = match ? targetByKey(targets, match[1]!) : undefined
+  const selected = selectedTarget?.id ?? 0
   // New items go into the folder that is open, or to the top level.
   const selectedFolder = selected && targets.find((x) => x.id === selected)?.kind === 'folder' ? selected : 0
   // Puts an item dragged in the tree at its new place; a refused move shows its reason above the tree.
@@ -273,7 +275,7 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
             {alarms.length > 0 && <a href="/alerts" class={buttonClass('ghost', 'sm', 'text-bad')} onClick={linkClick} aria-label={tn(alarms.length, '{n} alarm active', '{n} alarms active', { n: alarms.length })}><Icon name="alarms" /><span aria-hidden="true" class="num">{alarms.length}</span></a>}
           </header>
           <main id="main" tabIndex={-1} class="min-w-0 flex-1 outline-none">
-            <AlarmNotice alarms={alarms} />
+            <AlarmNotice alarms={alarms} targets={targets} />
             <MeasuringNotice problems={problems} />
             {page}
           </main>

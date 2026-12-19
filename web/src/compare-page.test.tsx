@@ -126,7 +126,7 @@ describe('compare page', () => {
     const urls = serve()
     open('/compare?hosts=2,99,abc,2')
     render(<App />)
-    expect(await screen.findByText(/1 host\(s\) of this link do not exist any more/)).toBeTruthy()
+    expect(await screen.findByText(/2 host\(s\) of this link do not exist any more/)).toBeTruthy()
     await waitFor(() => expect(seriesIds(urls)).toEqual([2]))
   })
 

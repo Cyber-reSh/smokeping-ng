@@ -6,7 +6,7 @@ import { Field, inputClass } from '../ui/Feedback'
 import { Alert } from './Alert'
 import { Icon } from './Icon'
 import { navigate } from '../router'
-import { pathOf, useApp } from '../state'
+import { pathOf, targetPath, useApp } from '../state'
 import { t } from '../i18n'
 
 /** Dialog for adding an endpoint: paste an address, see what the server finds, confirm. */
@@ -51,7 +51,7 @@ export function AddEndpoint({ parentId, onClose }: { parentId: number; onClose: 
       })
       await app.reload()
       onClose()
-      navigate(`/targets/${r.target.id}`)
+      navigate(targetPath(r.target))
     } catch (err) {
       setError(err)
     } finally {

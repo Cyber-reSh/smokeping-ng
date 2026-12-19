@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks'
 import { api } from '../api'
 import { t } from '../i18n'
 import { navigate } from '../router'
-import { pathOf, useApp } from '../state'
+import { pathOf, targetPath, useApp } from '../state'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { Field, inputClass } from '../ui/Feedback'
@@ -25,7 +25,7 @@ export function NewFolder({ parentId, onClose }: { parentId: number; onClose: ()
       const r = await api.createTarget({ kind: 'folder', name: clean, parentId: parent })
       await app.reload()
       onClose()
-      navigate(`/targets/${r.target.id}`)
+      navigate(targetPath(r.target))
     } catch (err) {
       setError(err)
     } finally {

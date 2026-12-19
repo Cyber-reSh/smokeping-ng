@@ -1,11 +1,12 @@
-import type { ActiveAlert } from '../api'
+import type { ActiveAlert, Target } from '../api'
 import { ALARM_NOTICE_NAMES } from '../defaults'
 import { t } from '../i18n'
 import { linkClick } from '../router'
+import { targetPathOf } from '../state'
 import { Icon } from './Icon'
 
 /** Names the alarms that are active now, above every page. Shows nothing while all is well. */
-export function AlarmNotice({ alarms }: { alarms: ActiveAlert[] }) {
+export function AlarmNotice({ alarms, targets = [] }: { alarms: ActiveAlert[]; targets?: Target[] }) {
   if (!alarms.length) return null
   const shown = alarms.slice(0, ALARM_NOTICE_NAMES)
   const more = alarms.length - shown.length
@@ -18,7 +19,7 @@ export function AlarmNotice({ alarms }: { alarms: ActiveAlert[] }) {
           {shown.map((a, i) => (
             <span key={`${a.ruleId}-${a.checkId}`}>
               {i > 0 && ', '}
-              <a class="font-medium underline-offset-2 hover:underline" href={`/targets/${a.targetId}`} onClick={linkClick}>{a.targetName}</a>
+              <a class="font-medium underline-offset-2 hover:underline" href={targetPathOf(targets, a.targetId)} onClick={linkClick}>{a.targetName}</a>
             </span>
           ))}
           {more > 0 && ' ' + t('and {count} more', { count: more })}

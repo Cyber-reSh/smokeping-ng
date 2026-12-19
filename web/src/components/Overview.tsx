@@ -4,7 +4,7 @@ import { CARD_GRAPH_POINTS } from '../defaults'
 import { estimateStepSeconds } from '../graph/math'
 import { t, tn } from '../i18n'
 import { linkClick } from '../router'
-import { pathOf, useApp } from '../state'
+import { pathOf, targetPath, useApp } from '../state'
 import { countBelow, detailOf, severityOf, stateName, summarize, worst, type HostState, type HostSummary } from '../status'
 import { cn } from '../ui/Button'
 import { TONE_TEXT } from '../ui/Controls'
@@ -72,7 +72,7 @@ export function HostTile({ target, summary, showPath, hours, large }: { target: 
   const where = [showPath && target.parentId ? pathOf(app.targets, target.parentId) : '', target.address].filter(Boolean).join(' · ')
   return (
     <li ref={ref} class="min-w-0">
-      <a href={`/targets/${target.id}`} onClick={linkClick} title={target.name}
+      <a href={targetPath(target)} onClick={linkClick} title={target.name}
         class="group block h-full rounded-xl border bg-card p-4 shadow-xs transition-[border-color,box-shadow] hover:border-input hover:shadow-sm">
         <div class="flex items-start gap-2.5">
           <StateDot state={summary.state} label={undefined} />
@@ -123,7 +123,7 @@ export function FolderCard({ folder }: { folder: Target }) {
   const parts = (['down', 'error', 'degraded', 'nodata'] as HostState[]).filter((k) => counts[k] > 0)
   return (
     <li class="min-w-0">
-      <a href={`/targets/${folder.id}`} onClick={linkClick} title={folder.name}
+      <a href={targetPath(folder)} onClick={linkClick} title={folder.name}
         class="flex h-full items-center gap-3 rounded-xl border bg-card px-4 py-3 shadow-xs transition-[border-color,box-shadow] hover:border-input hover:shadow-sm">
         <StateDot state={state} />
         <span class="min-w-0 flex-1">

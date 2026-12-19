@@ -14,12 +14,13 @@ export interface CompareSeries {
   href?: string
 }
 
-/** Reads the host numbers of ?hosts=4,7,9: whole positive numbers, each once, at most `max`. */
-export function parseHosts(text: string | null, max: number): number[] {
-  const out: number[] = []
+/** Reads the host keys of ?hosts=k7m2p9xq4t,b3n8r2s6wa: public IDs (or numbers from older links) of lower-case
+ * letters and digits, each once, at most `max`. */
+export function parseHosts(text: string | null, max: number): string[] {
+  const out: string[] = []
   for (const part of (text ?? '').split(',')) {
-    const n = Number(part.trim())
-    if (Number.isInteger(n) && n > 0 && !out.includes(n)) out.push(n)
+    const key = part.trim()
+    if (/^[a-z0-9]+$/.test(key) && !/^0+$/.test(key) && !out.includes(key)) out.push(key)
     if (out.length >= max) break
   }
   return out

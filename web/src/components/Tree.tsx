@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks'
 import type { ActiveAlert, Check, Target } from '../api'
 import { DROP_EDGE_SHARE, TREE_CLOSED_KEY } from '../defaults'
 import { linkClick } from '../router'
-import { childrenOf, isWithin } from '../state'
+import { childrenOf, isWithin, targetPath } from '../state'
 import { Icon } from './Icon'
 import { t } from '../i18n'
 import { hostLabel, LEGEND_STATES, stateHelp, stateName, summarize, worst, type HostState } from '../status'
@@ -166,7 +166,7 @@ export function Tree({ targets, checks, alarms = [], selected, stepSeconds = 30,
                     aria-expanded={open} aria-label={open ? t('Fold {name}', { name: x.name }) : t('Unfold {name}', { name: x.name })} onClick={() => toggle(x.id)}>
                     <Icon name={open ? 'down' : 'right'} class="size-3.5" />
                   </button>
-                  <a href={`/targets/${x.id}`} onClick={linkClick} data-tree-row={x.id} data-folder="" aria-expanded={open}
+                  <a href={targetPath(x)} onClick={linkClick} data-tree-row={x.id} data-folder="" aria-expanded={open}
                     class={rowClass(x, selected === x.id)} aria-current={selected === x.id ? 'page' : undefined} title={x.name} {...dnd(x)}>
                     {hosts.length > 0 && <StateDot state={state} />}
                     <span class="truncate">{x.name}</span>
@@ -182,7 +182,7 @@ export function Tree({ targets, checks, alarms = [], selected, stepSeconds = 30,
           const label = hostLabel(summary, stepSeconds)
           return (
             <li key={x.id} class={depth === 0 ? 'pl-6' : ''}>
-              <a href={`/targets/${x.id}`} onClick={linkClick} data-tree-row={x.id} class={rowClass(x, selected === x.id)} {...dnd(x)}
+              <a href={targetPath(x)} onClick={linkClick} data-tree-row={x.id} class={rowClass(x, selected === x.id)} {...dnd(x)}
                 aria-current={selected === x.id ? 'page' : undefined} title={`${x.name} · ${label}`}>
                 <StateDot state={summary.state} label={label} />
                 <span class="truncate">{x.name}</span>

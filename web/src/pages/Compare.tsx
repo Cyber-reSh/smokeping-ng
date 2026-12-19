@@ -9,7 +9,7 @@ import { estimateStepSeconds } from '../graph/math'
 import { describeRange } from '../graph/range'
 import { labelOf, useGraphView } from '../graph/useGraphView'
 import { t } from '../i18n'
-import { pathOf, useApp } from '../state'
+import { pathOf, targetByKey, targetKey, targetPath, useApp } from '../state'
 import { cn } from '../ui/Button'
 import { Empty } from '../ui/Controls'
 import { inputClass } from '../ui/Feedback'
@@ -23,14 +23,14 @@ export function Compare() {
   const { bounds, view, log } = gv
   // The hosts in the order of the list on the left: by their folder path.
   const hosts = useMemo(() => app.targets.filter((x) => x.kind === 'host').sort((a, b) => pathOf(app.targets, a.id).localeCompare(pathOf(app.targets, b.id))), [app.targets])
-  const wanted = parseHosts(gv.params.get('hosts'), COMPARE_MAX_HOSTS)
-  const ids = wanted.filter((id) => hosts.some((h) => h.id === id))
+  const wanted = parseHosts(gv.params.get('hosts'), COMPARE_MAX_HOSTS).map((key) => targetByKey(hosts, key)?.id ?? 0)
+  const ids = wanted.filter((id, i) => id > 0 && wanted.indexOf(id) === i)
   const key = ids.join(',')
   const [loaded, setLoaded] = useState<Record<number, Loaded>>({})
   const [hidden, setHidden] = useState<number[]>([])
   const [find, setFind] = useState('')
 
-  const setIds = (next: number[]) => gv.show(view, { extra: next.length ? { hosts: next.join(',') } : {} }, true)
+  const setIds = (next: number[]) => gv.show(view, { extra: next.length ? { hosts: next.map((id) => targetKey(hosts.find((h) => h.id === id) ?? { id })).join(',') } : {} }, true)
 
   useEffect(() => {
     if (ids.length === 0) return
@@ -54,6 +54,7 @@ export function Compare() {
     return {
       id,
       name: target.name,
+      href: targetPath(target),
       color: colorAt(i, COMPARE_COLORS),
       points,
       stepMs: estimateStepSeconds(points, data?.bucketSeconds || check?.stepSeconds || 30) * 1000,
@@ -65,7 +66,7 @@ export function Compare() {
     const reason = e instanceof ApiError ? `${e.message} ${e.hint}`.trim() : e instanceof Error ? e.message : String(e)
     return t('The measurements of {name} could not be loaded: {reason}', { name: hosts.find((h) => h.id === id)?.name ?? String(id), reason })
   })
-  const unknown = wanted.length - ids.length
+  const unknown = wanted.filter((id) => id === 0).length
   const heading = describeRange(view, (id) => t('Last {range}', { range: t(labelOf(id)) }), (ms) => new Date(ms).toLocaleString())
   const full = ids.length >= COMPARE_MAX_HOSTS
 

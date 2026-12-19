@@ -4,7 +4,7 @@ import { PALETTE_RESULTS } from '../defaults'
 import { t } from '../i18n'
 import { rankItems } from '../palette'
 import { navigate } from '../router'
-import { pathOf } from '../state'
+import { pathOf, targetPath } from '../state'
 import { numbersOf, summarize } from '../status'
 import { cn } from '../ui/Button'
 import { Kbd } from '../ui/Controls'
@@ -37,8 +37,8 @@ export function CommandPalette({ targets, checks, pages, actions, onClose }: Pro
   }, [])
 
   const all = useMemo<Entry[]>(() => [
-    ...targets.filter((x) => x.kind === 'host').map((x) => ({ key: `h${x.id}`, group: t('Hosts'), text: x.name, hint: [x.address, pathOf(targets, x.parentId)].filter(Boolean).join(' · '), target: x, run: () => navigate(`/targets/${x.id}`) })),
-    ...targets.filter((x) => x.kind === 'folder').map((x) => ({ key: `f${x.id}`, group: t('Folders'), text: x.name, hint: pathOf(targets, x.parentId), icon: 'folder' as IconName, run: () => navigate(`/targets/${x.id}`) })),
+    ...targets.filter((x) => x.kind === 'host').map((x) => ({ key: `h${x.id}`, group: t('Hosts'), text: x.name, hint: [x.address, pathOf(targets, x.parentId)].filter(Boolean).join(' · '), target: x, run: () => navigate(targetPath(x)) })),
+    ...targets.filter((x) => x.kind === 'folder').map((x) => ({ key: `f${x.id}`, group: t('Folders'), text: x.name, hint: pathOf(targets, x.parentId), icon: 'folder' as IconName, run: () => navigate(targetPath(x)) })),
     ...pages.map((p) => ({ key: `p${p.href}`, group: t('Pages'), text: p.text, icon: p.icon, run: () => navigate(p.href) })),
     ...actions.map((a) => ({ key: `a${a.id}`, group: t('Actions'), text: a.text, icon: a.icon, hint: a.keys, run: a.run })),
   ], [targets, pages, actions])
