@@ -10,7 +10,7 @@ start inside your own network or on the way out.
 
 Available since version 0.21.0, for OPNsense 26.7 on amd64.
 
-With version @@VERSION@@ the package source moved to `brightcolor.github.io/spng`. A firewall that was set up before
+With version 0.26.1 the package source moved to `brightcolor.github.io/spng`. A firewall that was set up before
 still asks the old address and gets no updates: run the line of step 1 once more, then update as usual.
 
 ## 1. Add the package source

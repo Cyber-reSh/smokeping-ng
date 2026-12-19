@@ -18,7 +18,7 @@ open the raw sockets of the [path trace](traceroute.md); Docker grants that capa
 that drops all capabilities needs this option, otherwise the program does not start. A ready Compose file is
 [docker-compose.yml](../docker-compose.yml). The database lives in the volume at `/data`.
 
-With version @@VERSION@@ the image moved to `ghcr.io/brightcolor/spng`. An installation that names
+With version 0.26.1 the image moved to `ghcr.io/brightcolor/spng`. An installation that names
 `smokeping-ng` in its image line gets no new versions: change the line to the new name. The data stays as it is.
 
 Settings can be given as environment variables: `SPNG_` plus the setting name in capitals with dots replaced by
