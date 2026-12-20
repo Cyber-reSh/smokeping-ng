@@ -93,7 +93,7 @@ class ScriptTest(unittest.TestCase):
     def write_log(self, name, *messages):
         folder = self.tmp / "log"
         folder.mkdir(exist_ok=True)
-        lines = ['<29>1 2026-12-16T19:10:47+01:00 HOMEsense.vnet spng-agent 53751 - [meta sequenceId="%d"] %s'
+        lines = ['<29>1 2026-12-16T19:10:47+01:00 firewall.example spng-agent 53751 - [meta sequenceId="%d"] %s'
                  % (n, m) for n, m in enumerate(messages, 1)]
         (folder / name).write_text("\n".join(lines) + "\n")
 
