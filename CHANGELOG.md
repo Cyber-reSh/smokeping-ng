@@ -3,6 +3,10 @@
 Every release with the pull request that made it. Longer notes are on the
 [releases page](https://github.com/brightcolor/spng/releases). CI adds the entry when a pull request is merged.
 
+## 0.31.2 (2026-12-20)
+
+- Use the source address of the path Server for its checks ([#101](https://github.com/brightcolor/spng/pull/101))
+
 ## 0.31.1 (2026-12-20)
 
 - Docs: a container without NET_RAW starts and pings ([#104](https://github.com/brightcolor/spng/pull/104))
