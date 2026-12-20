@@ -68,6 +68,7 @@ func TestMeasureHousekeeping(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Logf("%d checks, %d rounds: %.1f bytes per round", checks, checks*perCheck, float64(info.Size())/float64(checks*perCheck))
+	before := info.Size()
 	levels := []Level{{300, 90}, {3600, 730}}
 	for _, name := range []string{"first run", "run with nothing new"} {
 		began := time.Now()
@@ -76,4 +77,16 @@ func TestMeasureHousekeeping(t *testing.T) {
 		}
 		t.Logf("%s: %v", name, time.Since(began).Round(time.Millisecond))
 	}
+	if _, err := s.db.Exec("PRAGMA wal_checkpoint(TRUNCATE)"); err != nil {
+		t.Fatal(err)
+	}
+	after, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buckets int
+	if err := s.db.QueryRow("SELECT count(*) FROM rollups").Scan(&buckets); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("%d condensed buckets: %.1f bytes per bucket", buckets, float64(after.Size()-before)/float64(max(buckets, 1)))
 }
