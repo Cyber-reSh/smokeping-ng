@@ -1,6 +1,6 @@
 # Trash
 
-The trash exists since version @@VERSION@@.
+The trash exists since version 0.33.0.
 
 A folder, host or check you delete goes to the trash. It is no longer measured, raises no alarm and disappears from
 the sidebar, the overview and the graphs. Its settings, alert rules and measurements stay.
@@ -33,7 +33,7 @@ Deleting a path or a path group is not covered by the trash: a path goes at once
 
 ## Going back to an earlier version
 
-A version before @@VERSION@@ does not know the trash and would measure and show the entries in it again. Restore the
+A version before 0.33.0 does not know the trash and would measure and show the entries in it again. Restore the
 backup of the data directory taken before the update instead of only switching the image.
 
 ## API

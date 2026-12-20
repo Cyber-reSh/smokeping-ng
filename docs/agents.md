@@ -13,7 +13,7 @@ The agent only talks to the server: every `agent.poll_seconds` it asks over HTTP
 ## Adding an agent
 
 The page **Agents & paths** walks through three steps and shows how far each agent is. It has had this form since
-version @@VERSION@@.
+version 0.33.0.
 
 1. Open **Agents & paths** in the sidebar, press **Add agent** and give it a name, for example `Office`.
 2. **Install it on the other machine.** The card of the agent shows the commands. Choose the system of that machine:
