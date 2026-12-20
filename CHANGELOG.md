@@ -3,6 +3,10 @@
 Every release with the pull request that made it. Longer notes are on the
 [releases page](https://github.com/brightcolor/spng/releases). CI adds the entry when a pull request is merged.
 
+## 0.31.3 (2026-12-20)
+
+- Tidy the repository: social preview, ignored local folders, test host name ([#106](https://github.com/brightcolor/spng/pull/106))
+
 ## 0.31.2 (2026-12-20)
 
 - Use the source address of the path Server for its checks ([#101](https://github.com/brightcolor/spng/pull/101))
