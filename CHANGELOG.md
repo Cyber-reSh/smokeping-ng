@@ -3,6 +3,10 @@
 Every release with the pull request that made it. Longer notes are on the
 [releases page](https://github.com/brightcolor/spng/releases). CI adds the entry when a pull request is merged.
 
+## 0.29.1 (2026-12-20)
+
+- Protect main: the version commit uses a deploy key ([#97](https://github.com/brightcolor/spng/pull/97))
+
 ## 0.29.0 (2026-12-20)
 
 - Fix the security findings of the project review ([#95](https://github.com/brightcolor/spng/pull/95))
