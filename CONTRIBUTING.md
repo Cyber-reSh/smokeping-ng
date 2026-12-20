@@ -31,7 +31,8 @@ SPNG_DATA_DIR=./data ./spng serve
 1. Open an issue or comment on an existing one before large changes.
 2. Branch from `main`, write the test first, then the code.
 3. Run `go vet ./...`, `go test ./... -race` and, for changes in `web/`, `npm --prefix web test`.
-4. Open a pull request with exactly one label: `major`, `minor` or `patch` (default `patch`).
+4. `main` takes changes through pull requests with a green CI only.
+   Open a pull request with exactly one label: `major`, `minor` or `patch` (default `patch`).
    Leave `VERSION` and tags alone; CI assigns them on merge. Write `@@VERSION@@` wherever a version number appears in text.
 
 ## Versions and tags
