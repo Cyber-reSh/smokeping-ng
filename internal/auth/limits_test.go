@@ -38,6 +38,7 @@ func TestLoginsCheckOnlyAsManyPasswordsAtOnceAsTheSettingAllows(t *testing.T) {
 		f := newFixture(t, map[string]string{"auth.max_concurrent_logins": itoa(limit), "auth.max_failed_logins": "100"})
 		f.setup(t)
 		var now, most atomic.Int32
+		release := make(chan struct{})
 		orig := verify
 		verify = func(password, encoded string) bool {
 			n := now.Add(1)
@@ -47,7 +48,7 @@ func TestLoginsCheckOnlyAsManyPasswordsAtOnceAsTheSettingAllows(t *testing.T) {
 					break
 				}
 			}
-			time.Sleep(20 * time.Millisecond)
+			<-release // every check stays in until the test has seen the limit reached
 			now.Add(-1)
 			return orig(password, encoded)
 		}
@@ -59,6 +60,11 @@ func TestLoginsCheckOnlyAsManyPasswordsAtOnceAsTheSettingAllows(t *testing.T) {
 				_, _ = f.svc.Login(context.Background(), "admin", "wrong password!!")
 			}()
 		}
+		for deadline := time.Now().Add(30 * time.Second); now.Load() < int32(limit) && time.Now().Before(deadline); {
+			time.Sleep(time.Millisecond)
+		}
+		time.Sleep(50 * time.Millisecond) // room for a check above the limit to slip in
+		close(release)
 		wg.Wait()
 		verify = orig
 		if got := most.Load(); got != int32(limit) {

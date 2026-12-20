@@ -324,14 +324,12 @@ func TestMaintenanceConsolidatesAndDeletesOldRounds(t *testing.T) {
 	e.run(t)
 	e.idle(t, 2)
 	e.clock.Advance(10 * time.Minute)
-	waitFor(t, "rollup written", func() bool {
+	// The rollups are written first and the raw rounds deleted afterwards: wait for both.
+	waitFor(t, "rollup written and old raw rounds gone", func() bool {
 		pts, _ := e.st.Rollup(context.Background(), c.ID, 300, old.Add(-time.Hour), old.Add(time.Hour))
-		return len(pts) > 0
+		rs, _ := e.st.Rounds(context.Background(), c.ID, old.Add(-time.Hour), old.Add(time.Hour))
+		return len(pts) > 0 && len(rs) == 0
 	})
-	rs, _ := e.st.Rounds(context.Background(), c.ID, old.Add(-time.Hour), old.Add(time.Hour))
-	if len(rs) != 0 {
-		t.Errorf("raw rounds older than retention.raw_days must be gone, %d left", len(rs))
-	}
 }
 
 func TestUnknownProbeKindIsReportedNotRun(t *testing.T) {
