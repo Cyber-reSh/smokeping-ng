@@ -43,6 +43,15 @@ describe('sign in', () => {
     render(<App />)
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeTruthy()
   })
+  it('says that the server does not answer instead of asking for the password again', async () => {
+    routes({
+      'GET /api/v1/status': json(200, { setupRequired: false, version: '1', language: 'en' }),
+      'GET /api/v1/session': () => new Response('<html>Bad gateway</html>', { status: 502 }),
+    })
+    render(<App />)
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('does not answer'))
+    expect(screen.queryByRole('heading', { name: 'Sign in' })).toBeNull()
+  })
   it('explains an unreachable server in plain words', async () => {
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
     render(<App />)
