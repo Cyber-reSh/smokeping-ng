@@ -14,6 +14,8 @@ import (
 // Measures the housekeeping and the disk space of a large installation. Run it by hand:
 //
 //	SPNG_MEASURE=10000 go test ./internal/store -run Measure -v
+//
+// SPNG_MEASURE_SPREAD_MS sets how far the round trip times of one round lie apart (default 1 ms).
 func TestMeasureHousekeeping(t *testing.T) {
 	checks, _ := strconv.Atoi(os.Getenv("SPNG_MEASURE"))
 	if checks <= 0 {
@@ -38,6 +40,10 @@ func TestMeasureHousekeeping(t *testing.T) {
 		}
 		ids = append(ids, c.ID)
 	}
+	spread, err := strconv.ParseFloat(os.Getenv("SPNG_MEASURE_SPREAD_MS"), 64)
+	if err != nil || spread <= 0 {
+		spread = 1
+	}
 	const perCheck = 120 // one hour at a step of 30 s
 	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	for r := range perCheck {
@@ -45,7 +51,7 @@ func TestMeasureHousekeeping(t *testing.T) {
 		for _, id := range ids {
 			rtts := make([]float64, 20)
 			for i := range rtts {
-				rtts[i] = 10 + rand.Float64()
+				rtts[i] = 10 + spread*rand.Float64()
 			}
 			slices.Sort(rtts)
 			batch = append(batch, Round{CheckID: id, At: start.Add(time.Duration(r) * 30 * time.Second), Sent: 20, RTTs: rtts})
