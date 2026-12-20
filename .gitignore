@@ -25,3 +25,8 @@ _site/
 cover.out
 web/coverage/
 web-test.log
+
+# Local planning notes and tool folders
+.claude/
+.impeccable/
+/docs/superpowers/
