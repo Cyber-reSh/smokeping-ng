@@ -259,7 +259,7 @@ func TestConsolidationKeepsImportedBuckets(t *testing.T) {
 	}
 	// The housekeeping runs with the retention of the levels and must not take imported buckets for its own.
 	levels, _ := store.ParseLevels([]string{"300:3650"})
-	if err := h.st.Consolidate(context.Background(), time.Now(), levels, 14); err != nil {
+	if err := h.st.Consolidate(context.Background(), time.Now(), levels, 14, time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	_, series := h.call("GET", "/api/v1/targets/"+itoa(id)+"/series?from=2025-12-06T00:00:00Z&to=2025-12-07T00:00:00Z&max_points=500", nil)

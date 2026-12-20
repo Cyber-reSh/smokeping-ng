@@ -46,7 +46,7 @@ func TestConsolidateAveragesEachRank(t *testing.T) {
 	id := newCheck(t, s)
 	addRound(t, s, id, base, 3, 1, 2, 3)
 	addRound(t, s, id, base.Add(30*time.Second), 3, 3, 4, 5)
-	if err := s.Consolidate(ctx, base.Add(10*time.Minute), level300, 14); err != nil {
+	if err := s.Consolidate(ctx, base.Add(10*time.Minute), level300, 14, time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	pts, err := s.Rollup(ctx, id, 300, base.Add(-time.Hour), base.Add(time.Hour))
@@ -73,7 +73,7 @@ func TestConsolidateKeepsLossAsShareOfPackets(t *testing.T) {
 	id := newCheck(t, s)
 	addRound(t, s, id, base, 20, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20) // no loss
 	addRound(t, s, id, base.Add(30*time.Second), 20, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10)                     // 50 % loss
-	if err := s.Consolidate(ctx, base.Add(10*time.Minute), level300, 14); err != nil {
+	if err := s.Consolidate(ctx, base.Add(10*time.Minute), level300, 14, time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	pts, _ := s.Rollup(ctx, id, 300, base, base.Add(time.Hour))
@@ -104,7 +104,7 @@ func TestAllLostRoundGivesNilMedianAndValidJSON(t *testing.T) {
 	}
 
 	// Consolidating an all-lost bucket keeps the nil median as well.
-	if err := s.Consolidate(ctx, base.Add(10*time.Minute), level300, 14); err != nil {
+	if err := s.Consolidate(ctx, base.Add(10*time.Minute), level300, 14, time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	pts, _ := s.Rollup(ctx, id, 300, base, base.Add(time.Hour))
@@ -122,7 +122,7 @@ func TestConsolidateSkipsOpenBucketAndIsIdempotent(t *testing.T) {
 
 	now := base.Add(400 * time.Second)
 	for i := 0; i < 2; i++ { // second run must change nothing
-		if err := s.Consolidate(ctx, now, level300, 14); err != nil {
+		if err := s.Consolidate(ctx, now, level300, 14, time.Hour); err != nil {
 			t.Fatal(err)
 		}
 		pts, _ := s.Rollup(ctx, id, 300, base, base.Add(time.Hour))
@@ -130,7 +130,7 @@ func TestConsolidateSkipsOpenBucketAndIsIdempotent(t *testing.T) {
 			t.Fatalf("run %d: only the closed bucket may be rolled up, got %+v", i+1, pts)
 		}
 	}
-	if err := s.Consolidate(ctx, base.Add(700*time.Second), level300, 14); err != nil {
+	if err := s.Consolidate(ctx, base.Add(700*time.Second), level300, 14, time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	pts, _ := s.Rollup(ctx, id, 300, base, base.Add(time.Hour))
@@ -150,7 +150,7 @@ func TestRawDeletionHonorsRetentionSetting(t *testing.T) {
 		now := base.Add(10 * 24 * time.Hour)
 		addRound(t, s, id, base, 1, 10)                // 10 days old
 		addRound(t, s, id, now.Add(-time.Hour), 1, 11) // 1 hour old
-		if err := s.Consolidate(ctx, now, level300, tc.rawDays); err != nil {
+		if err := s.Consolidate(ctx, now, level300, tc.rawDays, time.Hour); err != nil {
 			t.Fatal(err)
 		}
 		rs, _ := s.Rounds(ctx, id, base.Add(-time.Hour), now.Add(time.Hour))
@@ -165,13 +165,13 @@ func TestRollupRetentionDeletesOldBuckets(t *testing.T) {
 	ctx := context.Background()
 	id := newCheck(t, s)
 	addRound(t, s, id, base, 1, 10)
-	if err := s.Consolidate(ctx, base.Add(time.Hour), []Level{{300, 1}}, 365); err != nil {
+	if err := s.Consolidate(ctx, base.Add(time.Hour), []Level{{300, 1}}, 365, time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	if pts, _ := s.Rollup(ctx, id, 300, base, base.Add(time.Hour)); len(pts) != 1 {
 		t.Fatalf("bucket must exist right after rolling up")
 	}
-	if err := s.Consolidate(ctx, base.Add(3*24*time.Hour), []Level{{300, 1}}, 365); err != nil {
+	if err := s.Consolidate(ctx, base.Add(3*24*time.Hour), []Level{{300, 1}}, 365, time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	if pts, _ := s.Rollup(ctx, id, 300, base, base.Add(time.Hour)); len(pts) != 0 {
@@ -194,7 +194,7 @@ func TestSeriesPicksFinestSourceThatFitsMaxPoints(t *testing.T) {
 	seedSteadyRounds(t, s, id, base, 30)
 	end := base.Add(30 * 24 * time.Hour)
 	levels := []Level{{300, 90}, {3600, 730}}
-	if err := s.Consolidate(ctx, end.Add(time.Hour), levels, 365); err != nil {
+	if err := s.Consolidate(ctx, end.Add(time.Hour), levels, 365, time.Hour); err != nil {
 		t.Fatal(err)
 	}
 
@@ -257,7 +257,7 @@ func TestSeriesReportsTheSizeOfMergedRollupPoints(t *testing.T) {
 	id := newCheck(t, s)
 	seedSteadyRounds(t, s, id, base, 30)
 	end := base.Add(30 * 24 * time.Hour)
-	if err := s.Consolidate(ctx, end.Add(time.Hour), []Level{{300, 90}, {3600, 730}}, 365); err != nil {
+	if err := s.Consolidate(ctx, end.Add(time.Hour), []Level{{300, 90}, {3600, 730}}, 365, time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	got, err := s.Series(ctx, id, base, end, 100) // 720 hourly points merged by 8

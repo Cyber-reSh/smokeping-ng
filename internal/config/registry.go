@@ -476,6 +476,18 @@ func Registry() []Setting {
 			Help: "Condensed levels as bucket-seconds:days pairs, for example 300:90 keeps 5-minute buckets for 90 days.",
 		},
 		{
+			Key: "retention.late_rounds_minutes", Default: "60", Kind: KindInt, Unit: "min", Min: bound(0), Max: bound(10080),
+			Help: "Rounds that arrive up to this long after their time are still counted in the condensed values, for example from an agent that was cut off. 0 condenses every bucket once.",
+		},
+		{
+			Key: "store.write_retries", Restart: true, Default: "5", Kind: KindInt, Min: bound(0), Max: bound(100),
+			Help: "How often saving finished rounds is tried again while the database is busy. Afterwards the rounds are given up and the log says so.",
+		},
+		{
+			Key: "store.write_retry_wait_ms", Restart: true, Default: "2000", Kind: KindInt, Unit: "ms", Min: bound(10), Max: bound(60000),
+			Help: "The pause between two tries to save finished rounds.",
+		},
+		{
 			Key: "retention.consolidate_interval_minutes", Default: "5", Kind: KindInt, Unit: "min", Min: bound(1), Max: bound(1440),
 			Help: "Minutes between two runs that condense old rounds and delete expired data.",
 		},

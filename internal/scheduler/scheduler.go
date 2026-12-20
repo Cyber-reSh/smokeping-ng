@@ -174,9 +174,10 @@ func (s *Scheduler) Run(ctx context.Context) error {
 	s.writeQueue = make(chan store.Round, s.vals.Int("store.write_queue_rounds"))
 	s.writerStop = make(chan struct{})
 	batch := s.vals.Int("store.write_batch_rounds")
+	retries, wait := s.vals.Int("store.write_retries"), s.vals.Duration("store.write_retry_wait_ms")
 	s.mu.Unlock()
 	s.writerWG.Add(1)
-	go s.writer(s.writeQueue, s.writerStop, batch)
+	go s.writer(s.writeQueue, s.writerStop, batch, retries, wait)
 
 	if err := s.Reload(ctx); err != nil {
 		return err
@@ -198,16 +199,23 @@ func (s *Scheduler) Run(ctx context.Context) error {
 
 // writer saves the finished rounds. It takes everything that has queued up while the previous transaction
 // ran, up to batch rounds, and writes it in one step: a single round is saved at once, and the steps grow
-// by themselves when many checks finish together. After stop it saves what is left and ends.
-func (s *Scheduler) writer(queue <-chan store.Round, stop <-chan struct{}, batch int) {
+// by themselves when many checks finish together. A write that fails, for example while the database is busy,
+// is tried again. After stop it saves what is left and ends.
+func (s *Scheduler) writer(queue <-chan store.Round, stop <-chan struct{}, batch, retries int, wait time.Duration) {
 	defer s.writerWG.Done()
 	rounds := make([]store.Round, 0, batch)
 	flush := func() {
 		if len(rounds) == 0 {
 			return
 		}
-		if err := s.st.AppendRounds(context.Background(), rounds); err != nil {
-			s.log.Error("rounds could not be saved", "rounds", len(rounds), "problem", err.Error())
+		err := s.st.AppendRounds(context.Background(), rounds)
+		for try := 0; err != nil && try < retries; try++ {
+			time.Sleep(wait)
+			err = s.st.AppendRounds(context.Background(), rounds)
+		}
+		if err != nil {
+			s.log.Error("rounds could not be saved and are lost; check the disk space and whether another program holds the database",
+				"rounds", len(rounds), "problem", err.Error())
 		}
 		rounds = rounds[:0]
 	}
@@ -665,7 +673,7 @@ func (s *Scheduler) maintenance(ctx context.Context) {
 			s.log.Error("condensing skipped", "problem", err.Error())
 			continue
 		}
-		if err := s.st.Consolidate(ctx, s.clock.Now(), levels, v.Int("retention.raw_days")); err != nil && ctx.Err() == nil {
+		if err := s.st.Consolidate(ctx, s.clock.Now(), levels, v.Int("retention.raw_days"), v.Duration("retention.late_rounds_minutes")); err != nil && ctx.Err() == nil {
 			s.log.Error("condensing failed", "problem", err.Error())
 		}
 		if s.obs != nil {
