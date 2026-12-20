@@ -10,8 +10,9 @@ start inside your own network or on the way out.
 
 Available since version 0.21.0, for OPNsense 26.7 on amd64.
 
-With version 0.26.1 the package source moved to `brightcolor.github.io/spng`. A firewall that was set up before
-still asks the old address and gets no updates: run the line of step 1 once more, then update as usual.
+Since version @@VERSION@@ the package source is `https://spng.dev/opnsense`. The address of version 0.26.1,
+`brightcolor.github.io/spng`, redirects there. A firewall set up with an earlier version asks
+`brightcolor.github.io/smokeping-ng` and gets no updates: run the line of step 1 once more, then update as usual.
 
 ## 1. Add the package source
 
@@ -19,7 +20,7 @@ The plugin comes from the package source of Smokeping-ng on GitHub Pages. Add it
 (Console or SSH, option 8 "Shell"):
 
 ```sh
-fetch -o - https://brightcolor.github.io/spng/opnsense/setup.sh | sh
+fetch -o - https://spng.dev/opnsense/setup.sh | sh
 ```
 
 The script writes the public key of the source to `/usr/local/etc/pkg/keys/spng.pub` and the source itself to
@@ -29,8 +30,8 @@ both files again and says so.
 By hand, the same in two files:
 
 ```sh
-fetch -o /usr/local/etc/pkg/keys/spng.pub https://brightcolor.github.io/spng/opnsense/spng.pub
-fetch -o /usr/local/etc/pkg/repos/spng.conf https://brightcolor.github.io/spng/opnsense/spng.conf
+fetch -o /usr/local/etc/pkg/keys/spng.pub https://spng.dev/opnsense/spng.pub
+fetch -o /usr/local/etc/pkg/repos/spng.conf https://spng.dev/opnsense/spng.conf
 pkg update -r spng
 ```
 

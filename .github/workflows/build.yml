@@ -87,6 +87,10 @@ jobs:
           fi
           python packaging/opnsense/build.py --spng release/spng --version "${GITHUB_REF_NAME#v}" --out _site/opnsense \
             --published-key packaging/opnsense/spng.pub
+      - name: Add the project page
+        run: |
+          cp -r site/. _site/
+          cp docs/images/logo.svg docs/images/screenshot-light.png docs/images/screenshot-dark.png _site/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
