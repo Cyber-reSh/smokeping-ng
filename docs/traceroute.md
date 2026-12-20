@@ -37,7 +37,7 @@ routers, which needs raw ICMP sockets and so the capability `CAP_NET_RAW`.
 
 | Installation | What to do |
 |---|---|
-| Docker image | Already prepared: the program in the image carries the file right. Docker grants `NET_RAW` by default, and [docker-compose.yml](https://github.com/brightcolor/spng/blob/main/docker-compose.yml) lists `cap_add: [NET_RAW]` explicitly. A container that drops all capabilities (`cap_drop: [ALL]`) needs `cap_add: [NET_RAW]`, otherwise the program does not start. |
+| Docker image | Already prepared: the program in the image carries the file right. Docker grants `NET_RAW` by default, and [docker-compose.yml](https://github.com/brightcolor/spng/blob/main/docker-compose.yml) lists `cap_add: [NET_RAW]` explicitly. A container that drops all capabilities (`cap_drop: [ALL]`) needs `cap_add: [NET_RAW]` for traces; it starts and pings without it. |
 | Single file | `sudo setcap cap_net_raw+ep /usr/local/bin/spng` |
 | Service from `spng install` (Linux) | Nothing. The service unit grants the capability. |
 
