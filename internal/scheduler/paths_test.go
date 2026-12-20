@@ -159,3 +159,23 @@ func (e *env) checkIDs(t *testing.T) []int64 {
 	}
 	return ids
 }
+
+// The path Server has a source address like every other path; a check that measures over it leaves from there.
+func TestTheSourceAddressOfThePathServerAppliesToItsChecks(t *testing.T) {
+	p := &sourceProbe{}
+	e := newEnv(t, allKinds(p), nil)
+	server, err := e.st.GetPath(context.Background(), store.ServerPathID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server.SourceAddress = "192.0.2.8"
+	if err := e.st.UpdatePath(context.Background(), server); err != nil {
+		t.Fatal(err)
+	}
+	e.addCheck(t, "icmp", "192.0.2.1", map[string]any{"sourceAddress": "192.0.2.50"})
+	e.run(t)
+	e.step(t, p, 2, 1)
+	if got, _ := p.seen(); got[0] != "192.0.2.8" {
+		t.Errorf("source = %q, want the source address of the path Server", got[0])
+	}
+}
