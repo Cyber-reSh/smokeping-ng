@@ -28,7 +28,14 @@ export interface Target {
   /** The paths the checks of a host, or of every host in a folder, measure over; missing follows the folder above. */
   selection?: PathSelection | null
 }
+/** A remark on something that was saved: what is wrong with it for now and what to do. */
+export interface Notice {
+  message: string
+  hint: string
+}
 export interface Check {
+  /** The own source address does not belong to the machine of the server at the moment. */
+  warning?: Notice
   id: number
   targetId: number
   kind: string
@@ -92,6 +99,8 @@ export interface Path {
   name: string
   kind: 'server' | 'agent'
   sourceAddress: string
+  /** The source address does not belong to the machine of the server at the moment. */
+  warning?: Notice
   /** How many checks measure over the path. */
   usage: number
   /** The fields below belong to agents. */
@@ -203,6 +212,8 @@ export interface SettingItem {
   restart?: boolean
   /** set in the configuration file or the environment only */
   fixed?: boolean
+  /** The saved value is an address that does not belong to the machine of the server at the moment. */
+  warning?: Notice
 }
 export interface User {
   id: number

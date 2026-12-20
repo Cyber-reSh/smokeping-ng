@@ -121,6 +121,7 @@ function Row({ item, value, error, busy, onInput, onReset }: RowProps) {
         <Button size="sm" variant="ghost" class={cn('mt-0.5 shrink-0', !item.saved && 'invisible')} disabled={busy || !item.saved} onClick={onReset}
           title={t('Back to the default: {value}', { value: item.default || t('(empty)') })}>{t('Reset')}</Button>
       </div>
+      {item.warning && <div class="md:col-span-2"><Alert error={item.warning} kind="warning" /></div>}
       {error != null && <div class="md:col-span-2"><Alert error={error} /></div>}
     </div>
   )

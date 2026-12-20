@@ -232,6 +232,7 @@ function PathRow({ path, onChanged, onIssued }: { path: Path; onChanged: () => P
           {' · '}{t('{count} checks', { count: path.usage })}
         </p>
         {agent && <AgentState path={path} />}
+        <Alert error={path.warning} kind="warning" />
         <Alert error={error} />
       </div>
       <div class="ml-auto flex shrink-0 items-center gap-2">

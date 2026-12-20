@@ -20,6 +20,8 @@ import (
 type pathView struct {
 	store.Path
 	Usage int `json:"usage"`
+	// Warning says that the source address does not belong to this machine at the moment.
+	Warning *notice `json:"warning,omitempty"`
 }
 
 // pathState is one path of a check as the interface shows it: its row, whether it measures and why not.
@@ -147,7 +149,7 @@ func (s *server) listPaths(w http.ResponseWriter, r *http.Request, _ auth.User) 
 			writeError(w, r, err)
 			return
 		}
-		views = append(views, pathView{Path: p, Usage: n})
+		views = append(views, viewPath(p, n))
 	}
 	groups, err := s.Store.ListPathGroups(r.Context())
 	if err != nil {
@@ -230,7 +232,7 @@ func (s *server) createPath(w http.ResponseWriter, r *http.Request, _ auth.User)
 		return
 	}
 	s.reloadScheduler(r.Context())
-	writeJSON(w, http.StatusCreated, map[string]any{"path": pathView{Path: made}})
+	writeJSON(w, http.StatusCreated, map[string]any{"path": viewPath(made, 0)})
 }
 
 func (s *server) patchPath(w http.ResponseWriter, r *http.Request, _ auth.User) {
@@ -275,7 +277,7 @@ func (s *server) patchPath(w http.ResponseWriter, r *http.Request, _ auth.User) 
 	p, _ = s.Store.GetPath(r.Context(), id)
 	n, _ := s.Store.PathUsage(r.Context(), id)
 	s.reloadScheduler(r.Context())
-	writeJSON(w, http.StatusOK, map[string]any{"path": pathView{Path: p, Usage: n}})
+	writeJSON(w, http.StatusOK, map[string]any{"path": viewPath(p, n)})
 }
 
 // deletePath removes a path. A path that still measures checks is deleted only with ?confirm=true, because its

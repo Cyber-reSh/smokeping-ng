@@ -49,6 +49,8 @@ type checkView struct {
 	InheritedEnded bool           `json:"inheritedEnded,omitempty"`
 	// Status says how the check's own row is doing right now. Only the list of targets fills it.
 	Status *status.Status `json:"status,omitempty"`
+	// Warning says that the own source address of the check does not belong to this machine at the moment.
+	Warning *notice `json:"warning,omitempty"`
 }
 
 type inheritedFrom struct {
@@ -71,7 +73,7 @@ func (s *server) view(ctx context.Context, c store.Check, address string) checkV
 func (s *server) viewIn(c store.Check, address string, pc pathContext) checkView {
 	label := config.CheckLabel(c.Kind, c.Settings, address)
 	masked, unreadable := maskSettings(c, s.Sealer)
-	v := checkView{Check: masked, Label: label}
+	v := checkView{Check: masked, Label: label, Warning: sourceNotice(config.ParseCheckSettings(c.Settings).SourceAddress)}
 	v.LastError, _ = s.Scheduler.LastError(c.ID)
 	v.Note = v.LastError
 	if unreadable != "" {
