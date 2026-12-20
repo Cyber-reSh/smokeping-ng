@@ -25,6 +25,8 @@ const floatCookie = 8.642135e130
 const (
 	maxDataSources = 2000
 	maxArchives    = 2000
+	// maxSteps bounds the step of a file and the steps per row, so that their product fits into 64 bits.
+	maxSteps = 1 << 31
 )
 
 // File is the content of one RRD file.
@@ -182,7 +184,7 @@ func parse(r io.ReaderAt, size int64, name string, l layout, o offsets) (*File, 
 	dsCnt := int64(readUint(head[o.dsCnt:], l, l.ulong))
 	rraCnt := int64(readUint(head[o.rraCnt:], l, l.ulong))
 	step := int64(readUint(head[o.pdpStep:], l, l.ulong))
-	if dsCnt < 1 || dsCnt > maxDataSources || rraCnt < 1 || rraCnt > maxArchives || step < 1 {
+	if dsCnt < 1 || dsCnt > maxDataSources || rraCnt < 1 || rraCnt > maxArchives || step < 1 || step > maxSteps {
 		return nil, nonsenseError{unreadable(name, "the header holds numbers that make no sense", "The file is damaged or was written by a machine type Smokeping-ng does not know.")}
 	}
 
@@ -201,7 +203,7 @@ func parse(r io.ReaderAt, size int64, name string, l layout, o offsets) (*File, 
 		d := rraDefs[i*o.rraDefSize:]
 		rows[i] = int64(readUint(d[o.rraRows:], l, l.ulong))
 		pdp := int64(readUint(d[o.rraPdp:], l, l.ulong))
-		if rows[i] < 1 || pdp < 1 || rows[i] > 1<<26 {
+		if rows[i] < 1 || pdp < 1 || pdp > maxSteps || rows[i] > 1<<26 {
 			return nil, nonsenseError{unreadable(name, "an archive has numbers that make no sense", "The file is damaged or was written by a machine type Smokeping-ng does not know.")}
 		}
 		file.Archives = append(file.Archives, Archive{Function: cString(d[:20]), PdpPerRow: pdp})

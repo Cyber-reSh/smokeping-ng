@@ -147,8 +147,9 @@ the key file named by `security.key_file` (default `secret.key` in the data fold
 way it protects the addresses of notification channels. The interface and the API show the value as `••••••`. A
 saved value stays as it is until you type a new one; sending the masked line back keeps the saved value.
 
-Headers and body belong to the host of the check. A redirect to another host name arrives with the User-Agent only,
-and without the body; a redirect inside the same host name keeps both. The header values therefore stay with the
+Headers and body belong to the origin of the check: the same scheme, host name and port. They also go along on the
+usual upgrade from `http` (port 80) to `https` (port 443) of the same host. Every other redirect, to another host,
+another port or from `https` to `http`, arrives with the User-Agent only, and without the body. The header values therefore stay with the
 service you configured them for.
 
 Back up `secret.key` together with the database. A lost key makes the saved headers unreadable; the check then says

@@ -12,6 +12,7 @@ import (
 
 	"github.com/brightcolor/spng/internal/agenthub"
 	"github.com/brightcolor/spng/internal/apperr"
+	"github.com/brightcolor/spng/internal/probe"
 )
 
 // Server is what the agent needs from the server.
@@ -29,7 +30,24 @@ type Client struct {
 
 // NewClient builds a client for the configuration. timeout limits every request.
 func NewClient(c Config, version string, timeout time.Duration) *Client {
-	return &Client{base: c.Server, token: c.Token, version: version, http: &http.Client{Timeout: timeout}}
+	return &Client{base: c.Server, token: c.Token, version: version,
+		http: &http.Client{Timeout: timeout, CheckRedirect: stayWithServer}}
+}
+
+// maxRedirects ends a chain of redirects inside the server, as the default client of net/http does.
+const maxRedirects = 10
+
+// stayWithServer follows redirects within the origin of the configured server only. Every request carries the
+// token of the agent, which would otherwise travel to another service or, after a redirect to http, unencrypted.
+func stayWithServer(next *http.Request, via []*http.Request) error {
+	from := via[0].URL
+	if !probe.SameOrigin(from, next.URL) || len(via) >= maxRedirects {
+		return apperr.New("server_redirected",
+			fmt.Sprintf("The server %s://%s sends the agent on with a redirect to %s://%s. The agent does not follow, so its token stays with the configured server.",
+				from.Scheme, from.Host, next.URL.Scheme, next.URL.Host),
+			"Enter the final address as the server of the agent (--server or "+EnvServer+"), or correct the reverse proxy in front of Smokeping-ng.")
+	}
+	return nil
 }
 
 func (c *Client) do(ctx context.Context, method, path string, body, out any) error {
@@ -55,6 +73,10 @@ func (c *Client) do(ctx context.Context, method, path string, body, out any) err
 	if err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()
+		}
+		var refused *apperr.Error
+		if errors.As(err, &refused) {
+			return refused
 		}
 		return apperr.New("server_unreachable", fmt.Sprintf("The server %s cannot be reached: %v.", c.base, err),
 			"Check the address, the network and the firewall of this machine; the agent keeps trying.")

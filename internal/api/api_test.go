@@ -153,7 +153,7 @@ func (h *harness) call(method, path string, body any) (*http.Response, map[strin
 		rd = bytes.NewReader(b)
 	}
 	req, _ := http.NewRequest(method, h.srv.URL+path, rd)
-	if body != nil {
+	if body != nil || method == "POST" || method == "PUT" || method == "PATCH" {
 		req.Header.Set("Content-Type", "application/json")
 	}
 	resp, err := h.client.Do(req)

@@ -85,4 +85,11 @@ describe('request', () => {
     expect((init.headers as Record<string, string>)['Content-Type']).toBe('application/json')
     expect(init.body).toBe('{"username":"a","password":"b"}')
   })
+  it('names the JSON type on a change without a body, which the server asks for', async () => {
+    const spy = mockFetch(200, '{}')
+    await api.issueToken(3)
+    const init = spy.mock.calls[0]![1]!
+    expect((init.headers as Record<string, string>)['Content-Type']).toBe('application/json')
+    expect(init.body).toBeUndefined()
+  })
 })

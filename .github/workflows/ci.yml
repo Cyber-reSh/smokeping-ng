@@ -41,6 +41,16 @@ jobs:
           # style Eclipse Distribution License 1.0; we use it under the second (checked by hand).
           go-licenses check ./... --ignore modernc.org/mathutil --ignore github.com/eclipse/paho.golang --allowed_licenses=Apache-2.0,MIT,BSD-2-Clause,BSD-3-Clause,Zlib,ISC,MPL-2.0,AGPL-3.0
 
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go.mod
+      - name: Test the service installation, which sets permissions of its own on Windows
+        run: go test ./internal/svc
+
   scripts:
     runs-on: ubuntu-latest
     steps:

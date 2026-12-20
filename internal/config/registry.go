@@ -36,12 +36,24 @@ func Registry() []Setting {
 			Help: "Address and port the web interface and API listen on, for example :8080 or 127.0.0.1:8080.",
 		},
 		{
-			Key: "server.trusted_proxies", Default: "127.0.0.0/8, ::1/128, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, fc00::/7", Kind: KindList, AllowEmpty: true, rule: ruleCIDRs,
-			Help: "Proxies whose X-Forwarded-For header names the address of the client, as CIDR list. Requests from other addresses count with the address of the connection. Empty trusts no proxy.",
+			Key: "server.trusted_proxies", Default: "127.0.0.0/8, ::1/128", Kind: KindList, AllowEmpty: true, rule: ruleCIDRs,
+			Help: "Proxies whose X-Forwarded-For header names the address of the client, as CIDR list. Requests from other addresses count with the address of the connection. The default is a proxy on the same machine; enter a proxy in a container network or on another machine here. Empty trusts no proxy.",
 		},
 		{
 			Key: "server.read_header_timeout_seconds", Restart: true, Default: "10", Kind: KindInt, Unit: "s", Min: bound(1), Max: bound(300),
 			Help: "Seconds a client may take to send its request headers before the connection is closed.",
+		},
+		{
+			Key: "server.read_timeout_seconds", Restart: true, Default: "60", Kind: KindInt, Unit: "s", Min: bound(1), Max: bound(3600),
+			Help: "Seconds a client may take to send a whole request, an uploaded RRD file included, before the connection is closed.",
+		},
+		{
+			Key: "server.write_timeout_seconds", Restart: true, Default: "300", Kind: KindInt, Unit: "s", Min: bound(10), Max: bound(3600),
+			Help: "Seconds the server may take to answer a request. A trace or a test of a check must fit into it.",
+		},
+		{
+			Key: "server.idle_timeout_seconds", Restart: true, Default: "120", Kind: KindInt, Unit: "s", Min: bound(1), Max: bound(3600),
+			Help: "Seconds an unused connection is kept open for the next request.",
 		},
 		{
 			Key: "server.shutdown_timeout_seconds", Restart: true, Default: "10", Kind: KindInt, Unit: "s", Min: bound(1), Max: bound(300),
@@ -342,6 +354,10 @@ func Registry() []Setting {
 		{
 			Key: "agent.max_clock_skew_seconds", Default: "30", Kind: KindInt, Unit: "s", Min: bound(5), Max: bound(600),
 			Help: "How far the clock of an agent may differ from the server. Rounds of an agent beyond it are refused, and its path shows why.",
+		},
+		{
+			Key: "agent.max_problem_characters", Default: "500", Kind: KindInt, Min: bound(100), Max: bound(4000),
+			Help: "Characters the server keeps of the reason an agent gives for a lost or missing round; the rest is cut off.",
 		},
 		{
 			Key: "paths.test_address", Default: "1.1.1.1", Kind: KindString, rule: ruleHostOrIP,

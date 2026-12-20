@@ -105,11 +105,22 @@ apply there.
 - **Clock.** The server refuses a delivery when the clock of the agent differs by more than
   `agent.max_clock_skew_seconds` and shows that at the path. Run NTP on the machine of the agent.
 
+## Address of the server
+
+The agent sends its token to the configured address only. It follows a redirect within that address (same scheme,
+host and port) and refuses every other one with a message that names the target, so set `server` to the final address,
+for example the `https://` one.
+
 ## When the server is away
 
 The agent keeps its rounds in memory and delivers them when the server answers again. They arrive marked as late: they
 fill the graph and raise no alarms after the fact. Rounds older than `agent.buffer_hours` are dropped; a restart of
 the agent drops what it holds.
+
+The server checks the time of every round itself. It drops rounds older than the buffer can hold and rounds of checks
+that are switched off, raises no alarm for a round older than `agent.push_seconds` plus
+`agent.offline_after_seconds` plus the allowed clock difference, and keeps `agent.max_problem_characters` characters
+of the reason an agent gives.
 
 When the server hears nothing from an agent for `agent.offline_after_seconds`, the path shows **Offline** and the
 notification channels get one message, `Path Office is offline`, and another when the agent is back. An agent that

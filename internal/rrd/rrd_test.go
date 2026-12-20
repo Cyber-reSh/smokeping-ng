@@ -251,3 +251,23 @@ func TestReadFindsTheLayoutOfOtherMachineTypes(t *testing.T) {
 		}
 	}
 }
+
+// A step and a number of steps per row whose product does not fit into 64 bits must not end in a division by zero.
+func TestReadRefusesStepsThatOverflow(t *testing.T) {
+	l := layout{binary.LittleEndian, 8, 8}
+	o := l.offsets()
+	for name, c := range map[string]struct{ step, pdp uint64 }{
+		"product wraps to zero": {1 << 32, 1 << 32},
+		"huge step":             {1 << 62, 4},
+		"huge row":              {300, 1 << 62},
+	} {
+		b := mustRead(t)
+		dsCnt := int(binary.LittleEndian.Uint64(b[o.dsCnt:]))
+		binary.LittleEndian.PutUint64(b[o.pdpStep:], c.step)
+		binary.LittleEndian.PutUint64(b[o.headerSize+dsCnt*o.dsDefSize+o.rraPdp:], c.pdp)
+		_, err := Read(bytes.NewReader(b), int64(len(b)), name+".rrd")
+		if err == nil || !strings.Contains(err.Error(), "numbers that make no sense") {
+			t.Errorf("%s: error %v, want the file refused with the reason", name, err)
+		}
+	}
+}

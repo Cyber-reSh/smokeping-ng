@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -73,6 +74,7 @@ type server struct {
 	Deps
 	setupDone atomic.Bool
 	actions   *actionLimiter // tests, traces and port searches per account
+	proxyNote sync.Once      // the hint about an ignored X-Forwarded-For is said once
 }
 
 // knownPaths lists the shapes of the API paths, so that a wrong method can be told from an unknown path.
@@ -223,16 +225,18 @@ func (s *server) setupGate(next http.Handler) http.Handler {
 	})
 }
 
-// requireJSON refuses API requests with a body that is not JSON. Together with SameSite cookies this keeps
-// forms on other sites from changing anything. The upload of an RRD file is the one exception: it carries the file
-// itself as application/octet-stream, which a form on another site cannot send either.
+// requireJSON refuses API requests that change something and do not carry the JSON content type, with or without
+// a body. A form on another site, a neighbouring subdomain included, cannot send that type, and a script there
+// would need the permission of this server, which it never gives. DELETE needs that permission anyway. The upload
+// of an RRD file is the one exception: it carries the file itself as application/octet-stream, which a form
+// cannot send either.
 func (s *server) requireJSON(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/api/") && (r.Method == http.MethodPost || r.Method == http.MethodPut || r.Method == http.MethodPatch) &&
-			r.ContentLength != 0 && !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") &&
+			!strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") &&
 			!(r.URL.Path == "/api/v1/imports/rrd" && strings.HasPrefix(r.Header.Get("Content-Type"), "application/octet-stream")) {
 			writeError(w, r, apperr.New("unsupported_media_type", "The request must be sent as JSON.",
-				"Send the header Content-Type: application/json and a JSON body."))
+				"Send the header Content-Type: application/json, also when the request has no body."))
 			return
 		}
 		next.ServeHTTP(w, r)

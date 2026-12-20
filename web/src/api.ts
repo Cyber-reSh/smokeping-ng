@@ -407,7 +407,9 @@ export function onUnauthenticated(fn: Listener): () => void {
 
 async function request<T>(method: string, path: string, body?: unknown, timeoutMs?: number): Promise<T> {
   const controller = new AbortController()
-  // A file is sent as it is; everything else is JSON.
+  // A file is sent as it is; everything else is JSON. The server asks for the type on every change, also on one
+  // without a body, which keeps forms of other sites out.
+  const changes = method === 'POST' || method === 'PUT' || method === 'PATCH'
   const upload = typeof Blob !== 'undefined' && body instanceof Blob
   const timer = setTimeout(() => controller.abort(), timeoutMs ?? (upload ? UPLOAD_TIMEOUT_MS : REQUEST_TIMEOUT_MS))
   let resp: Response
@@ -415,7 +417,7 @@ async function request<T>(method: string, path: string, body?: unknown, timeoutM
     resp = await fetch(path, {
       method,
       credentials: 'same-origin',
-      headers: body === undefined ? undefined : { 'Content-Type': upload ? 'application/octet-stream' : 'application/json' },
+      headers: body === undefined && !changes ? undefined : { 'Content-Type': upload ? 'application/octet-stream' : 'application/json' },
       body: body === undefined ? undefined : upload ? (body as Blob) : JSON.stringify(body),
       signal: controller.signal,
     })

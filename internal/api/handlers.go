@@ -33,7 +33,7 @@ func (s *server) setup(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
-	client := clientAddress(r, s.Settings.Current().List("server.trusted_proxies"))
+	client := s.clientAddress(r)
 	if err := s.Auth.CheckAddress(client); err != nil {
 		writeError(w, r, err)
 		return
@@ -67,7 +67,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	// Failed attempts count per client address as well, so that one address cannot keep guessing while the
 	// administrator still gets in from elsewhere.
-	client := clientAddress(r, s.Settings.Current().List("server.trusted_proxies"))
+	client := s.clientAddress(r)
 	if err := s.Auth.CheckAddress(client); err != nil {
 		writeError(w, r, err)
 		return
@@ -196,6 +196,9 @@ func (s *server) createTarget(w http.ResponseWriter, r *http.Request, _ auth.Use
 	case store.KindFolder:
 	case store.KindHost:
 		host, err := detect.Normalize(req.Address)
+		if err == nil {
+			err = s.addressAllowed(host)
+		}
 		if err != nil {
 			writeError(w, r, err)
 			return
@@ -262,6 +265,13 @@ func (s *server) createTarget(w http.ResponseWriter, r *http.Request, _ auth.Use
 	writeJSON(w, http.StatusCreated, map[string]any{"target": created, "checks": made})
 }
 
+// addressAllowed refuses a host the settings target.allowed_networks and target.denied_networks forbid, for every way
+// to make a host. A name passes here and is judged when it is measured.
+func (s *server) addressAllowed(host string) error {
+	v := s.Settings.Current()
+	return detect.AddressRefusal(host, v.List("target.allowed_networks"), v.List("target.denied_networks"))
+}
+
 // inheritedLabels returns kind and label of every check a new host receives from its folders.
 func (s *server) inheritedLabels(ctx context.Context, host store.Target) (map[string]bool, error) {
 	checks, err := s.Store.ListChecksForTarget(ctx, host.ID)
@@ -302,6 +312,9 @@ func (s *server) cloneTarget(w http.ResponseWriter, r *http.Request, _ auth.User
 		return
 	}
 	address, err := detect.Normalize(req.Address)
+	if err == nil {
+		err = s.addressAllowed(address)
+	}
 	if err != nil {
 		writeError(w, r, err)
 		return
