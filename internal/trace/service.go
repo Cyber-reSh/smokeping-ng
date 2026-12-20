@@ -204,6 +204,10 @@ func (s *Service) alarmTrace(ev store.AlertEvent, path store.Path, done chan str
 		return
 	}
 	defer s.release()
+	if limit := s.values().Duration("trace.queue_max_seconds"); s.now().Sub(ev.At) > limit {
+		s.log.Info("A path trace for an alarm was left out because it had waited too long.", "target", ev.TargetName)
+		return
+	}
 	if _, err := s.measure(s.root, ev.TargetID, path, SourceAlarm, ev.ID); err != nil && s.root.Err() == nil {
 		s.log.Warn("The path to a host could not be measured for an alarm.", "target", ev.TargetName, "problem", err.Error())
 	}

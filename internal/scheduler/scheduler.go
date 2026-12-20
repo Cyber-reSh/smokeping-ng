@@ -33,6 +33,8 @@ type Observer interface {
 // After a pause (the machine slept, the clock jumped, a round took longer than the step) the scheduler
 // continues with the next slot. Missed rounds stay a gap in the graph and are never made up in a burst.
 type Scheduler struct {
+	reloadMu sync.Mutex
+
 	st     *store.Store
 	probes map[string]probe.Probe
 	clock  Clock
@@ -165,6 +167,18 @@ func (s *Scheduler) setErr(checkID int64, msg string) {
 	s.lastErr[checkID] = msg
 }
 
+// reportProblem remembers why a check could not run and writes it to the log when it is new. A check that stays
+// broken would otherwise write the same line every round.
+func (s *Scheduler) reportProblem(id int64, address, problem string) {
+	s.mu.Lock()
+	known := s.lastErr[id] == problem
+	s.lastErr[id] = problem
+	s.mu.Unlock()
+	if !known {
+		s.log.Warn("check could not run", "check", id, "address", address, "problem", problem)
+	}
+}
+
 // Run starts all checks, the writer and the maintenance loop and blocks until ctx is cancelled.
 // Rounds that are finished when the checks stop are still saved before Run returns.
 func (s *Scheduler) Run(ctx context.Context) error {
@@ -174,9 +188,10 @@ func (s *Scheduler) Run(ctx context.Context) error {
 	s.writeQueue = make(chan store.Round, s.vals.Int("store.write_queue_rounds"))
 	s.writerStop = make(chan struct{})
 	batch := s.vals.Int("store.write_batch_rounds")
+	retries, wait := s.vals.Int("store.write_retries"), s.vals.Duration("store.write_retry_wait_ms")
 	s.mu.Unlock()
 	s.writerWG.Add(1)
-	go s.writer(s.writeQueue, s.writerStop, batch)
+	go s.writer(s.writeQueue, s.writerStop, batch, retries, wait)
 
 	if err := s.Reload(ctx); err != nil {
 		return err
@@ -198,16 +213,23 @@ func (s *Scheduler) Run(ctx context.Context) error {
 
 // writer saves the finished rounds. It takes everything that has queued up while the previous transaction
 // ran, up to batch rounds, and writes it in one step: a single round is saved at once, and the steps grow
-// by themselves when many checks finish together. After stop it saves what is left and ends.
-func (s *Scheduler) writer(queue <-chan store.Round, stop <-chan struct{}, batch int) {
+// by themselves when many checks finish together. A write that fails, for example while the database is busy,
+// is tried again. After stop it saves what is left and ends.
+func (s *Scheduler) writer(queue <-chan store.Round, stop <-chan struct{}, batch, retries int, wait time.Duration) {
 	defer s.writerWG.Done()
 	rounds := make([]store.Round, 0, batch)
 	flush := func() {
 		if len(rounds) == 0 {
 			return
 		}
-		if err := s.st.AppendRounds(context.Background(), rounds); err != nil {
-			s.log.Error("rounds could not be saved", "rounds", len(rounds), "problem", err.Error())
+		err := s.st.AppendRounds(context.Background(), rounds)
+		for try := 0; err != nil && try < retries; try++ {
+			time.Sleep(wait)
+			err = s.st.AppendRounds(context.Background(), rounds)
+		}
+		if err != nil {
+			s.log.Error("rounds could not be saved and are lost; check the disk space and whether another program holds the database",
+				"rounds", len(rounds), "problem", err.Error())
 		}
 		rounds = rounds[:0]
 	}
@@ -241,6 +263,9 @@ func (s *Scheduler) writer(queue <-chan store.Round, stop <-chan struct{}, batch
 
 // Reload reads the checks again: new ones start, removed or disabled ones stop and changed ones restart.
 func (s *Scheduler) Reload(ctx context.Context) error {
+	// One reload at a time: the one that started later reads the newer data and has to be applied last.
+	s.reloadMu.Lock()
+	defer s.reloadMu.Unlock()
 	checks, err := s.st.ListChecks(ctx)
 	if err != nil {
 		return err
@@ -592,8 +617,7 @@ func (s *Scheduler) measure(ctx context.Context, id int64, sp spec, slot time.Ti
 	opts, err := s.options(sp.kind, sp.address, parseSettings(sp.settings), sp.source)
 	if err != nil {
 		// A check that cannot be set up says nothing about the target: leave a gap and say why.
-		s.setErr(id, err.Error())
-		s.log.Warn("check could not run", "check", id, "address", sp.address, "problem", err.Error())
+		s.reportProblem(id, sp.address, err.Error())
 		return
 	}
 	if err := s.charge(ctx, sp.kind, sp.address, opts); err != nil {
@@ -625,8 +649,7 @@ func (s *Scheduler) measure(ctx context.Context, id int64, sp spec, slot time.Ti
 		res = probe.Result{Sent: opts.Count}
 	default:
 		// A local problem (for example a forbidden socket) says nothing about the target: leave a gap.
-		s.setErr(id, err.Error())
-		s.log.Warn("check could not run", "check", id, "address", sp.address, "problem", err.Error())
+		s.reportProblem(id, sp.address, err.Error())
 		return
 	}
 
@@ -665,7 +688,7 @@ func (s *Scheduler) maintenance(ctx context.Context) {
 			s.log.Error("condensing skipped", "problem", err.Error())
 			continue
 		}
-		if err := s.st.Consolidate(ctx, s.clock.Now(), levels, v.Int("retention.raw_days")); err != nil && ctx.Err() == nil {
+		if err := s.st.Consolidate(ctx, s.clock.Now(), levels, v.Int("retention.raw_days"), v.Duration("retention.late_rounds_minutes")); err != nil && ctx.Err() == nil {
 			s.log.Error("condensing failed", "problem", err.Error())
 		}
 		if s.obs != nil {

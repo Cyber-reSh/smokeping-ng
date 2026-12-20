@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"net/url"
 	"strconv"
+	"strings"
 
 	"github.com/brightcolor/spng/internal/apperr"
 	"github.com/brightcolor/spng/internal/config"
@@ -126,6 +128,7 @@ func Suggest(ctx context.Context, input string, r Resolver, p probe.Probe, ports
 	if len(open) > 0 {
 		s.Reachable = true
 	}
+	s.Checks = withTypedURL(s.Checks, input, step, host, vals)
 	if pingFailed {
 		if len(open) > 0 {
 			s.Notes = append(s.Notes, "The host does not answer pings, but "+portsOpen(open)+".")
@@ -135,6 +138,43 @@ func Suggest(ctx context.Context, input string, r Resolver, p probe.Probe, ports
 		}
 	}
 	return s, nil
+}
+
+// withTypedURL lets a pasted web address shape the proposals: its scheme, port and path belong to the check the
+// person means, whether or not the port scan found that port.
+func withTypedURL(checks []CheckProposal, input string, step int, host string, vals config.Values) []CheckProposal {
+	u, err := url.Parse(strings.TrimSpace(input))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+		return checks
+	}
+	port := 443
+	if u.Scheme == "http" {
+		port = 80
+	}
+	if typed := u.Port(); typed != "" {
+		n, err := strconv.Atoi(typed)
+		if err != nil || n < 1 || n > 65535 {
+			return checks
+		}
+		port = n
+	}
+	settings := map[string]any{"scheme": u.Scheme, "port": port}
+	path := u.EscapedPath()
+	if u.RawQuery != "" {
+		path += "?" + u.RawQuery
+	}
+	if path != "" && path != "/" {
+		settings["path"] = path
+	}
+	typed := CheckProposal{Kind: "http", StepSeconds: step, Count: vals.Int("probe.http.count"), Settings: settings,
+		Label: config.CheckLabel("http", settings, host)}
+	for i, c := range checks {
+		if c.Kind == "http" && c.Settings["scheme"] == u.Scheme && c.Settings["port"] == port {
+			checks[i] = typed
+			return checks
+		}
+	}
+	return append(checks, typed)
 }
 
 // proposalFor makes the check that fits an open port.

@@ -185,7 +185,7 @@ not pause the check.
 
 **Credentials.** The password is encrypted with the key file before it is saved, like the headers of an HTTP check
 (see below). The interface and the API show it as `••••••`; sending the masked value back keeps the saved password,
-and a clone keeps it too. The password and the token go only to the host of the check: a JMAP redirect or an
+and a clone keeps it too. The password and the token go only to the host and port of the check: a JMAP redirect or an
 `apiUrl` on another host is not followed, and the row of the check says why. Texts of the server in a note are cut to
 200 characters, with the password masked.
 

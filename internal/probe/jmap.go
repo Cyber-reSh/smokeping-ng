@@ -119,7 +119,8 @@ func (s *jmapSession) authorization() string {
 }
 
 // pin points u at the address of the check and returns the Host header to send. It reports false when u names
-// another host than the one of the check (or its server name), which must not get the credentials.
+// another host than the one of the check (or its server name) or another port than the check: whatever answers
+// there must not get the credentials.
 func (s *jmapSession) pin(u *url.URL) (string, bool) {
 	hostname, header := u.Hostname(), ""
 	switch {
@@ -135,6 +136,9 @@ func (s *jmapSession) pin(u *url.URL) (string, bool) {
 	port := u.Port()
 	if port == "" {
 		port = "443"
+	}
+	if port != strconv.Itoa(s.m.Port) {
+		return "", false
 	}
 	u.Host = net.JoinHostPort(s.address, port)
 	return header, true
@@ -157,8 +161,8 @@ func (s *jmapSession) signIn(ctx context.Context) (a attempt) {
 		header, ok := s.pin(next.URL)
 		if !ok {
 			return apperr.New("redirect_to_other_host",
-				fmt.Sprintf("The server redirected to another host (%s). The check sends the password only to the host of the check.", next.URL.Hostname()),
-				"Enter that host in the check.")
+				fmt.Sprintf("The server redirected to another host or port (%s). The check sends the password only to the host and port of the check.", next.URL.Host),
+				"Enter that host and port in the check.")
 		}
 		if header != "" {
 			next.Host = header
