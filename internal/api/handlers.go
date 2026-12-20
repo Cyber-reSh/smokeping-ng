@@ -723,13 +723,18 @@ func probeView(c store.Check, vals config.Values, step int, address string) map[
 // ---- settings ----
 
 func (s *server) listSettings(w http.ResponseWriter, _ *http.Request, _ auth.User) {
-	writeJSON(w, http.StatusOK, map[string]any{"settings": s.Settings.Items(), "problems": s.Settings.Problems()})
+	items := s.Settings.Items()
+	views := make([]settingView, 0, len(items))
+	for _, it := range items {
+		views = append(views, viewSetting(it))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"settings": views, "problems": s.Settings.Problems()})
 }
 
 func (s *server) itemFor(key string) (any, bool) {
 	for _, it := range s.Settings.Items() {
 		if it.Key == key {
-			return it, true
+			return viewSetting(it), true
 		}
 	}
 	return nil, false

@@ -25,6 +25,11 @@ The source address of a path replaces the source address of every check that mea
 Server. In a Docker container with bridge networking the address of the host does not belong to the container:
 leave the field empty there, and the packets leave over the host.
 
+Since version @@VERSION@@, saving a source address that no network interface of this machine has, on a path, on a check
+or in a setting `probe.<kind>.source_address`, succeeds and shows a warning at that place. Measurements from such an
+address fail. The address is saved because an interface can be down for a while; the warning disappears as soon as the
+machine has the address.
+
 The path **Server** belongs to Smokeping-ng. It can be renamed and given a source address, and it cannot be deleted.
 Deleting another path (menu **⋯** of its row, **Delete**) deletes its measurements; when checks still measure over
 it, the interface names how many and asks to type the name of the path first. Over the API the deletion then needs `?confirm=true`.
@@ -92,7 +97,8 @@ or in `/etc/network/interfaces` with `post-up`). Smokeping-ng in Docker needs th
 
 ## API
 
-All paths need a signed-in session.
+All paths need a signed-in session. A path, a check and a setting with a source address that this machine does not
+have carry `"warning": {"message": "...", "hint": "..."}` in every answer that holds them.
 
 | Method and path | What it does |
 |---|---|

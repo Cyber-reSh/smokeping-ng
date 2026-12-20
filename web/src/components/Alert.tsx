@@ -1,4 +1,4 @@
-import { ApiError } from '../api'
+import type { Notice } from '../api'
 import { cn } from '../ui/Button'
 import { Icon } from './Icon'
 
@@ -8,11 +8,13 @@ const STYLE = {
   info: 'border-brand/30 bg-brand-soft text-brand',
 } as const
 
-/** Shows what went wrong and what to do next. Accepts an ApiError or plain text. */
+const isNotice = (x: unknown): x is Notice => typeof x === 'object' && x !== null && 'message' in x && 'hint' in x
+
+/** Shows what went wrong and what to do next. Accepts an ApiError, a warning of the server or plain text. */
 export function Alert({ error, kind = 'error' }: { error: unknown; kind?: 'error' | 'warning' | 'info' }) {
   if (!error) return null
-  const message = error instanceof ApiError ? error.message : error instanceof Error ? error.message : String(error)
-  const hint = error instanceof ApiError ? error.hint : ''
+  const message = isNotice(error) || error instanceof Error ? error.message : String(error)
+  const hint = isNotice(error) ? error.hint : ''
   return (
     <div class={cn('flex gap-2.5 rounded-lg border px-3 py-2.5 text-[13px]', STYLE[kind])} role={kind === 'error' ? 'alert' : 'status'}>
       <Icon name={kind === 'info' ? 'info' : 'alert'} class="mt-0.5 size-4 shrink-0" />

@@ -164,6 +164,7 @@ export function CheckCard({ check, target, from, to, selected, certWarnDays, onS
           </>
         )}
       </div>
+      {check.warning && <div class="md:col-span-full"><Alert error={check.warning} kind="warning" /></div>}
       {error ? <div class="md:col-span-full"><Alert error={error} /></div> : null}
     </article>
   )
