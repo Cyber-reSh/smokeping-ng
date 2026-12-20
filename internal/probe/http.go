@@ -41,7 +41,7 @@ func (httpProbe) Run(ctx context.Context, address string, o Options) (Result, er
 	if req == nil {
 		return Result{}, apperr.New("no_http_request", "The HTTP check has no request to send.", "Open the check and save it again.")
 	}
-	if err := checkSourceAddress(o.SourceAddress); err != nil {
+	if err := CheckSourceAddress(o.SourceAddress); err != nil {
 		return Result{}, err
 	}
 	dialer, err := GuardedDialer(o.Guard, o.IPVersion, o.SourceAddress, o.Timeout)

@@ -524,3 +524,25 @@ func TestFakeReturnsResultAndCountsCalls(t *testing.T) {
 		t.Fatalf("the fake returns its error: %v", err)
 	}
 }
+
+// A source address of another machine cannot be bound. The message names that address as the cause.
+func TestTraceNamesAForeignSourceAddress(t *testing.T) {
+	tr, _ := tracerFor(newFakeNet(), &fakeResolver{})
+	tr.dial = func(int, net.IP) (rawConn, error) {
+		return nil, errors.New("listen ip4:icmp 192.0.2.99: bind: cannot assign requested address")
+	}
+	o := testOptions()
+	var ae *apperr.Error
+
+	o.SourceAddress = "192.0.2.99"
+	_, err := tr.Trace(context.Background(), "192.0.2.10", o)
+	if !errors.As(err, &ae) || ae.Code != "source_address_unusable" || !strings.Contains(ae.Message, "192.0.2.99") {
+		t.Fatalf("a foreign source address is named as the cause, got %v", err)
+	}
+
+	o.SourceAddress = ""
+	_, err = tr.Trace(context.Background(), "192.0.2.10", o)
+	if !errors.As(err, &ae) || ae.Code != "trace_socket_failed" {
+		t.Fatalf("without a source address the socket problem stays, got %v", err)
+	}
+}

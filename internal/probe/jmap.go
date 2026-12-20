@@ -49,7 +49,7 @@ func (p *jmapProbe) Run(ctx context.Context, address string, o Options) (Result,
 	if m.Auth != "basic" && m.Auth != "bearer" {
 		return Result{}, apperr.New("invalid_setting", "The JMAP check has no valid sign-in method.", "Choose basic or bearer in the check.")
 	}
-	if err := checkSourceAddress(o.SourceAddress); err != nil {
+	if err := CheckSourceAddress(o.SourceAddress); err != nil {
 		return Result{}, err
 	}
 	dialer, err := GuardedDialer(o.Guard, o.IPVersion, o.SourceAddress, o.Timeout)

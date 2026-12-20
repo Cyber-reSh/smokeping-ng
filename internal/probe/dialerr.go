@@ -19,9 +19,9 @@ func isUnresolvable(err error) bool {
 	return errors.As(err, &dnsErr)
 }
 
-// checkSourceAddress refuses a source address that does not belong to this machine. Such a round cannot be run at
+// CheckSourceAddress refuses a source address that does not belong to this machine. Such a round cannot be run at
 // all, so the caller reports it as a problem of this machine (a gap in the graph), not as a lost round.
-func checkSourceAddress(source string) error {
+func CheckSourceAddress(source string) error {
 	if source == "" {
 		return nil
 	}
@@ -40,7 +40,7 @@ func checkSourceAddress(source string) error {
 		}
 	}
 	return apperr.New("source_address_unusable", fmt.Sprintf("The source address %s does not belong to this machine.", source),
-		"Choose an address of this machine in the check or in the setting for the source address, or leave it empty.")
+		"Clear the source address of the path, the check or the setting, or enter an address of this machine. A Docker container with bridge networking does not own the address of its host.")
 }
 
 // describeDialError says in words why a connection was not made.

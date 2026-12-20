@@ -184,6 +184,10 @@ func (t *rawTracer) Trace(ctx context.Context, address string, o Options) (Resul
 	}
 	conn, err := t.dial(familyOf(dst), source)
 	if err != nil {
+		// A socket cannot be bound to the address of another machine; that address is then the cause to name.
+		if foreign := probe.CheckSourceAddress(o.SourceAddress); foreign != nil {
+			return Result{}, foreign
+		}
 		return Result{}, socketFailed(err)
 	}
 	defer conn.Close()

@@ -60,7 +60,7 @@ func (p *imapProbe) Run(ctx context.Context, address string, o Options) (Result,
 	if m.TLS != "implicit" && m.TLS != "starttls" {
 		return Result{}, apperr.New("invalid_setting", "The IMAP check has no valid TLS mode.", "Choose implicit or starttls in the check.")
 	}
-	if err := checkSourceAddress(o.SourceAddress); err != nil {
+	if err := CheckSourceAddress(o.SourceAddress); err != nil {
 		return Result{}, err
 	}
 	dialer, err := GuardedDialer(o.Guard, o.IPVersion, o.SourceAddress, o.Timeout)

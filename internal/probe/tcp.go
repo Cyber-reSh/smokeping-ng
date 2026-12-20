@@ -24,7 +24,7 @@ func (tcpProbe) Run(ctx context.Context, address string, o Options) (Result, err
 	if o.Port < 1 || o.Port > 65535 {
 		return Result{}, apperr.New("invalid_port", "The TCP check has no valid port.", "Use a port from 1 to 65535.")
 	}
-	if err := checkSourceAddress(o.SourceAddress); err != nil {
+	if err := CheckSourceAddress(o.SourceAddress); err != nil {
 		return Result{}, err
 	}
 	d, err := GuardedDialer(o.Guard, o.IPVersion, o.SourceAddress, o.Timeout)

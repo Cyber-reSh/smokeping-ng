@@ -308,7 +308,7 @@ func (s *Scheduler) Reload(ctx context.Context) error {
 		}
 		// A check measures from the server when its selection holds the path Server; a path row measures with
 		// the kind, settings and step of its check and the source address of its path. Agents measure their own.
-		own, source := c, ""
+		own, source := c, pathByID[store.ServerPathID].SourceAddress
 		if c.ParentID != 0 {
 			parent, ok := byID[c.ParentID]
 			path, known := pathByID[c.PathID]

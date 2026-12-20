@@ -21,7 +21,9 @@ of this server; **Agent at another place** adds an agent, see [agents](agents.md
 
 A path with a source address sends its packets from that address. The operating system decides which uplink carries
 them, so it has to route that address over the uplink that owns it; see [Routing per uplink](#routing-per-uplink).
-The source address of a path replaces the source address of every check that measures over it.
+The source address of a path replaces the source address of every check that measures over it, also on the path
+Server. In a Docker container with bridge networking the address of the host does not belong to the container:
+leave the field empty there, and the packets leave over the host.
 
 The path **Server** belongs to Smokeping-ng. It can be renamed and given a source address, and it cannot be deleted.
 Deleting another path (menu **⋯** of its row, **Delete**) deletes its measurements; when checks still measure over

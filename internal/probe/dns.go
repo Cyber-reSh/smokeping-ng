@@ -53,7 +53,7 @@ func (dnsProbe) Run(ctx context.Context, address string, o Options) (Result, err
 	if err != nil {
 		return Result{}, err
 	}
-	if err := checkSourceAddress(o.SourceAddress); err != nil {
+	if err := CheckSourceAddress(o.SourceAddress); err != nil {
 		return Result{}, err
 	}
 	base, err := GuardedDialer(o.Guard, o.IPVersion, o.SourceAddress, o.Timeout)
