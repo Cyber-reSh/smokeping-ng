@@ -56,7 +56,7 @@ its own color on shared axes, so that a slow link and a fast one can be read aga
   as on a host page. The smoke is left out, because the bands of several hosts would hide each other.
 - **Hover.** The tooltip lists the value of every visible host at the time under the pointer.
 
-Screenshot with four hosts and the tooltip: [compare-dark.jpg](acceptance/compare-dark.jpg).
+Screenshot with four hosts and the tooltip: [compare-dark.jpg](https://github.com/brightcolor/spng/blob/main/docs/acceptance/compare-dark.jpg).
 
 The link carries the hosts by their public IDs: `/compare?hosts=h7k2m9qx4t,b3n8r2s6wa&range=30h&scale=log`. Hosts
 that do not exist any more are left out

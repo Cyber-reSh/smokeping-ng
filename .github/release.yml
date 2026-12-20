@@ -1,0 +1,11 @@
+# Categories of the release notes GitHub writes for a release.
+changelog:
+  categories:
+    - title: Breaking changes
+      labels: [major]
+    - title: New
+      labels: [minor]
+    - title: Dependencies
+      labels: [dependencies]
+    - title: Fixes and maintenance
+      labels: ["*"]

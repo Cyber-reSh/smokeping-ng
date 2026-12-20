@@ -1,0 +1,136 @@
+# Changelog
+
+Every release with the pull request that made it. Longer notes are on the
+[releases page](https://github.com/brightcolor/spng/releases). CI adds the entry when a pull request is merged.
+
+## 0.27.1 (2026-12-20)
+
+- Link the legal notice on the project page ([#88](https://github.com/brightcolor/spng/pull/88))
+
+## 0.27.0 (2026-12-20)
+
+- Project page on spng.dev, package source at spng.dev/opnsense ([#87](https://github.com/brightcolor/spng/pull/87))
+
+## 0.26.1 (2026-12-19)
+
+- Repository moved to brightcolor/spng: update every address ([#86](https://github.com/brightcolor/spng/pull/86))
+
+## 0.26.0 (2026-12-19)
+
+- Short public IDs in page addresses instead of numbers ([#84](https://github.com/brightcolor/spng/pull/84))
+
+## 0.25.0 (2026-12-17)
+
+- Two-step sign-in with an authenticator app (TOTP) ([#78](https://github.com/brightcolor/spng/pull/78))
+
+## 0.24.0 (2026-12-16)
+
+- Limits against misuse: denied networks, load per address, check and test limits ([#77](https://github.com/brightcolor/spng/pull/77))
+
+## 0.23.0 (2026-12-16)
+
+- IMAP and JMAP sign-in checks ([#75](https://github.com/brightcolor/spng/pull/75))
+
+## 0.22.1 (2026-12-16)
+
+- Security fixes: install folder modes, agent trace guard, sign-in limits ([#73](https://github.com/brightcolor/spng/pull/73))
+
+## 0.22.0 (2026-12-16)
+
+- Interface rebuilt on Tailwind with shadcn-style components ([#57](https://github.com/brightcolor/spng/pull/57))
+
+## 0.21.2 (2026-12-16)
+
+- Repository presentation: new README, screenshot, social preview, issue and PR templates ([#42](https://github.com/brightcolor/spng/pull/42))
+
+## 0.21.1 (2026-12-16)
+
+- OPNsense plugin: start returns at once, log from the daily files ([#41](https://github.com/brightcolor/spng/pull/41))
+
+## 0.21.0 (2026-12-16)
+
+- OPNsense plugin os-spng-agent with signed package source ([#40](https://github.com/brightcolor/spng/pull/40))
+
+## 0.20.0 (2026-12-16)
+
+- Create folders in the interface and order folders and hosts freely ([#38](https://github.com/brightcolor/spng/pull/38))
+
+## 0.19.0 (2026-12-16)
+
+- Redesign: calm operator console with sidebar ([#37](https://github.com/brightcolor/spng/pull/37))
+
+## 0.18.0 (2026-12-16)
+
+- States from loss and round-trip time, overviews with graphs ([#36](https://github.com/brightcolor/spng/pull/36))
+
+## 0.17.0 (2026-12-16)
+
+- Agents: measure from other places ([#34](https://github.com/brightcolor/spng/pull/34))
+
+## 0.16.0 (2026-12-16)
+
+- Let folders hand checks and paths to their hosts ([#31](https://github.com/brightcolor/spng/pull/31))
+
+## 0.15.0 (2026-12-16)
+
+- Measure a host over several paths ([#27](https://github.com/brightcolor/spng/pull/27))
+
+## 0.14.0 (2026-12-16)
+
+- Clone hosts and checks ([#26](https://github.com/brightcolor/spng/pull/26))
+
+## 0.13.0 (2026-12-15)
+
+- Add TCP, HTTP and DNS checks ([#25](https://github.com/brightcolor/spng/pull/25))
+
+## 0.12.0 (2026-12-15)
+
+- Trace the path to a host on alarm and on demand ([#20](https://github.com/brightcolor/spng/pull/20))
+
+## 0.11.0 (2026-12-14)
+
+- Import the old measurements of SmokePing from its RRD files ([#19](https://github.com/brightcolor/spng/pull/19))
+
+## 0.10.0 (2026-12-14)
+
+- Group notifications when many alarms start or end together ([#12](https://github.com/brightcolor/spng/pull/12))
+
+## 0.9.0 (2026-12-14)
+
+- Set pings per round, packet size, IP version and source address per host ([#11](https://github.com/brightcolor/spng/pull/11))
+
+## 0.8.0 (2026-12-14)
+
+- Import many hosts from a list or a SmokePing configuration ([#10](https://github.com/brightcolor/spng/pull/10))
+
+## 0.7.0 (2026-12-14)
+
+- Compare several hosts in one graph ([#9](https://github.com/brightcolor/spng/pull/9))
+
+## 0.6.0 (2026-12-14)
+
+- Graph: SmokePing-style legend and tools for ranges, zoom, scale and export ([#8](https://github.com/brightcolor/spng/pull/8))
+
+## 0.5.0 (2026-12-14)
+
+- Notifications: ntfy, Telegram, Mattermost, email, webhooks and more ([#7](https://github.com/brightcolor/spng/pull/7))
+
+## 0.4.0 (2026-12-14)
+
+- Alert rules for ping checks ([#6](https://github.com/brightcolor/spng/pull/6))
+
+## 0.3.0 (2026-12-14)
+
+- Measure many more checks: shared ping socket, batched writes, name cache ([#5](https://github.com/brightcolor/spng/pull/5))
+
+## 0.2.0 (2026-12-14)
+
+- Warn when measuring falls behind ([#4](https://github.com/brightcolor/spng/pull/4))
+
+## 0.1.1 (2026-12-14)
+
+- Docker: cross-compile for arm64 instead of emulating it ([#3](https://github.com/brightcolor/spng/pull/3))
+
+## 0.1.0 (2026-12-14)
+
+- Release flow: first release starts at 0.0.0 ([#2](https://github.com/brightcolor/spng/pull/2))

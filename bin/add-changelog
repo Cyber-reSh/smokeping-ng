@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Puts the entry of one release on top of the changelog.
+# Usage: bin/add-changelog <version> <date> <pull request number> <title> [file]
+set -euo pipefail
+version=$1 date=$2 number=$3 title=$4 file=${5:-CHANGELOG.md}
+entry="## $version ($date)
+
+- $title ([#$number](https://github.com/brightcolor/spng/pull/$number))
+"
+tmp=$(mktemp)
+# Everything above the first release heading is the introduction and stays on top.
+awk '/^## / { exit } { print }' "$file" > "$tmp"
+printf '%s\n' "$entry" >> "$tmp"
+awk 'found || /^## / { found = 1; print }' "$file" >> "$tmp"
+cat "$tmp" > "$file"
+rm -f "$tmp"

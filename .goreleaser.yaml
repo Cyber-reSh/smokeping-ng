@@ -36,4 +36,4 @@ release:
     name: spng
 
 changelog:
-  disable: true
+  use: github-native

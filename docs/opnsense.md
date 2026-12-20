@@ -35,7 +35,7 @@ fetch -o /usr/local/etc/pkg/repos/spng.conf https://spng.dev/opnsense/spng.conf
 pkg update -r spng
 ```
 
-The public key is also in this repository as [`packaging/opnsense/spng.pub`](../packaging/opnsense/spng.pub). Compare
+The public key is also in this repository as [`packaging/opnsense/spng.pub`](https://github.com/brightcolor/spng/blob/main/packaging/opnsense/spng.pub). Compare
 it with the one on the firewall if you want to be sure: `sha256 /usr/local/etc/pkg/keys/spng.pub` on the firewall
 and `sha256sum packaging/opnsense/spng.pub` here give the same value.
 

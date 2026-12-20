@@ -16,7 +16,7 @@ docker run -d --name spng --restart unless-stopped -p 8080:8080 -v spng-data:/da
 The image runs as an unprivileged user. The `sysctl` option lets that user send pings. `--cap-add NET_RAW` lets it
 open the raw sockets of the [path trace](traceroute.md); Docker grants that capability by default, and a container
 that drops all capabilities needs this option, otherwise the program does not start. A ready Compose file is
-[docker-compose.yml](../docker-compose.yml). The database lives in the volume at `/data`.
+[docker-compose.yml](https://github.com/brightcolor/spng/blob/main/docker-compose.yml). The database lives in the volume at `/data`.
 
 With version 0.26.1 the image moved to `ghcr.io/brightcolor/spng`. An installation that names
 `smokeping-ng` in its image line gets no new versions: change the line to the new name. The data stays as it is.
