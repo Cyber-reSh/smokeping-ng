@@ -43,7 +43,7 @@ sudo ./spng install             # asks once, then installs and starts the servic
 
 On Windows the installation lets only the system account and the administrators read the configuration and data
 folders, because they hold the database, the key file and the token of an agent. An installation made before version
-@@VERSION@@ gets these permissions when you run `spng install` (or `spng agent install`) again. A folder of your own
+0.29.0 gets these permissions when you run `spng install` (or `spng agent install`) again. A folder of your own
 choice that existed before the installation keeps its permissions; restrict it yourself.
 
 Every path, the listen address, the service name and the user can be changed with flags (`spng install --help`).
@@ -153,7 +153,7 @@ environment:
   SPNG_SERVER_TRUSTED_PROXIES: "172.18.0.0/16"
 ```
 
-The log names the sender of an ignored `X-Forwarded-For` header once after every start. Versions before @@VERSION@@
+The log names the sender of an ignored `X-Forwarded-For` header once after every start. Versions before 0.29.0
 trusted all private networks by default.
 
 `server.read_timeout_seconds`, `server.write_timeout_seconds` and `server.idle_timeout_seconds` limit how long a slow
