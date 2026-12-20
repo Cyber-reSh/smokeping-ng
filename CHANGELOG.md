@@ -3,6 +3,10 @@
 Every release with the pull request that made it. Longer notes are on the
 [releases page](https://github.com/brightcolor/spng/releases). CI adds the entry when a pull request is merged.
 
+## 0.32.0 (2026-12-20)
+
+- Tell folders and hosts apart, and find folders ([#108](https://github.com/brightcolor/spng/pull/108))
+
 ## 0.31.4 (2026-12-20)
 
 - Say when a saved source address is not on this machine ([#107](https://github.com/brightcolor/spng/pull/107))
