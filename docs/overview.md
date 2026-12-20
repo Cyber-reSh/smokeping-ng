@@ -3,8 +3,9 @@
 States from loss and round-trip time exist since version 0.18.0.
 
 Every host, check and path shows a state. The start page lists the hosts with problems first, as larger tiles, then
-the hosts that answer cleanly and those without data. Every tile shows the state, the median, the loss and a small
-graph of the chosen range. A folder page shows its hosts the same way, the worst on top.
+the folders, then the hosts that answer cleanly and those without data. Every tile shows the state, the median, the
+loss and a small graph of the chosen range. A folder page shows its subfolders first, then its hosts, the worst on
+top.
 
 ## The states
 
@@ -20,14 +21,19 @@ graph of the chosen range. A folder page shows its hosts the same way, the worst
 Each state has its own shape, so the mark reads without its color. Lists of hosts and checks show the state as a badge
 with its name, followed by the numbers: `Down` · `no answers`, or `Degraded` · `median 41 ms, 15 % loss`.
 
-A host takes the worst state of its checks and paths. A folder takes the worst state of the hosts below it.
-"What the colors mean" under the endpoints in the sidebar shows the same table in the interface.
+A host takes the worst state of its checks and paths. A folder takes the worst state of the hosts below it and shows
+it as a small mark at the corner of its folder symbol, so folders and hosts read apart in the sidebar, in the search
+and on the cards. A folder without hosts has no mark. A folder card counts its hosts in trouble and names the worst of
+them (`FOLDER_CARD_PROBLEM_NAMES` in `web/src/defaults.ts`).
+"What the colors mean" under the tree in the sidebar shows the same table in the interface.
 
 ## The interface
 
 The sidebar on the left holds the search, the pages (Overview, Compare, Paths, Alarms, Settings), buttons for a new
-endpoint, a new folder and the import, and the tree of endpoints with their marks. The field **Filter hosts** narrows
-the tree; the arrow keys move through it. On a phone the sidebar opens with the menu button; the bar at the top also
+endpoint, a new folder and the import, and the tree of hosts and folders with their marks. The filter field narrows
+the tree to the folders whose name matches, with everything inside them, and to the hosts whose name or address
+matches; the arrow keys move through it. A new endpoint or folder goes into the folder that is open, or into the
+folder of the open host. On a phone the sidebar opens with the menu button; the bar at the top also
 shows the number of active alarms.
 
 - **Search.** `Ctrl K` (or `Cmd K`) opens the search over hosts, folders, pages and actions. `?` lists all keys.

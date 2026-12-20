@@ -154,8 +154,8 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
   const match = /^\/targets\/([a-z0-9]+)\/?$/.exec(path)
   const selectedTarget = match ? targetByKey(targets, match[1]!) : undefined
   const selected = selectedTarget?.id ?? 0
-  // New items go into the folder that is open, or to the top level.
-  const selectedFolder = selected && targets.find((x) => x.id === selected)?.kind === 'folder' ? selected : 0
+  // New items go into the folder that is open or that holds the open host, else to the top level.
+  const selectedFolder = selectedTarget?.kind === 'folder' ? selectedTarget.id : selectedTarget?.parentId ?? 0
   // Puts an item dragged in the tree at its new place; a refused move shows its reason above the tree.
   const place = async (id: number, parentId: number, index: number) => {
     try {
@@ -196,7 +196,7 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
   ]
   const actions: PaletteAction[] = [
     { id: 'add', text: t('Add endpoint'), icon: 'plus', run: () => setAdd({ parentId: selectedFolder }) },
-    { id: 'folder', text: t('New folder'), icon: 'folder', run: () => setNewFolder(selectedFolder) },
+    { id: 'folder', text: t('New folder'), icon: 'folder-plus', run: () => setNewFolder(selectedFolder) },
     { id: 'import', text: t('Import many hosts'), icon: 'import', run: () => navigate('/import') },
     { id: 'theme', text: t('Switch between light and dark'), icon: 'moon', run: () => chooseTheme(document.documentElement.getAttribute('data-theme') === 'dark' || (!theme && matchMedia('(prefers-color-scheme: dark)').matches) ? 'light' : 'dark') },
     { id: 'account', text: t('Account and two-step sign-in'), icon: 'lock', run: () => navigate('/account') },
@@ -243,9 +243,9 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
           <div class="px-3">{searchButton}</div>
           <nav id="topnav" aria-label={t('Pages')} class="space-y-0.5 px-3 pt-3">{nav}</nav>
           <div class="mt-5 flex items-center gap-0.5 pl-5 pr-3">
-            <p class="flex-1 text-xs font-medium text-muted-foreground" aria-hidden="true">{t('Endpoints')}</p>
+            <p class="flex-1 text-xs font-medium text-muted-foreground" aria-hidden="true">{t('Hosts and folders')}</p>
             <button type="button" class={buttonClass('ghost', 'icon-sm', 'size-7')} aria-label={t('Add endpoint')} title={t('Add endpoint')} onClick={() => setAdd({ parentId: selectedFolder })}><Icon name="plus" /></button>
-            <button type="button" class={buttonClass('ghost', 'icon-sm', 'size-7')} aria-label={t('New folder')} title={t('New folder')} onClick={() => setNewFolder(selectedFolder)}><Icon name="folder" /></button>
+            <button type="button" class={buttonClass('ghost', 'icon-sm', 'size-7')} aria-label={t('New folder')} title={t('New folder')} onClick={() => setNewFolder(selectedFolder)}><Icon name="folder-plus" /></button>
             <a href="/import" onClick={linkClick} class={buttonClass('ghost', 'icon-sm', 'size-7')} aria-label={t('Import many hosts')} title={t('Import many hosts')}
               aria-current={path === '/import' || path === '/import/measurements' ? 'page' : undefined}><Icon name="import" /></a>
           </div>

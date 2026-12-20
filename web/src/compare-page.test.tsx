@@ -152,7 +152,7 @@ describe('ways into the comparison', () => {
     serve()
     open('/targets/1')
     render(<App />)
-    const link = await screen.findByRole('link', { name: 'Compare the hosts in this folder' })
+    const link = await screen.findByRole('link', { name: 'Compare hosts' })
     expect(link.getAttribute('href')).toBe('/compare?hosts=2,3')
   })
 

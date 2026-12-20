@@ -1,7 +1,7 @@
 import { FALLBACK_OVERVIEW_HOURS, OVERVIEW_PROBLEMS_MAX, RANGES } from '../defaults'
 import { t, tn } from '../i18n'
 import { linkClick, navigate, useSearch } from '../router'
-import { useApp } from '../state'
+import { childrenOf, useApp } from '../state'
 import { summarize, type HostState } from '../status'
 import { FolderCard, HostTiles } from '../components/Overview'
 import { Icon } from '../components/Icon'
@@ -35,7 +35,7 @@ function setParam(key: string, value: string | null) {
   navigate(`${location.pathname}${s ? `?${s}` : ''}`, true)
 }
 
-/** The start page: what needs attention now, then every host as a card, then the folders. */
+/** The start page: what needs attention now, then the folders, then every other host as a card. */
 export function Overview() {
   const app = useApp()
   const params = new URLSearchParams(useSearch())
@@ -76,7 +76,7 @@ export function Overview() {
   const problems = hosts.filter((h) => alarmed.has(h.id) || ['down', 'error', 'degraded'].includes(state.get(h.id)!))
   const fine = hosts.filter((h) => !problems.includes(h) && state.get(h.id) === 'ok')
   const quiet = hosts.filter((h) => !problems.includes(h) && state.get(h.id) !== 'ok')
-  const folders = app.targets.filter((x) => x.kind === 'folder' && x.parentId === 0)
+  const folders = childrenOf(app.targets, 0).filter((x) => x.kind === 'folder')
 
   const chips = (
     <div role="group" aria-label={t('Show hosts by state')} class="flex flex-wrap items-center gap-2">
@@ -98,6 +98,13 @@ export function Overview() {
     </div>
   )
 
+  const folderSection = folders.length > 0 && (
+    <section aria-labelledby="folders-title">
+      <SectionTitle id="folders-title">{t('Folders')}</SectionTitle>
+      <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{folders.map((f) => <FolderCard key={f.id} folder={f} />)}</ul>
+    </section>
+  )
+
   return (
     <Page>
       <PageHeader title={t('Overview')}
@@ -114,12 +121,15 @@ export function Overview() {
       <div class="space-y-8">
 
       {bucket ? (
-        <section aria-labelledby="bucket-title">
-          <SectionTitle id="bucket-title">{t(bucket.label)}</SectionTitle>
-          {inBucket(bucket).length
-            ? <HostTiles hosts={inBucket(bucket)} label={t(bucket.label)} showPath hours={hours} large={bucket.id !== 'ok'} />
-            : <p class="text-muted-foreground">{t('No host is in this state now.')}</p>}
-        </section>
+        <>
+          <section aria-labelledby="bucket-title">
+            <SectionTitle id="bucket-title">{t(bucket.label)}</SectionTitle>
+            {inBucket(bucket).length
+              ? <HostTiles hosts={inBucket(bucket)} label={t(bucket.label)} showPath hours={hours} large={bucket.id !== 'ok'} />
+              : <p class="text-muted-foreground">{t('No host is in this state now.')}</p>}
+          </section>
+          {folderSection}
+        </>
       ) : (
         <>
           <section aria-labelledby="problems-title">
@@ -136,6 +146,7 @@ export function Overview() {
               </>
             )}
           </section>
+          {folderSection}
           {fine.length > 0 && (
             <section aria-labelledby="fine-title">
               <SectionTitle id="fine-title">{t('Answer cleanly')}</SectionTitle>
@@ -149,13 +160,6 @@ export function Overview() {
             </section>
           )}
         </>
-      )}
-
-      {folders.length > 0 && (
-        <section aria-labelledby="folders-title">
-          <SectionTitle id="folders-title">{t('Folders')}</SectionTitle>
-          <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{folders.map((f) => <FolderCard key={f.id} folder={f} />)}</ul>
-        </section>
       )}
       </div>
     </Page>

@@ -40,7 +40,7 @@ export function NewFolder({ parentId, onClose }: { parentId: number; onClose: ()
       </>}>
       <div class="space-y-4">
         <Field label={t('Name')}><input class={inputClass} value={name} onInput={(e) => setName(e.currentTarget.value)} placeholder={t('for example Customers')} autofocus /></Field>
-        <Field label={t('Inside')} help={t('Drag items in the list on the left to change their order or put them into a folder.')}>
+        <Field label={t('Inside')} help={t('Drag folders and hosts in the sidebar to sort them or to put them into a folder.')}>
           <select class={inputClass} value={parent} onChange={(e) => setParent(Number(e.currentTarget.value))}>
             <option value={0}>{t('Top level')}</option>
             {folders.map((f) => <option key={f.id} value={f.id}>{pathOf(app.targets, f.id)}</option>)}

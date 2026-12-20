@@ -14,9 +14,24 @@ const TONE_PILL: Record<Tone, string> = {
 export const TONE_DOT: Record<Tone, string> = { ok: 'bg-ok-dot', warn: 'bg-warn-dot', bad: 'bg-bad-dot', none: 'bg-none-dot', neutral: 'bg-none-dot' }
 export const TONE_TEXT: Record<Tone, string> = { ok: 'text-ok', warn: 'text-warn', bad: 'text-bad', none: 'text-none', neutral: 'text-muted-foreground' }
 
-/** A state dot. It always comes with text next to it or a label, so colour never carries the state alone. */
+const TONE_BORDER: Record<Tone, string> = { ok: 'border-ok-dot', warn: 'border-warn-dot', bad: 'border-bad-dot', none: 'border-none-dot', neutral: 'border-none-dot' }
+
+/** One shape per state, so a mark reads without its colour: circle answers, triangle degraded, square down, and
+    outlines for a check that cannot run (square), a missing measurement (ring) and a switched-off check (faint ring). */
+function markShape(tone: Tone, state?: string): string {
+  if (state === 'error') return cn('rounded-[1px] border-2', TONE_BORDER[tone])
+  if (state === 'off') return cn('rounded-full border-2 opacity-60', TONE_BORDER[tone])
+  switch (tone) {
+    case 'ok': return cn('rounded-full', TONE_DOT[tone])
+    case 'warn': return cn('[clip-path:polygon(50%_0,100%_100%,0_100%)]', TONE_DOT[tone])
+    case 'bad': return cn('rounded-[1px]', TONE_DOT[tone])
+    default: return cn('rounded-full border-2', TONE_BORDER[tone])
+  }
+}
+
+/** A state mark. It always comes with text next to it or a label for screen readers. */
 export function Dot({ tone, label, class: cls, state }: { tone: Tone; label?: string; class?: string; state?: string }) {
-  return <span data-state={state} class={cn('inline-block size-2 shrink-0 rounded-full', TONE_DOT[tone], cls)} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true} />
+  return <span data-state={state} class={cn('inline-block size-[9px] shrink-0', markShape(tone, state), cls)} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true} />
 }
 
 /** A pill with a state dot and text. */

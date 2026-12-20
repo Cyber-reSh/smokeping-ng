@@ -23,8 +23,8 @@ import { Page, PageHeader, SectionTitle } from '../ui/Page'
 import { linkClick, navigate } from '../router'
 import { CloneHost } from '../components/CloneHost'
 import { TargetPaths } from '../components/TargetPaths'
-import { FolderCard, HostTiles } from '../components/Overview'
-import { StateBadge, toneOf } from '../components/Tree'
+import { FolderCard, HostTiles, folderSummary } from '../components/Overview'
+import { FolderGlyph, StateBadge, toneOf } from '../components/Tree'
 import { detailOf, hostLabel, summarize } from '../status'
 import { childrenOf, pathOf, targetKey, targetPath, useApp } from '../state'
 
@@ -59,7 +59,8 @@ function Actions({ target }: { target: Target }) {
         }
       : { title: t('Delete the host "{name}"?', { name: target.name }), body: t('Its checks, measurements and alarms go too. This cannot be undone.'), action: t('Delete host'), danger: true })
     if (!ok) return
-    try { await api.deleteTarget(target.id); await app.reload(); navigate('/'); toast(t('"{name}" is deleted.', { name: target.name }), { kind: 'ok' }) } catch (e) { fail(e) }
+    const parent = app.targets.find((x) => x.id === target.parentId)
+    try { await api.deleteTarget(target.id); await app.reload(); navigate(parent ? targetPath(parent) : '/'); toast(t('"{name}" is deleted.', { name: target.name }), { kind: 'ok' }) } catch (e) { fail(e) }
   }
   // One place up or down among the items of the same folder.
   const siblings = childrenOf(app.targets, target.parentId)
@@ -102,16 +103,20 @@ function Crumbs({ target }: { target: Target }) {
 
 function FolderView({ target }: { target: Target }) {
   const app = useApp()
-  const kids = app.targets.filter((x) => x.parentId === target.id)
+  const kids = childrenOf(app.targets, target.id)
   const folders = kids.filter((x) => x.kind === 'folder')
   const hosts = kids.filter((x) => x.kind === 'host')
   const below = hostsBelow(app.targets, target.id)
+  const inside = folderSummary(app.targets, app.checks, target.id)
   return (
     <Page>
-      <PageHeader crumbs={<Crumbs target={target} />} title={target.name}
-        description={tn(below.length, '{n} host in this folder and below', '{n} hosts in this folder and below', { n: below.length })}
+      <PageHeader crumbs={<Crumbs target={target} />} title={target.name} mark={<FolderGlyph state={inside.state} ground="bg-background" />}
+        description={<>
+          {tn(below.length, '{n} host in this folder and below', '{n} hosts in this folder and below', { n: below.length })}
+          {inside.words && <span class={inside.state ? TONE_TEXT[toneOf(inside.state)] : undefined}> · {inside.words}</span>}
+        </>}
         actions={<>
-          {below.length > 1 && <a class={buttonClass('outline')} href={`/compare?hosts=${below.slice(0, COMPARE_MAX_HOSTS).map((id) => targetKey(app.targets.find((x) => x.id === id) ?? { id })).join(',')}`} onClick={linkClick}><Icon name="compare" />{t('Compare the hosts in this folder')}</a>}
+          {below.length > 1 && <a class={buttonClass('outline')} href={`/compare?hosts=${below.slice(0, COMPARE_MAX_HOSTS).map((id) => targetKey(app.targets.find((x) => x.id === id) ?? { id })).join(',')}`} onClick={linkClick}><Icon name="compare" />{t('Compare hosts')}</a>}
           <Menu label={t('Add')} icon="plus" variant="default" text={t('Add')} align="end" items={[
             { label: t('Add endpoint here'), icon: 'plus', onSelect: () => app.openAdd(target.id) },
             { label: t('New subfolder'), icon: 'folder', onSelect: () => app.openNewFolder(target.id) },
@@ -130,16 +135,16 @@ function FolderView({ target }: { target: Target }) {
         </div>
       )}
       <div class="space-y-8">
-      {hosts.length > 0 && (
-        <section aria-labelledby="folder-hosts">
-          <SectionTitle id="folder-hosts">{t('Hosts')}</SectionTitle>
-          <HostTiles hosts={hosts} label={t('Hosts in {name}', { name: target.name })} />
-        </section>
-      )}
       {folders.length > 0 && (
         <section aria-labelledby="folder-folders">
           <SectionTitle id="folder-folders">{t('Folders')}</SectionTitle>
           <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{folders.map((f) => <FolderCard key={f.id} folder={f} />)}</ul>
+        </section>
+      )}
+      {hosts.length > 0 && (
+        <section aria-labelledby="folder-hosts">
+          <SectionTitle id="folder-hosts">{t('Hosts')}</SectionTitle>
+          <HostTiles hosts={hosts} label={t('Hosts in {name}', { name: target.name })} />
         </section>
       )}
       </div>

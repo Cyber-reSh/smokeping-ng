@@ -139,7 +139,7 @@ The interface is light first and has a complete dark theme from the same custom 
 **Key characteristics**
 - Tailwind 4 utilities on custom properties; light and dark set the same names.
 - Black primary buttons, one blue for links, focus and selection.
-- State as a coloured dot plus a word; colour never stands alone.
+- State as a mark with its own shape and colour (circle answers, triangle degraded, square down, outlines for cannot measure, no data and off) plus a word; colour never stands alone.
 - Cards with a 12px radius for hosts and folders, 6px for controls.
 - The command palette (Ctrl K) and keyboard shortcuts reach every host and page.
 
@@ -212,8 +212,11 @@ The components live in `web/src/ui/` and are built on Preact with native element
 ### Host card
 A card with the state dot, name, folder and address on the left, the median and the loss on the right in tabular figures, and the compact smoke graph below (taller for hosts that need attention). A host with a problem or an alarm gets a line with its state in words underneath.
 
+### Folder or host
+A host is a state mark and its name. A folder is the filled folder symbol with the worst state of its hosts as a mark at its corner, its name set stronger (`FolderGlyph`). The same pair appears in the sidebar, the search, the folder cards and the folder page title. A folder card sits on the sidebar ground, names the worst hosts in trouble and ends with a chevron; it never carries a graph.
+
 ### Overview
-State chips filter the hosts (`?state=`), the segmented range sets the graph span (`?range=`). Without a filter: "Problems now" as large cards, "Answer cleanly" and "No data or off" as small cards, then the folders.
+State chips filter the hosts (`?state=`), the segmented range sets the graph span (`?range=`). Without a filter: "Problems now" as large cards, then the folders, then "Answer cleanly" and "No data or off" as small cards. Folder pages list subfolders above hosts.
 
 ### Command palette
 A dialog with a combobox: hosts with their state and numbers, folders, pages and actions, ranked by word starts. Ctrl K or `/` opens it, `?` shows the keyboard shortcuts.

@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { api, type SeriesResponse, type Target } from '../api'
-import { CARD_GRAPH_POINTS } from '../defaults'
+import { api, type Check, type SeriesResponse, type Target } from '../api'
+import { CARD_GRAPH_POINTS, FOLDER_CARD_PROBLEM_NAMES } from '../defaults'
 import { estimateStepSeconds } from '../graph/math'
 import { t, tn } from '../i18n'
 import { linkClick } from '../router'
 import { pathOf, targetPath, useApp } from '../state'
+import { hostsBelow } from '../graph/compare'
 import { countBelow, detailOf, severityOf, stateName, summarize, worst, type HostState, type HostSummary } from '../status'
 import { cn } from '../ui/Button'
 import { TONE_TEXT } from '../ui/Controls'
 import { SmokeGraph } from './SmokeGraph'
-import { StateDot, toneOf } from './Tree'
+import { FolderGlyph, StateDot, toneOf } from './Tree'
+import { Icon } from './Icon'
 
 /** Loads once the element comes near the screen, so a folder with hundreds of hosts asks only for what is seen. */
 function useNearScreen<T extends Element>(): [preact.RefObject<T | null>, boolean] {
@@ -63,7 +65,8 @@ export function HostTile({ target, summary, showPath, hours, large }: { target: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [near, rowId, target.id, app.checks, hours])
   const step = main?.check.stepSeconds || app.stepSeconds
-  const text = main ? detailOf(summary.state, main.row, step) : t('No check')
+  const hasChecks = app.checks.some((c) => c.targetId === target.id)
+  const text = main ? detailOf(summary.state, main.row, step) : ''
   const alarm = app.alarms.some((a) => a.targetId === target.id)
   const status = main?.row.status
   const tone = toneOf(summary.state)
@@ -89,7 +92,7 @@ export function HostTile({ target, summary, showPath, hours, large }: { target: 
           {main
             ? <SmokeGraph compact height={large ? 'h-24' : 'h-12'} title={target.name} rangeText="" points={data?.points ?? []} loading={!loaded} from={from} to={to}
                 stepSeconds={estimateStepSeconds(data?.points ?? [], data?.bucketSeconds || step)} lossSteps={app.lossSteps} />
-            : <div class={cn('grid place-items-center rounded-md bg-muted text-xs text-muted-foreground', large ? 'h-24' : 'h-12')}>{t('No check')}</div>}
+            : <div class={cn('grid place-items-center rounded-md bg-muted text-xs text-muted-foreground', large ? 'h-24' : 'h-12')}>{hasChecks ? t('Its checks are switched off') : t('No check yet')}</div>}
         </div>
         {(summary.state !== 'ok' || alarm) && (
           <p class={cn('mt-2 flex flex-wrap items-center gap-x-2 text-xs', TONE_TEXT[tone === 'ok' ? 'bad' : tone])}>
@@ -114,22 +117,40 @@ export function HostTiles({ hosts, label, showPath, hours, large }: { hosts: Tar
   )
 }
 
-/** A folder on an overview: how many hosts below it are in which state. */
+/** What the hosts below a folder add up to: their number, the states that need a word, and the worst state. */
+export function folderSummary(targets: Target[], checks: Check[], folderId: number): { total: number; state?: HostState; words: string } {
+  const counts = countBelow(targets, checks, folderId)
+  const total = Object.values(counts).reduce((a, b) => a + b, 0)
+  const state = total ? worst((Object.keys(counts) as HostState[]).filter((k) => counts[k] > 0)) : undefined
+  const words = (['down', 'error', 'degraded', 'nodata'] as HostState[]).filter((k) => counts[k] > 0).map((k) => `${counts[k]} ${stateWord(k)}`).join(' · ')
+  return { total, state, words }
+}
+
+/** A folder on an overview: how many hosts below it are in which state, and which of them have a problem. */
 export function FolderCard({ folder }: { folder: Target }) {
   const app = useApp()
-  const counts = countBelow(app.targets, app.checks, folder.id)
-  const total = Object.values(counts).reduce((a, b) => a + b, 0)
-  const state: HostState = total ? worst((Object.keys(counts) as HostState[]).filter((k) => counts[k] > 0)) : 'nodata'
-  const parts = (['down', 'error', 'degraded', 'nodata'] as HostState[]).filter((k) => counts[k] > 0)
+  const { total, state, words } = folderSummary(app.targets, app.checks, folder.id)
+  const byId = new Map(app.targets.map((x) => [x.id, x]))
+  const summaries = new Map(hostsBelow(app.targets, folder.id).map((id) => [id, summarize(app.checks, id)]))
+  const troubled = worstFirst([...summaries.keys()].map((id) => byId.get(id)!), summaries)
+    .filter((h) => ['down', 'error', 'degraded'].includes(summaries.get(h.id)!.state))
+  const names = troubled.slice(0, FOLDER_CARD_PROBLEM_NAMES).map((h) => h.name).join(', ')
+  const more = troubled.length - FOLDER_CARD_PROBLEM_NAMES
   return (
     <li class="min-w-0">
       <a href={targetPath(folder)} onClick={linkClick} title={folder.name}
-        class="flex h-full items-center gap-3 rounded-xl border bg-card px-4 py-3 shadow-xs transition-[border-color,box-shadow] hover:border-input hover:shadow-sm">
-        <StateDot state={state} />
+        class="flex h-full items-center gap-3 rounded-xl border bg-sidebar px-3 py-3 shadow-xs transition-[border-color,box-shadow] hover:border-input hover:shadow-sm">
+        <span class="grid size-9 shrink-0 place-items-center rounded-md bg-muted"><FolderGlyph state={state} ground="bg-muted" /></span>
         <span class="min-w-0 flex-1">
           <span class="block truncate font-medium">{folder.name}</span>
-          <span class="block text-xs text-muted-foreground">{tn(total, '{n} host', '{n} hosts', { n: total })}{parts.map((k) => ` · ${counts[k]} ${stateWord(k)}`).join('')}</span>
+          <span class="block text-xs text-muted-foreground">{[tn(total, '{n} host', '{n} hosts', { n: total }), words].filter(Boolean).join(' · ')}</span>
+          {troubled.length > 0 && (
+            <span class={cn('block truncate text-xs font-medium', TONE_TEXT[toneOf(summaries.get(troubled[0]!.id)!.state)])}>
+              {more > 0 ? t('{names} and {n} more', { names, n: more }) : names}
+            </span>
+          )}
         </span>
+        <Icon name="right" class="shrink-0 text-muted-foreground" />
       </a>
     </li>
   )

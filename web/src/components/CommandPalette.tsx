@@ -6,14 +6,15 @@ import { rankItems } from '../palette'
 import { navigate } from '../router'
 import { pathOf, targetPath } from '../state'
 import { numbersOf, summarize } from '../status'
+import { folderSummary } from './Overview'
 import { cn } from '../ui/Button'
 import { Kbd } from '../ui/Controls'
 import { Icon, type IconName } from './Icon'
-import { StateDot } from './Tree'
+import { FolderGlyph, StateDot } from './Tree'
 
 export interface PaletteAction { id: string; text: string; icon: IconName; run: () => void; keys?: string }
 
-interface Entry { key: string; group: string; text: string; hint?: string; icon?: IconName; target?: Target; run: () => void }
+interface Entry { key: string; group: string; text: string; hint?: string; icon?: IconName; target?: Target; folderId?: number; run: () => void }
 
 interface Props {
   targets: Target[]
@@ -38,7 +39,7 @@ export function CommandPalette({ targets, checks, pages, actions, onClose }: Pro
 
   const all = useMemo<Entry[]>(() => [
     ...targets.filter((x) => x.kind === 'host').map((x) => ({ key: `h${x.id}`, group: t('Hosts'), text: x.name, hint: [x.address, pathOf(targets, x.parentId)].filter(Boolean).join(' · '), target: x, run: () => navigate(targetPath(x)) })),
-    ...targets.filter((x) => x.kind === 'folder').map((x) => ({ key: `f${x.id}`, group: t('Folders'), text: x.name, hint: pathOf(targets, x.parentId), icon: 'folder' as IconName, run: () => navigate(targetPath(x)) })),
+    ...targets.filter((x) => x.kind === 'folder').map((x) => ({ key: `f${x.id}`, group: t('Folders'), text: x.name, hint: pathOf(targets, x.parentId), folderId: x.id, run: () => navigate(targetPath(x)) })),
     ...pages.map((p) => ({ key: `p${p.href}`, group: t('Pages'), text: p.text, icon: p.icon, run: () => navigate(p.href) })),
     ...actions.map((a) => ({ key: `a${a.id}`, group: t('Actions'), text: a.text, icon: a.icon, hint: a.keys, run: a.run })),
   ], [targets, pages, actions])
@@ -89,7 +90,9 @@ export function CommandPalette({ targets, checks, pages, actions, onClose }: Pro
                 return (
                   <div key={e.key} id={optionId(e)} role="option" aria-selected={on} onMouseMove={() => setActive(flat.indexOf(e))} onClick={() => choose(e)}
                     class={cn('flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-2', on && 'bg-hover')}>
-                    {summary ? <StateDot state={summary.state} /> : e.icon && <Icon name={e.icon} class="text-muted-foreground" />}
+                    <span class="flex w-[18px] shrink-0 justify-center">
+                      {summary ? <StateDot state={summary.state} /> : e.folderId ? <FolderGlyph state={folderSummary(targets, checks, e.folderId).state} ground="bg-popover" /> : e.icon && <Icon name={e.icon} class="text-muted-foreground" />}
+                    </span>
                     <span class="truncate font-medium">{e.text}</span>
                     {e.hint && <span class="truncate text-xs text-muted-foreground">{e.hint}</span>}
                     {numbers && <span class="ml-auto shrink-0 text-xs text-muted-foreground num">{numbers}</span>}

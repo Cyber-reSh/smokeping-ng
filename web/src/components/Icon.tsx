@@ -12,6 +12,9 @@ const PATHS = {
   alarms: <path d="M4 11.5V7.5a4 4 0 0 1 8 0v4l1 1H3zM6.5 14h3" />,
   settings: <><path d="M2.5 4.5h6M11.5 4.5h2M2.5 11.5h2M7.5 11.5h6" /><circle cx="10" cy="4.5" r="1.5" /><circle cx="6" cy="11.5" r="1.5" /></>,
   folder: <path d="M2.5 4.5v8h11v-6.5H8L6.5 4.5z" />,
+  // Filled, so a folder differs from a host at the size of a list row.
+  'folder-fill': <path d="M1.5 3v10.5h13V5H8L6.5 3z" fill="currentColor" fill-opacity="0.3" />,
+  'folder-plus': <path d="M13.5 8V6H8L6.5 4.5h-4v8H8M12 10v4M10 12h4" />,
   import: <path d="M8 2.5v7M5 6.5l3 3 3-3M3 11v2.5h10V11" />,
   menu: <path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11" />,
   moon: <path d="M13 9.5A5.5 5.5 0 0 1 6.5 3a5.5 5.5 0 1 0 6.5 6.5z" />,
