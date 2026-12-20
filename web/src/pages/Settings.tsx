@@ -6,6 +6,7 @@ import { Icon } from '../components/Icon'
 import { Button, cn } from '../ui/Button'
 import { Badge, Count, Switch } from '../ui/Controls'
 import { inputClass, toast } from '../ui/Feedback'
+import { useApp } from '../state'
 import { Page, PageHeader } from '../ui/Page'
 
 /** Titles of the groups. A key belongs to the longest prefix listed here; others group by their first part. */
@@ -125,6 +126,7 @@ function Row({ item, value, error, busy, onInput, onReset }: RowProps) {
 }
 
 export function Settings() {
+  const app = useApp()
   const [items, setItems] = useState<SettingItem[]>([])
   const [problems, setProblems] = useState<string[]>([])
   const [error, setError] = useState<unknown>(null)
@@ -158,6 +160,7 @@ export function Settings() {
     setErrors(failed)
     setDraft(left)
     setBusy(false)
+    if (saved) void app.reloadSettings()
     const failedCount = Object.keys(failed).length
     if (failedCount) toast(t('{saved} saved, {failed} not saved. The fields with a message say why.', { saved, failed: failedCount }), { kind: 'error' })
     else toast(tn(saved, '{saved} setting saved.', '{saved} settings saved.', { saved }), { kind: 'ok' })
@@ -166,6 +169,7 @@ export function Settings() {
     setBusy(true)
     try {
       update(await api.resetSetting(i.key))
+      void app.reloadSettings()
       setDraft(({ [i.key]: _, ...rest }) => rest)
       setErrors(({ [i.key]: _, ...rest }) => rest)
       toast(t('{name} is back at its default.', { name: labelOf(i.key) }), { kind: 'ok' })

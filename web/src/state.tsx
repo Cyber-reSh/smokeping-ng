@@ -15,6 +15,8 @@ export interface AppState {
   /** The first list of endpoints has arrived; before that, empty lists mean nothing yet. */
   loaded: boolean
   reload: () => Promise<void>
+  /** read the display settings again, after they were saved */
+  reloadSettings: () => Promise<void>
   openAdd: (parentId?: number) => void
   /** Opens the dialog for a new folder inside parentId (0 for the top level). */
   openNewFolder: (parentId?: number) => void
