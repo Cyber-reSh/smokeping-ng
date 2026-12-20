@@ -1,7 +1,7 @@
 # Build the web interface, then the program with the interface embedded, then a small image that runs as a normal user.
 # The web interface and the program are built on the machine that runs the build (no emulation) and the program
 # is cross-compiled for the target platform, so the arm64 image builds as fast as the amd64 one.
-FROM --platform=$BUILDPLATFORM node:22-alpine AS web
+FROM --platform=$BUILDPLATFORM node:25-alpine AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
