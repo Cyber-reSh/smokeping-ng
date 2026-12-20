@@ -117,8 +117,14 @@ func TestPruneTracesAndDeletedTargets(t *testing.T) {
 	if err := st.DeleteTarget(ctx, host.ID); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := st.GetTrace(ctx, fresh); err != nil {
+		t.Errorf("the traces of a host in the trash are kept: %v", err)
+	}
+	if err := st.PurgeTarget(ctx, host.ID); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := st.GetTrace(ctx, fresh); err == nil {
-		t.Error("deleting the target deletes its traces")
+		t.Error("deleting the target for good deletes its traces")
 	}
 }
 

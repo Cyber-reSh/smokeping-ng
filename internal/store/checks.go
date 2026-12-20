@@ -121,7 +121,7 @@ func (s *Store) ListChecksForTarget(ctx context.Context, targetID int64) ([]Chec
 }
 
 func (s *Store) queryChecks(ctx context.Context, where string, args ...any) ([]Check, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT "+checkColumns+" FROM checks "+where+" ORDER BY id", args...)
+	rows, err := s.db.QueryContext(ctx, "SELECT "+checkColumns+" FROM live_checks "+where+" ORDER BY id", args...)
 	if err != nil {
 		return nil, err
 	}
@@ -147,7 +147,7 @@ type CheckUpdate struct {
 
 // GetCheck returns one check.
 func (s *Store) GetCheck(ctx context.Context, id int64) (Check, error) {
-	c, err := scanCheck(s.db.QueryRowContext(ctx, "SELECT "+checkColumns+" FROM checks WHERE id = ?", id))
+	c, err := scanCheck(s.db.QueryRowContext(ctx, "SELECT "+checkColumns+" FROM live_checks WHERE id = ?", id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Check{}, apperr.New("check_not_found", fmt.Sprintf("There is no check with the number %d.", id), "Reload the page; the check may have been deleted.")
 	}
@@ -189,32 +189,11 @@ func (s *Store) UpdateCheck(ctx context.Context, id int64, u CheckUpdate) (Check
 	return c, s.SyncChecks(ctx)
 }
 
-// DeleteCheck removes a check together with its rounds, its condensed values and its alarm states.
-func (s *Store) DeleteCheck(ctx context.Context, id int64) error {
-	if c, err := s.GetCheck(ctx, id); err == nil && c.SourceID != 0 {
-		active, err := s.InheritedActive(ctx, c)
-		if err != nil {
-			return err
-		}
-		if active {
-			return s.inheritedError(ctx, c, "Delete it at the folder %s, or switch it off here.")
-		}
-	}
-	res, err := s.db.ExecContext(ctx, "DELETE FROM checks WHERE id = ?", id)
-	if err != nil {
-		return err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return apperr.New("check_not_found", fmt.Sprintf("There is no check with the number %d.", id), "Reload the page; the check may have been deleted.")
-	}
-	return s.SyncChecks(ctx)
-}
-
 // CountChecks returns the number of checks people added, on hosts and folders. The rows for paths and the rows a
 // folder hands to its hosts are copies and do not count.
 func (s *Store) CountChecks(ctx context.Context) (int, error) {
 	var n int
-	err := s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM checks WHERE parent_id IS NULL AND COALESCE(source_id, 0) = 0").Scan(&n)
+	err := s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM live_checks WHERE parent_id IS NULL AND COALESCE(source_id, 0) = 0").Scan(&n)
 	return n, err
 }
 
@@ -223,7 +202,7 @@ func (s *Store) CountChecks(ctx context.Context) (int, error) {
 func (s *Store) CountChecksAt(ctx context.Context, address string) (int, error) {
 	var n int
 	err := s.db.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM checks c JOIN targets t ON t.id = c.target_id
+		`SELECT COUNT(*) FROM live_checks c JOIN live_targets t ON t.id = c.target_id
 		 WHERE t.kind = 'host' AND lower(t.address) = lower(?) AND c.parent_id IS NULL AND COALESCE(c.source_id, 0) = 0`,
 		strings.TrimSpace(address)).Scan(&n)
 	return n, err

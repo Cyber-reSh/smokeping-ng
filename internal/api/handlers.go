@@ -255,7 +255,7 @@ func (s *server) createTarget(w http.ResponseWriter, r *http.Request, _ auth.Use
 		c.TargetID = created.ID
 		saved, err := s.Store.CreateCheck(r.Context(), c)
 		if err != nil {
-			_ = s.Store.DeleteTarget(r.Context(), created.ID) // leave nothing half-created behind
+			_ = s.Store.DiscardTarget(r.Context(), created.ID) // leave nothing half-created behind
 			writeError(w, r, err)
 			return
 		}

@@ -210,7 +210,7 @@ paths:
     delete:
       operationId: deleteTarget
       tags: [Endpoints]
-      summary: "Delete a folder or host with its measurements"
+      summary: "Move a folder or host, with everything in it, to the trash"
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
       responses:
@@ -280,7 +280,7 @@ paths:
     delete:
       operationId: deleteCheck
       tags: [Checks]
-      summary: "Delete a check"
+      summary: "Move a check to the trash"
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
       responses:
@@ -424,6 +424,61 @@ paths:
       requestBody:
         content:
           application/octet-stream: {schema: {type: string, format: binary}}
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/trash:
+    get:
+      operationId: listTrash
+      tags: [Trash]
+      summary: "Everything that was deleted and can be restored"
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+    delete:
+      operationId: emptyTrash
+      tags: [Trash]
+      summary: "Delete everything in the trash for good"
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/trash/targets/{id}:
+    delete:
+      operationId: purgeTarget
+      tags: [Trash]
+      summary: "Delete a folder or host in the trash for good"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/trash/targets/{id}/restore:
+    post:
+      operationId: restoreTarget
+      tags: [Trash]
+      summary: "Restore a folder or host from the trash"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/trash/checks/{id}:
+    delete:
+      operationId: purgeCheck
+      tags: [Trash]
+      summary: "Delete a check in the trash for good"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/trash/checks/{id}/restore:
+    post:
+      operationId: restoreCheck
+      tags: [Trash]
+      summary: "Restore a check from the trash"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
       responses:
         "2XX": {description: Done}
         default: {$ref: "#/components/responses/Error"}

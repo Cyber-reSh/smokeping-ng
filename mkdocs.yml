@@ -55,6 +55,7 @@ nav:
       - Checks: checks.md
       - Ping settings: ping-settings.md
       - Folders: folders.md
+      - Trash: trash.md
       - Paths: paths.md
       - Path trace: traceroute.md
   - Read:

@@ -44,10 +44,11 @@ and `sha256sum packaging/opnsense/spng.pub` here give the same value.
 Open **System > Firmware > Plugins**, search for `os-spng-agent` and install it. Updates arrive with the normal
 firmware updates of the firewall.
 
-## 3. Add a path on the server
+## 3. Add the agent on the server
 
-On the page **Paths** of your Smokeping-ng server choose **Agent at another place**, give it a name such as
-`Firewall office` and press **Add path**. The server shows the token of the agent **once**; copy it.
+On the page **Agents & paths** of your Smokeping-ng server press **Add agent** and give it a name such as
+`Firewall office`. Choose **OPNsense** on its card: it shows the server address and the token of the agent. **The
+token is shown only once**; copy it.
 
 ## 4. Set up the agent
 
@@ -62,9 +63,9 @@ On the firewall open **Services > Smokeping-ng Agent**:
 
 Press **Test connection** before you save: it tests the values in the form without saving them. Then press **Apply**.
 The state at the top of the page shows within a few seconds whether the agent runs and reports to the server; on the
-server the path shows its last contact.
+server the card of the agent shows its last contact.
 
-Finally choose the new path on the checks or on a folder, as with every path.
+Finally press **Choose hosts and folders** on that card and tick what the firewall measures.
 
 ## What the connection test checks
 
@@ -72,7 +73,7 @@ Finally choose the new path on the checks or on a folder, as with every path.
 |---|---|---|
 | config | Server or token is missing or not in the right form. | Correct the marked field. |
 | server | The firewall gets no answer from the address, or an answer that is not Smokeping-ng. | Check the address, DNS and the rules of the firewall for outgoing HTTPS. |
-| token | The server refuses the token. | Copy the token again, or add the path anew on the server for a new token. |
+| token | The server refuses the token. | Copy the token again, or issue a new token on the server. |
 | clock | The clock of the firewall is further off the server than `agent.max_clock_skew_seconds` allows. | Switch on the time service under **Services > Network Time**. |
 | ping | The agent may not send pings. | Reinstall the plugin; the agent runs as root, because FreeBSD lets only root send pings. |
 
@@ -85,8 +86,8 @@ plugins with credentials work, and it means the token is part of every configura
 those backups as secret. The page never shows the token again; the configuration of the agent
 (`/usr/local/etc/spng/agent.conf`) is readable for root only.
 
-To replace a token, add the path anew on the server (or delete it and add it again), paste the new token and press
-**Apply**.
+To replace a token, choose **Issue a new token** in the menu **⋯** of the agent on the server, paste the new token and
+press **Apply**.
 
 ## Log and files
 
@@ -109,7 +110,7 @@ rm /usr/local/etc/pkg/repos/spng.conf /usr/local/etc/pkg/keys/spng.pub
 pkg update
 ```
 
-Then delete the path on the server; its token stops working with it.
+Then delete the agent on the server; its token stops working with it.
 
 ## Limits
 

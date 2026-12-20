@@ -111,10 +111,30 @@ export interface Path {
   agentProblem?: string
   offline?: boolean
 }
+/** One deleted folder, host or check, as the trash lists it. */
+export interface TrashEntry {
+  kind: 'folder' | 'host' | 'check'
+  id: number
+  name: string
+  address?: string
+  deletedAt: string
+  /** The folders, and for a check the host, it lies in; empty at the top level. */
+  location: string[]
+  folders?: number
+  hosts?: number
+  checks?: number
+  /** The folder or host around it that is in the trash too and has to be restored first. */
+  blockedBy?: string
+}
 /** The commands that set up an agent with its token; the server shows them once. */
 export interface AgentSetup {
+  /** The address the agent reaches this server at. */
+  server: string
+  /** Installs the service when the program file is already on the machine. */
   install: string
   docker: string
+  /** Download and install in one, per system (linux, darwin, windows) and processor; empty for a development build. */
+  downloads: Array<{ os: string; arch: string; command: string }>
 }
 export interface IssuedToken { path: Path; token: string; setup: AgentSetup }
 export interface PathGroup {
@@ -566,6 +586,15 @@ export const api = {
   issueToken: (id: number) => request<IssuedToken>('POST', `${base}/paths/${id}/token`),
   revokeToken: (id: number) => request<void>('DELETE', `${base}/paths/${id}/token`),
   /** Deletes a path; confirm also deletes the measurements of the checks that measure over it. */
+  trash: async () => {
+    const r = await request<{ entries: TrashEntry[] | null; keepDays: number }>('GET', `${base}/trash`)
+    return { entries: r.entries ?? [], keepDays: r.keepDays }
+  },
+  restoreTarget: (id: number) => request<{ target: Target }>('POST', `${base}/trash/targets/${id}/restore`, {}),
+  restoreCheck: (id: number) => request<unknown>('POST', `${base}/trash/checks/${id}/restore`, {}),
+  /** Deletes one entry of the trash for good, with its measurements. */
+  purge: (kind: TrashEntry['kind'], id: number) => request<void>('DELETE', `${base}/trash/${kind === 'check' ? 'checks' : 'targets'}/${id}`),
+  emptyTrash: () => request<{ removed: number }>('DELETE', `${base}/trash`),
   deletePath: (id: number, confirm = false) => request<void>('DELETE', `${base}/paths/${id}${confirm ? '?confirm=true' : ''}`),
   /** Measures one ping round from a source address; without an address the server uses the setting paths.test_address. */
   testPath: async (body: { sourceAddress: string; address?: string }) => {

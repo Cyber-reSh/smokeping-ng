@@ -82,7 +82,7 @@ func agentFlags(fs *flag.FlagSet) (*agent.Config, *string) {
 	var c agent.Config
 	var allow string
 	fs.StringVar(&c.Server, "server", "", "address of the Smokeping-ng server, for example https://spng.example.org")
-	fs.StringVar(&c.Token, "token", "", "token of the agent from the page Paths of the server")
+	fs.StringVar(&c.Token, "token", "", "token of the agent from the page Agents & paths of the server")
 	fs.StringVar(&allow, "allow", "", "networks this agent may measure, in CIDR notation and separated by commas; empty allows what the server allows")
 	return &c, &allow
 }
@@ -233,7 +233,7 @@ func agentInstall(ctx context.Context, args []string, out io.Writer) int {
 		fmt.Fprintln(out, err)
 		return 1
 	}
-	fmt.Fprintln(out, "\nThe agent is installed and running. Its path on the page Paths of the server shows its last contact.")
+	fmt.Fprintln(out, "\nThe agent is installed and running. Its path on the page Agents & paths of the server shows its last contact.")
 	return 0
 }
 

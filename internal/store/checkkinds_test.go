@@ -53,6 +53,12 @@ func TestDeleteCheckRemovesItsRounds(t *testing.T) {
 	if err := s.DeleteCheck(ctx, gone.ID); err != nil {
 		t.Fatal(err)
 	}
+	if rs, err := s.Rounds(ctx, gone.ID, at.Add(-time.Hour), at.Add(time.Hour)); err != nil || len(rs) != 1 {
+		t.Errorf("rounds of the check in the trash = %v (%v), want them kept", rs, err)
+	}
+	if err := s.PurgeCheck(ctx, gone.ID); err != nil {
+		t.Fatal(err)
+	}
 	if rs, err := s.Rounds(ctx, gone.ID, at.Add(-time.Hour), at.Add(time.Hour)); err != nil || len(rs) != 0 {
 		t.Errorf("rounds of the deleted check = %v (%v), want none", rs, err)
 	}

@@ -21,9 +21,6 @@ type AgentHub interface {
 	LastError(id int64) (string, bool)
 }
 
-// AgentImage is the container image the setup of an agent names.
-const AgentImage = "ghcr.io/brightcolor/spng"
-
 var errAgentsDisabled = apperr.New("agents_disabled", "This server does not take agents.",
 	"Start the server with spng serve; agents are wired there.")
 
@@ -90,8 +87,20 @@ func (s *server) agentTraces(w http.ResponseWriter, r *http.Request, p store.Pat
 // agentSetup is what the interface shows once after a token was issued: the token and the commands that set up the
 // agent with it.
 type agentSetup struct {
+	// Server is the address the agent is told to reach this server at.
+	Server string `json:"server"`
+	// Install installs the service when the program file is already on the machine.
 	Install string `json:"install"`
 	Docker  string `json:"docker"`
+	// Downloads holds the commands that fetch the program and install it, one per system and processor. It is empty
+	// for a development build, which has no released files.
+	Downloads []setupDownload `json:"downloads"`
+}
+
+type setupDownload struct {
+	OS      string `json:"os"` // linux, darwin or windows
+	Arch    string `json:"arch"`
+	Command string `json:"command"`
 }
 
 // serverURL is the address the agents reach this server at, as the browser that made the request sees it.
@@ -103,16 +112,49 @@ func serverURL(r *http.Request) string {
 	return scheme + "://" + r.Host
 }
 
-func setupFor(r *http.Request, token, version string) agentSetup {
+// released reports whether version is one of a published release.
+func released(version string) bool { return version != "" && version != "dev" && version != "test" }
+
+// downloads returns the commands that fetch the released program and install the agent, per system and processor.
+func downloads(template, version, server, token string) []setupDownload {
+	out := []setupDownload{}
+	if !released(version) {
+		return out
+	}
+	for _, system := range []string{"linux", "darwin", "windows"} {
+		format := "tar.gz"
+		if system == "windows" {
+			format = "zip"
+		}
+		for _, arch := range []string{"amd64", "arm64"} {
+			url := strings.NewReplacer("{version}", version, "{os}", system, "{arch}", arch, "{format}", format).Replace(template)
+			file := url[strings.LastIndex(url, "/")+1:]
+			var command string
+			if system == "windows" {
+				command = fmt.Sprintf("Invoke-WebRequest %s -OutFile %s\nExpand-Archive %s -DestinationPath spng -Force\n.\\spng\\spng.exe agent install --server %s --token %s",
+					url, file, file, server, token)
+			} else {
+				command = fmt.Sprintf("curl -fLO %s\ntar -xzf %s spng\nsudo ./spng agent install --server %s --token %s", url, file, server, token)
+			}
+			out = append(out, setupDownload{OS: system, Arch: arch, Command: command})
+		}
+	}
+	return out
+}
+
+func (s *server) setupFor(r *http.Request, token string) agentSetup {
 	url := serverURL(r)
+	v := s.Settings.Current()
 	tag := "latest"
-	if version != "" && version != "dev" && version != "test" {
-		tag = version
+	if released(s.Version) {
+		tag = s.Version
 	}
 	return agentSetup{
+		Server:  url,
 		Install: fmt.Sprintf("sudo spng agent install --server %s --token %s", url, token),
 		Docker: fmt.Sprintf("docker run -d --name spng-agent --restart unless-stopped --no-healthcheck --sysctl net.ipv4.ping_group_range=\"0 2147483647\" --cap-add NET_RAW -e SPNG_AGENT_SERVER=%s -e SPNG_AGENT_TOKEN=%s %s:%s agent run",
-			url, token, AgentImage, tag),
+			url, token, v.String("agent.image"), tag),
+		Downloads: downloads(v.String("agent.download_url"), s.Version, url, token),
 	}
 }
 
@@ -129,7 +171,7 @@ func (s *server) issueToken(w http.ResponseWriter, r *http.Request, _ auth.User)
 		return
 	}
 	p, _ := s.Store.GetPath(r.Context(), id)
-	writeJSON(w, http.StatusOK, map[string]any{"path": pathView{Path: p}, "token": token, "setup": setupFor(r, token, s.Version)})
+	writeJSON(w, http.StatusOK, map[string]any{"path": pathView{Path: p}, "token": token, "setup": s.setupFor(r, token)})
 }
 
 // revokeToken stops the token of an agent path.
@@ -153,7 +195,7 @@ func (s *server) agentNote(row store.Check, p store.Path, now time.Time) string 
 	}
 	switch {
 	case !p.HasToken:
-		return fmt.Sprintf("The path %s has no token, so no agent measures it. Issue a token on the page Paths.", p.Name)
+		return fmt.Sprintf("The path %s has no token, so no agent measures it. Issue a token on the page Agents & paths.", p.Name)
 	case p.LastSeen.IsZero():
 		return fmt.Sprintf("Waiting for the agent of the path %s to call in.", p.Name)
 	case p.Offline:

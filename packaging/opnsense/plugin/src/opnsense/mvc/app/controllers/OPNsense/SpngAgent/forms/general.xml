@@ -15,7 +15,7 @@
         <id>spngagent.general.token</id>
         <label>Token</label>
         <type>password</type>
-        <help>The server shows the token once when you add a path of the kind "Agent at another place" on its page Paths. Leave the field empty to keep the saved token.</help>
+        <help>The server shows the token once when you add a path of the kind "Agent at another place" on its page Agents &amp; paths. Leave the field empty to keep the saved token.</help>
     </field>
     <field>
         <id>spngagent.general.allow</id>

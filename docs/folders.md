@@ -40,8 +40,8 @@ Open the folder and use **Add check** under **Checks for every host in this fold
 host. The test button is missing, because a folder has no address of its own; test the check on one of its hosts.
 
 The row of a folder check has no graph and says on how many hosts it measures. **Edit** changes the check for every
-host at once, **Active** switches it off or on for all of them, **Delete** in its menu **⋯** removes it from the
-folder.
+host at once, **Active** switches it off or on for all of them, **Delete** in its menu **⋯** moves it to the
+[trash](trash.md).
 
 ## On the host
 
@@ -65,9 +65,9 @@ The checks that lose stay switched off on the host.
   name; the proposed ping, for example, comes from the folder then.
 - A host that leaves a folder stops measuring its checks. The checks stay with their measurements and say
   **No longer inherited from the folder.** Moving the host back continues on the same checks.
-- Deleting a check of a folder stops it on every host in the same way. **Delete** at the check of a host removes the
-  measurements there.
-- Deleting a folder deletes the hosts inside with everything they measured.
+- Deleting a check of a folder stops it on every host in the same way. The check of the folder waits in the
+  [trash](trash.md) with its measurements on every host; **Delete** at the check of a single host moves that one there.
+- Deleting a folder moves it to the trash together with the hosts inside. Restoring it brings back their measurements.
 
 ## Paths of hosts and folders
 

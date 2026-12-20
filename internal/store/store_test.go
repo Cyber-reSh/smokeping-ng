@@ -229,6 +229,12 @@ func TestDeleteFolderDeletesChildrenChecksAndRounds(t *testing.T) {
 	if cs, _ := s.ListChecks(ctx); len(cs) != 0 {
 		t.Errorf("checks left: %+v", cs)
 	}
+	if rs, _ := s.Rounds(ctx, chk.ID, at.Add(-time.Hour), at.Add(time.Hour)); len(rs) != 1 {
+		t.Errorf("rounds of the folder in the trash = %+v, want them kept", rs)
+	}
+	if err := s.PurgeTarget(ctx, folder.ID); err != nil {
+		t.Fatal(err)
+	}
 	if rs, _ := s.Rounds(ctx, chk.ID, at.Add(-time.Hour), at.Add(time.Hour)); len(rs) != 0 {
 		t.Errorf("rounds left: %+v", rs)
 	}

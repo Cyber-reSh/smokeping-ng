@@ -228,7 +228,7 @@ func (s *server) createPath(w http.ResponseWriter, r *http.Request, _ auth.User)
 			return
 		}
 		made, _ = s.Store.GetPath(r.Context(), made.ID)
-		writeJSON(w, http.StatusCreated, map[string]any{"path": pathView{Path: made}, "token": token, "setup": setupFor(r, token, s.Version)})
+		writeJSON(w, http.StatusCreated, map[string]any{"path": pathView{Path: made}, "token": token, "setup": s.setupFor(r, token)})
 		return
 	}
 	s.reloadScheduler(r.Context())

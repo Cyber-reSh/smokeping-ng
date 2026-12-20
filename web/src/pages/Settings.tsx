@@ -24,6 +24,7 @@ const GROUP_TITLES: Record<string, string> = {
   'probe.jmap': 'JMAP sign-in checks',
   'probe.mail': 'Mail sign-in checks',
   store: 'Writing measurements',
+  trash: 'Trash',
   alerts: 'Alarms',
   agent: 'Agents',
   paths: 'Paths',

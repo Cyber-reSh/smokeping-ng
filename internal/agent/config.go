@@ -104,7 +104,7 @@ func (c Config) Validate() error {
 	}
 	if !strings.HasPrefix(c.Token, "spng_") {
 		return invalid("The token of the agent is missing or not a Smokeping-ng token.",
-			"Copy the token from the page Paths of the server; it starts with spng_. Give it with --token or "+EnvToken+".")
+			"Copy the token from the page Agents & paths of the server; it starts with spng_. Give it with --token or "+EnvToken+".")
 	}
 	for _, n := range c.Allow {
 		if _, err := netip.ParsePrefix(n); err != nil {

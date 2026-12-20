@@ -106,10 +106,9 @@ export function CheckCard({ check, target, from, to, selected, certWarnDays, onS
     const ok = await confirmAction({
       title: t('Delete the check "{label}"?', { label }),
       body: onFolder
-        ? t('The hosts inside stop measuring it; their measurements stay until you delete the check there.')
-        : t('Its measurements are deleted with it. This cannot be undone.'),
-      action: t('Delete check'),
-      danger: true,
+        ? t('The check goes to the trash, and the hosts inside stop measuring it. You can restore it there.')
+        : t('It goes to the trash and is no longer measured. You can restore it with its measurements.'),
+      action: t('Move to trash'),
     })
     if (ok) await act(() => api.deleteCheck(check.id))
   }

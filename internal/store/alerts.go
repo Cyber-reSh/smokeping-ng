@@ -144,7 +144,7 @@ func (s *Store) GetAlertRule(ctx context.Context, id int64) (AlertRule, error) {
 
 // ListAlertRules returns all rules, oldest first.
 func (s *Store) ListAlertRules(ctx context.Context) ([]AlertRule, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT "+ruleColumns+" FROM alert_rules ORDER BY id")
+	rows, err := s.db.QueryContext(ctx, "SELECT "+ruleColumns+" FROM alert_rules WHERE target_id IS NULL OR target_id IN (SELECT id FROM live_targets) ORDER BY id")
 	if err != nil {
 		return nil, err
 	}

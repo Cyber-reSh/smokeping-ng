@@ -244,7 +244,7 @@ func (s *server) runImport(w http.ResponseWriter, r *http.Request, _ auth.User) 
 		ping := store.Check{TargetID: made.ID, Kind: "icmp", Enabled: true}
 		if !brought[ping.Kind+"\x00"+config.CheckLabel(ping.Kind, nil, made.Address)] {
 			if _, err := s.Store.CreateCheck(ctx, ping); err != nil {
-				_ = s.Store.DeleteTarget(ctx, made.ID) // leave nothing half-created behind
+				_ = s.Store.DiscardTarget(ctx, made.ID) // leave nothing half-created behind
 				fail(err.Error())
 				continue
 			}

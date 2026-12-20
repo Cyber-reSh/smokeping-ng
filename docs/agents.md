@@ -12,20 +12,28 @@ The agent only talks to the server: every `agent.poll_seconds` it asks over HTTP
 
 ## Adding an agent
 
-1. Open **Paths** in the sidebar.
-2. Press **Add path**, choose **Agent at another place** in the panel, enter a **Name**, for example `Office`, and
-   press **Add path** at the bottom of the panel.
-3. The server shows the token of the agent and two commands that set it up. **The token is shown only now**; the
-   server keeps a fingerprint of it. Copy one of the commands.
-4. Choose the path on the checks the agent should measure, as with every path, or on a folder so that every host in
-   it is measured from the agent (see [folders](folders.md)).
+The page **Agents & paths** walks through three steps and shows how far each agent is. It has had this form since
+version @@VERSION@@.
 
-The path shows **Has not called in yet.** until the agent asks for its checks for the first time. After that it shows
-the last contact, the version of the agent and its latest problem.
+1. Open **Agents & paths** in the sidebar, press **Add agent** and give it a name, for example `Office`.
+2. **Install it on the other machine.** The card of the agent shows the commands. Choose the system of that machine:
+   Linux, macOS or Windows (with its processor), Docker or OPNsense. The commands download the program of the same
+   version as the server and install it. **The token is shown only now**; the server keeps a fingerprint of it. Close
+   the commands with **Done, hide the commands**; **Show setup commands** issues a new token later.
+3. **Wait for the first contact.** The page reloads by itself and ticks the step once the agent asked for its checks.
+4. **Choose what it measures.** Press **Choose hosts and folders** and tick them. A tick on a folder covers every host
+   in it, also hosts added later. The server keeps measuring as before.
+
+The same choice is possible on a single check, host or folder under **Paths** (see [paths.md](paths.md)). A check with
+its own choice of paths keeps it.
+
+The card shows **Not connected yet** until the agent asks for its checks for the first time. After that it shows the
+last contact, the version of the agent, the number of checks it measures and its latest problem.
 
 ### As a service
 
-Copy the program file `spng` of the same version to the machine and run the install command from the page:
+The commands of the page download the release file for the system, unpack the program and run the install command.
+By hand it is the same: put the program `spng` of the same version on the machine and run
 
 ```sh
 sudo spng agent install --server https://spng.example.org --token spng_…
@@ -76,7 +84,7 @@ wins.
 | File key | Variable | Flag | What it does |
 |---|---|---|---|
 | `server` | `SPNG_AGENT_SERVER` | `--server` | Address of the server, `https://…` (or `http://` on a trusted network). |
-| `token` | `SPNG_AGENT_TOKEN` | `--token` | The token from the page Paths. It starts with `spng_`. |
+| `token` | `SPNG_AGENT_TOKEN` | `--token` | The token from the page Agents & paths. It starts with `spng_`. |
 | `allow` | `SPNG_AGENT_ALLOW` | `--allow` | Networks the agent may measure, in CIDR notation and separated by commas, for example `192.0.2.0/24, 2001:db8::/32`. Empty allows what the server allows. |
 | `status` | `SPNG_AGENT_STATUS` | – | Optional. File the agent writes its state to after every request and delivery: connected, checks, last contact, last delivery, waiting rounds, latest problem. It never holds the token. Empty writes none. |
 
@@ -143,6 +151,8 @@ never called in raises no message.
 | `agent.push_seconds` | 10 | How often an agent delivers its rounds. 1 to 300 s. |
 | `agent.buffer_hours` | 24 | How long an agent keeps rounds the server could not take. 0 to 168 h; 0 keeps none. |
 | `agent.max_clock_skew_seconds` | 30 | Largest difference between the clocks of agent and server. 5 to 600 s. |
+| `agent.download_url` | release page on GitHub | Where the setup commands download the program from. `{version}`, `{os}`, `{arch}` and `{format}` are filled in. Point it to a mirror for machines without access to GitHub. |
+| `agent.image` | `ghcr.io/brightcolor/spng` | Container image of the Docker command, without a version. |
 
 The agent takes the intervals from the server with every answer.
 
@@ -152,7 +162,7 @@ The interface uses these endpoints with a signed-in session:
 
 | Method and path | What it does |
 |---|---|
-| `POST /api/v1/paths` | `{"name": "Office", "kind": "agent"}` adds an agent and answers with `path`, `token` and `setup` (`install`, `docker`). |
+| `POST /api/v1/paths` | `{"name": "Office", "kind": "agent"}` adds an agent and answers with `path`, `token` and `setup`: `server`, `install`, `docker` and `downloads` (`os`, `arch`, `command`). |
 | `PATCH /api/v1/paths/{id}` | Also takes `allowCredentials`. |
 | `POST /api/v1/paths/{id}/token` | Issues a new token; answers like adding. |
 | `DELETE /api/v1/paths/{id}/token` | Revokes the token. |

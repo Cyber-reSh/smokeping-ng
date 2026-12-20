@@ -260,7 +260,7 @@ The expiry date of a certificate is shown in the row of the check and does not r
 | `POST /api/v1/targets/{id}/checks` | Add a check: `{"kind": "tcp", "stepSeconds": 0, "settings": {"port": 22}}`. Add `copyFrom` with the number of a check of the same kind to keep its saved header values in a copy. |
 | `POST /api/v1/targets/{id}/clone` | Clone a host: `{"address": "192.0.2.9", "name": "", "parentId": 4}`; `name` and `parentId` are optional. The answer holds `target`, `checks` and `rules`. |
 | `PATCH /api/v1/checks/{id}` | Change `stepSeconds`, `enabled` or `settings`; `settings` replaces all own settings. |
-| `DELETE /api/v1/checks/{id}` | Delete a check with its measurements. |
+| `DELETE /api/v1/checks/{id}` | Move a check to the [trash](trash.md). |
 | `POST /api/v1/checks/test` | Measure one round without saving: `{"targetId": 2, "kind": "tcp", "settings": {"port": 22}}`. Add `checkId` to keep the saved headers of a check. The answer holds `sent`, `rtts`, `lossPercent`, `note` and `certExpires`. |
 | `GET /api/v1/targets/{id}/series?check=` | The values of one check; without `check` the first active check answers. |
 

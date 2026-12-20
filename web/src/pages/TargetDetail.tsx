@@ -54,13 +54,13 @@ function Actions({ target }: { target: Target }) {
     const ok = await confirmAction(target.kind === 'folder'
       ? {
           title: t('Delete the folder "{name}"?', { name: target.name }),
-          body: hosts ? tn(hosts, 'The folder holds {n} host. It goes too, with all its measurements. This cannot be undone.', 'The folder holds {n} hosts. They go too, with all their measurements. This cannot be undone.', { n: hosts }) : t('The folder is empty. This cannot be undone.'),
-          action: t('Delete folder'), danger: true, typeToConfirm: hosts ? target.name : undefined,
+          body: hosts ? tn(hosts, 'The folder holds {n} host. Both go to the trash and are no longer measured. You can restore them with their measurements.', 'The folder holds {n} hosts. They go to the trash with it and are no longer measured. You can restore them with their measurements.', { n: hosts }) : t('The folder goes to the trash. You can restore it there.'),
+          action: t('Move to trash'),
         }
-      : { title: t('Delete the host "{name}"?', { name: target.name }), body: t('Its checks, measurements and alarms go too. This cannot be undone.'), action: t('Delete host'), danger: true })
+      : { title: t('Delete the host "{name}"?', { name: target.name }), body: t('It goes to the trash and is no longer measured. You can restore it with its checks and measurements.'), action: t('Move to trash') })
     if (!ok) return
     const parent = app.targets.find((x) => x.id === target.parentId)
-    try { await api.deleteTarget(target.id); await app.reload(); navigate(parent ? targetPath(parent) : '/'); toast(t('"{name}" is deleted.', { name: target.name }), { kind: 'ok' }) } catch (e) { fail(e) }
+    try { await api.deleteTarget(target.id); await app.reload(); navigate(parent ? targetPath(parent) : '/'); toast(t('"{name}" is in the trash.', { name: target.name }), { kind: 'ok' }) } catch (e) { fail(e) }
   }
   // One place up or down among the items of the same folder.
   const siblings = childrenOf(app.targets, target.parentId)
@@ -347,8 +347,8 @@ function HostView({ target }: { target: Target }) {
         {tab === 'checks' && <Checks target={target} selectedId={check?.id} from={bounds.from} to={bounds.to} onSelect={(id) => gv.show(gv.view, { extra: { check: String(id) } })} />}
         {tab === 'paths' && <TargetPaths framed target={target} empty={
           <Empty title={t('This host is measured from the server only.')}
-            body={t('Add an agent or another path on the Paths page to measure it from a second place as well.')}
-            action={<a class={buttonClass('outline')} href="/paths" onClick={linkClick}>{t('Open paths')}</a>} />
+            body={t('Add an agent or another path on the page Agents & paths to measure it from a second place as well.')}
+            action={<a class={buttonClass('outline')} href="/agents" onClick={linkClick}>{t('Open agents & paths')}</a>} />
         } />}
         {tab === 'traces' && <Traces targetId={target.id} />}
       </div>

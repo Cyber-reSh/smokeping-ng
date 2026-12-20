@@ -225,3 +225,30 @@ func ruleIssuer(value string) *ruleError {
 	}
 	return nil
 }
+
+// shellSafe reports whether value can stand unquoted in a command a person pastes into a shell: letters, digits and
+// the punctuation of addresses and image names.
+func shellSafe(value string) bool {
+	for _, r := range value {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("./:-_~{}", r)) {
+			return false
+		}
+	}
+	return value != ""
+}
+
+// ruleDownloadURL accepts an http or https address that can stand in a setup command.
+func ruleDownloadURL(value string) *ruleError {
+	if !(strings.HasPrefix(value, "https://") || strings.HasPrefix(value, "http://")) || !shellSafe(value) {
+		return &ruleError{fmt.Sprintf("%q is not a plain web address.", value), "Start it with https:// and use letters, digits and . / - _ ~ only, plus the placeholders {version}, {os}, {arch} and {format}."}
+	}
+	return nil
+}
+
+// ruleImageName accepts the name of a container image without a tag.
+func ruleImageName(value string) *ruleError {
+	if !shellSafe(value) || strings.ContainsAny(value, "{}~") || strings.Contains(value[strings.LastIndex(value, "/")+1:], ":") {
+		return &ruleError{fmt.Sprintf("%q is not the name of an image without a tag.", value), "Write it like ghcr.io/brightcolor/spng; the version tag is added by Smokeping-ng."}
+	}
+	return nil
+}

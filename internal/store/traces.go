@@ -56,10 +56,14 @@ func (s *Store) SaveTrace(ctx context.Context, t Trace) (int64, error) {
 		t.PathID = ServerPathID
 	}
 	res, err := s.db.ExecContext(ctx,
-		"INSERT INTO traces (target_id, alert_event_id, at, source, address, status, error, reached, hops, path_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-		t.TargetID, t.AlertEventID, t.At.UnixMilli(), t.Source, t.Address, t.Status, t.Error, boolInt(t.Reached), string(t.Hops), t.PathID)
+		"INSERT INTO traces (target_id, alert_event_id, at, source, address, status, error, reached, hops, path_id) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM live_targets WHERE id = ?)",
+		t.TargetID, t.AlertEventID, t.At.UnixMilli(), t.Source, t.Address, t.Status, t.Error, boolInt(t.Reached), string(t.Hops), t.PathID, t.TargetID)
 	if err != nil {
 		return 0, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		// The host was deleted while its path was measured.
+		return 0, notFound("item", t.TargetID)
 	}
 	return res.LastInsertId()
 }

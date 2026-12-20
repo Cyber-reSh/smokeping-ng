@@ -77,7 +77,7 @@ func (s *Store) kindOf(ctx context.Context, q interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }, id int64) (string, error) {
 	var kind string
-	err := q.QueryRowContext(ctx, "SELECT kind FROM targets WHERE id = ?", id).Scan(&kind)
+	err := q.QueryRowContext(ctx, "SELECT kind FROM live_targets WHERE id = ?", id).Scan(&kind)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", notFound("item", id)
 	}
@@ -147,7 +147,7 @@ func (s *Store) CreateTarget(ctx context.Context, t Target) (Target, error) {
 // ListTargets returns every target ordered by parent and by its place in the folder.
 func (s *Store) ListTargets(ctx context.Context) ([]Target, error) {
 	rows, err := s.db.QueryContext(ctx,
-		"SELECT "+targetColumns+" FROM targets ORDER BY COALESCE(parent_id, 0), position, name COLLATE NOCASE, id")
+		"SELECT "+targetColumns+" FROM live_targets ORDER BY COALESCE(parent_id, 0), position, name COLLATE NOCASE, id")
 	if err != nil {
 		return nil, err
 	}
@@ -165,7 +165,7 @@ func (s *Store) ListTargets(ctx context.Context) ([]Target, error) {
 
 // GetTarget returns one target or ErrNotFound.
 func (s *Store) GetTarget(ctx context.Context, id int64) (Target, error) {
-	t, err := scanTarget(s.db.QueryRowContext(ctx, "SELECT "+targetColumns+" FROM targets WHERE id = ?", id))
+	t, err := scanTarget(s.db.QueryRowContext(ctx, "SELECT "+targetColumns+" FROM live_targets WHERE id = ?", id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Target{}, notFound("item", id)
 	}
@@ -178,7 +178,7 @@ func (s *Store) RenameTarget(ctx context.Context, id int64, name string) error {
 	if err != nil {
 		return err
 	}
-	res, err := s.db.ExecContext(ctx, "UPDATE targets SET name = ? WHERE id = ?", name, id)
+	res, err := s.db.ExecContext(ctx, "UPDATE targets SET name = ? WHERE id = ? AND id IN (SELECT id FROM live_targets)", name, id)
 	if isUnique(err) {
 		return duplicateName(name)
 	}
@@ -274,7 +274,7 @@ func (s *Store) place(ctx context.Context, id, newParent int64, index int) error
 // renumber gives the items of parent the places 0, 1, 2 … in their current order, with id at index (last for
 // placeAtEnd or an index past the end).
 func renumber(ctx context.Context, tx *sql.Tx, id, parent int64, index int) error {
-	rows, err := tx.QueryContext(ctx, "SELECT id FROM targets WHERE parent_id IS ? AND id <> ? ORDER BY position, name COLLATE NOCASE, id", nullID(parent), id)
+	rows, err := tx.QueryContext(ctx, "SELECT id FROM targets WHERE parent_id IS ? AND id <> ? AND deleted_at = 0 ORDER BY position, name COLLATE NOCASE, id", nullID(parent), id)
 	if err != nil {
 		return err
 	}
@@ -301,18 +301,6 @@ func renumber(ctx context.Context, tx *sql.Tx, id, parent int64, index int) erro
 		}
 	}
 	return nil
-}
-
-// DeleteTarget deletes a target with everything below it: subfolders, hosts, checks and rounds.
-func (s *Store) DeleteTarget(ctx context.Context, id int64) error {
-	res, err := s.db.ExecContext(ctx, "DELETE FROM targets WHERE id = ?", id)
-	if err != nil {
-		return err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return notFound("item", id)
-	}
-	return s.SyncChecks(ctx)
 }
 
 // SetTargetSelection stores the paths the checks of a host, or of every host in a folder, measure over; nil follows

@@ -44,8 +44,8 @@ shows the number of active alarms.
   with rename, move, clone and delete sit at the top right.
 - **Forms.** Short tasks open as a dialog, longer forms (a new endpoint, a check, a rule, a channel, a path) as a
   panel from the right. Escape closes them.
-- **Confirmations.** Deleting asks in a dialog that names what goes. Deleting a folder with hosts or a path with
-  measurements asks to type its name first.
+- **Confirmations.** Deleting asks in a dialog that names what goes. Folders, hosts and checks go to the
+  [trash](trash.md). Deleting something for good, such as a path with measurements, asks to type its name first.
 - **Messages.** A short note at the bottom right confirms a saved change or a copied link and closes itself after
   `TOAST_SECONDS` (in `web/src/defaults.ts`).
 

@@ -150,7 +150,7 @@ The interface then listens on port 8080 of the host (setting `server.listen`).
 ## Agents at other places
 
 An agent is the same program on another machine and measures from there for this server. Add it on the page
-**Paths**, which shows the command for the agent machine, for example:
+**Agents & paths**, which shows the commands for the system of that machine; they end with the install command:
 
 ```sh
 sudo spng agent install --server https://spng.example.org --token spng_…

@@ -15,7 +15,7 @@
             <token type="TextField">
                 <Required>N</Required>
                 <Mask>/^(spng_[A-Za-z0-9_-]{16,})?$/</Mask>
-                <ValidationMessage>The token starts with spng_. Copy it from the page Paths of your server.</ValidationMessage>
+                <ValidationMessage>The token starts with spng_. Copy it from the page Agents &amp; paths of your server.</ValidationMessage>
             </token>
             <allow type="NetworkField">
                 <Required>N</Required>
