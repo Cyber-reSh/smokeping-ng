@@ -216,7 +216,7 @@ A card with the state dot, name, folder and address on the left, the median and 
 A host is a state mark and its name. A folder is the filled folder symbol with the worst state of its hosts as a mark at its corner, its name set stronger (`FolderGlyph`). The same pair appears in the sidebar, the search, the folder cards and the folder page title. A folder card sits on the sidebar ground, names the worst hosts in trouble and ends with a chevron; it never carries a graph.
 
 ### Overview
-State chips filter the hosts (`?state=`), the segmented range sets the graph span (`?range=`). Without a filter: "Problems now" as large cards, "Answer cleanly" and "No data or off" as small cards, then the folders.
+State chips filter the hosts (`?state=`), the segmented range sets the graph span (`?range=`). Without a filter: "Problems now" as large cards, then the folders, then "Answer cleanly" and "No data or off" as small cards. Folder pages list subfolders above hosts.
 
 ### Command palette
 A dialog with a combobox: hosts with their state and numbers, folders, pages and actions, ranked by word starts. Ctrl K or `/` opens it, `?` shows the keyboard shortcuts.

@@ -135,16 +135,16 @@ function FolderView({ target }: { target: Target }) {
         </div>
       )}
       <div class="space-y-8">
-      {hosts.length > 0 && (
-        <section aria-labelledby="folder-hosts">
-          <SectionTitle id="folder-hosts">{t('Hosts')}</SectionTitle>
-          <HostTiles hosts={hosts} label={t('Hosts in {name}', { name: target.name })} />
-        </section>
-      )}
       {folders.length > 0 && (
         <section aria-labelledby="folder-folders">
           <SectionTitle id="folder-folders">{t('Folders')}</SectionTitle>
           <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{folders.map((f) => <FolderCard key={f.id} folder={f} />)}</ul>
+        </section>
+      )}
+      {hosts.length > 0 && (
+        <section aria-labelledby="folder-hosts">
+          <SectionTitle id="folder-hosts">{t('Hosts')}</SectionTitle>
+          <HostTiles hosts={hosts} label={t('Hosts in {name}', { name: target.name })} />
         </section>
       )}
       </div>

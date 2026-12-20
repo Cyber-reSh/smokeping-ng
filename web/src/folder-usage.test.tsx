@@ -78,6 +78,19 @@ describe('telling folders and hosts apart', () => {
     expect(card.textContent).toContain('Warehouse')
   })
 
+  it('puts the folders above the hosts that answer, on the start page and on a folder page', async () => {
+    serveFolders()
+    render(<App />)
+    await screen.findByRole('region', { name: 'Folders' })
+    const titles = () => screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
+    expect(titles().slice(0, 2)).toEqual(['Problems now', 'Folders'])
+    cleanup()
+    prepare('/targets/1')
+    render(<App />)
+    await screen.findByRole('region', { name: 'Folders' })
+    expect(titles()[0]).toBe('Folders')
+  })
+
   it('says that the checks of a host are switched off, not that it has none', async () => {
     prepare('/targets/2')
     serveFolders()

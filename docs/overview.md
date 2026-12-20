@@ -3,8 +3,9 @@
 States from loss and round-trip time exist since version 0.18.0.
 
 Every host, check and path shows a state. The start page lists the hosts with problems first, as larger tiles, then
-the hosts that answer cleanly and those without data. Every tile shows the state, the median, the loss and a small
-graph of the chosen range. A folder page shows its hosts the same way, the worst on top.
+the folders, then the hosts that answer cleanly and those without data. Every tile shows the state, the median, the
+loss and a small graph of the chosen range. A folder page shows its subfolders first, then its hosts, the worst on
+top.
 
 ## The states
 
