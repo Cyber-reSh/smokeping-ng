@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smokeping-ng: latency and packet loss monitoring</title>
+<meta name="description" content="Latency and packet loss monitoring with the smoke graph you know from SmokePing, rebuilt as one self-hosted program.">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<style>
+:root { color-scheme: light dark; --bg: #ffffff; --fg: #09090b; --muted: #63636b; --soft: #f4f4f5; --line: #e4e4e7;
+  --brand: #2459d1; --primary: #18181b; --on-primary: #fafafa; }
+@media (prefers-color-scheme: dark) { :root { --bg: #09090b; --fg: #fafafa; --muted: #a1a1aa; --soft: #1f1f23;
+  --line: #27272a; --brand: #7aa3ff; --primary: #fafafa; --on-primary: #18181b; } }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: var(--bg); color: var(--fg); font: 16px/1.6 "Inter Variable", Inter, system-ui, sans-serif; }
+.wrap { max-width: 60rem; margin: 0 auto; padding: 0 1.25rem; }
+header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem;
+  padding-top: 1.25rem; padding-bottom: 1.25rem; }
+.name { display: flex; align-items: center; gap: .6rem; font-weight: 600; }
+nav { display: flex; flex-wrap: wrap; gap: 1.25rem; }
+a { color: var(--brand); text-underline-offset: 3px; }
+nav a { color: var(--muted); text-decoration: none; }
+nav a:hover { color: var(--fg); }
+h1 { font-size: clamp(1.8rem, 5vw, 2.75rem); line-height: 1.15; letter-spacing: -.025em; max-width: 22ch;
+  margin-top: 3rem; }
+h2 { font-size: 1.15rem; margin: 3rem 0 .5rem; letter-spacing: -.01em; }
+.lead { color: var(--muted); max-width: 62ch; margin-top: 1rem; font-size: 1.05rem; }
+.actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.75rem; }
+.button { display: inline-flex; align-items: center; height: 2.5rem; padding: 0 1rem; border-radius: 6px;
+  font-weight: 500; text-decoration: none; border: 1px solid var(--line); color: var(--fg); }
+.button.primary { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+figure { margin-top: 2.5rem; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+figure img { display: block; width: 100%; height: auto; }
+pre { background: var(--soft); border-radius: 6px; padding: 1rem; overflow-x: auto; margin-top: .75rem;
+  font: .875rem/1.55 ui-monospace, SFMono-Regular, "Cascadia Mono", Menlo, Consolas, monospace; }
+p.note { color: var(--muted); max-width: 70ch; }
+ul { list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: .75rem;
+  margin-top: .75rem; }
+li { border: 1px solid var(--line); border-radius: 12px; padding: 1rem; }
+li strong { display: block; }
+li span { color: var(--muted); font-size: .95rem; }
+footer { border-top: 1px solid var(--line); margin-top: 4rem; padding-top: 1.5rem; padding-bottom: 2.5rem;
+  color: var(--muted); font-size: .9rem; }
+</style>
+</head>
+<body>
+<header class="wrap">
+  <div class="name"><img src="logo.svg" width="32" height="32" alt="">Smokeping-ng</div>
+  <nav aria-label="Project links">
+    <a href="https://github.com/brightcolor/spng/tree/main/docs">Documentation</a>
+    <a href="https://github.com/brightcolor/spng/releases">Releases</a>
+    <a href="https://github.com/brightcolor/spng">Source</a>
+  </nav>
+</header>
+<main class="wrap">
+  <h1>The SmokePing smoke graph, rebuilt as one self-hosted program</h1>
+  <p class="lead">Smokeping-ng measures latency and packet loss to hosts, websites, DNS servers and APIs. The line is
+    the median round-trip time, the smoke around it is the spread of all answers, and the line colour shows loss.</p>
+  <div class="actions">
+    <a class="button primary" href="https://github.com/brightcolor/spng/blob/main/docs/install.md">Install guide</a>
+    <a class="button" href="https://github.com/brightcolor/spng">View on GitHub</a>
+  </div>
+  <figure>
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="screenshot-dark.png">
+      <img src="screenshot-light.png" alt="The host page of Smokeping-ng with a 30-hour smoke graph: the median as a line, the spread of every round as grey smoke, a level shift and one short outage">
+    </picture>
+  </figure>
+
+  <h2>Run it with Docker</h2>
+  <pre><code>docker run -d --name spng --restart unless-stopped -p 8080:8080 -v spng-data:/data \
+  --sysctl net.ipv4.ping_group_range="0 2147483647" --cap-add NET_RAW \
+  ghcr.io/brightcolor/spng</code></pre>
+  <p class="note">Then open port 8080, enter the setup code from <code>docker logs spng</code> and create your
+    administrator account.</p>
+
+  <h2>Measure from an OPNsense firewall</h2>
+  <p class="note">The agent plugin comes from a signed package source. Add it once as root on the firewall, then install
+    <code>os-spng-agent</code> under System &gt; Firmware &gt; Plugins.
+    <a href="https://github.com/brightcolor/spng/blob/main/docs/opnsense.md">Guide</a></p>
+  <pre><code>fetch -o - https://spng.dev/opnsense/setup.sh | sh</code></pre>
+
+  <h2>What it does</h2>
+  <ul>
+    <li><strong>Checks</strong><span>Ping, TCP, HTTP, DNS, IMAP and JMAP.</span></li>
+    <li><strong>Paths and agents</strong><span>Several uplinks and remote places in one graph.</span></li>
+    <li><strong>Alerts</strong><span>ntfy, Telegram, Mattermost, email and webhooks.</span></li>
+    <li><strong>Interfaces</strong><span>REST API, MCP server and import from SmokePing.</span></li>
+  </ul>
+</main>
+<footer class="wrap">
+  Smokeping-ng is free software under the
+  <a href="https://github.com/brightcolor/spng/blob/main/LICENSE">AGPL-3.0</a>.
+  <a href="https://github.com/brightcolor/spng/security/advisories/new">Report a security problem</a>.
+  SmokePing is a project by Tobi Oetiker.
+</footer>
+</body>
+</html>

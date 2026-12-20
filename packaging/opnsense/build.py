@@ -69,7 +69,7 @@ SETTINGS = {
     "STATUS_STALE_SECONDS": ("120", ("range", 30, 3600),
                              "A status older than this counts as not reporting, in seconds."),
     "REPO_NAME": ("spng", NAME, "Name of the package source on the firewall."),
-    "REPO_URL": ("https://brightcolor.github.io/spng/opnsense", HTTPS, "Address of the package source."),
+    "REPO_URL": ("https://spng.dev/opnsense", HTTPS, "Address of the package source."),
     "REPO_PRIORITY": ("5", ("range", 0, 100), "Priority of the package source in pkg."),
 }
 
