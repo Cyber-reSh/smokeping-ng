@@ -116,7 +116,7 @@ describe('folders and their order', () => {
     render(<App />)
     await screen.findByRole('navigation', { name: 'Monitored endpoints' })
     const zulu = tree().getByRole('link', { name: /Zulu/ })
-    const alpha = tree().getByRole('link', { name: 'Alpha' })
+    const alpha = tree().getByRole('link', { name: /^Folder.*Alpha$/ })
     const data = new Map<string, string>()
     const dataTransfer = { setData: (k: string, v: string) => data.set(k, v), getData: (k: string) => data.get(k) ?? '', effectAllowed: '', dropEffect: '' }
     vi.spyOn(alpha, 'getBoundingClientRect').mockReturnValue({ top: 0, height: 30, bottom: 30, left: 0, right: 100, width: 100, x: 0, y: 0, toJSON() {} })
@@ -131,11 +131,11 @@ describe('folders and their order', () => {
     render(<App />)
     await screen.findByRole('navigation', { name: 'Monitored endpoints' })
     const zulu = tree().getByRole('link', { name: /Zulu/ })
-    const office = tree().getByRole('link', { name: 'Office' })
+    const office = tree().getByRole('link', { name: /^Folder.*Office$/ })
     const data = new Map<string, string>()
     const dataTransfer = { setData: (k: string, v: string) => data.set(k, v), getData: (k: string) => data.get(k) ?? '', effectAllowed: '', dropEffect: '' }
     vi.spyOn(office, 'getBoundingClientRect').mockReturnValue({ top: 0, height: 30, bottom: 30, left: 0, right: 100, width: 100, x: 0, y: 0, toJSON() {} })
-    fireEvent.dragStart(tree().getByRole('link', { name: 'Alpha' }), { dataTransfer })
+    fireEvent.dragStart(tree().getByRole('link', { name: /^Folder.*Alpha$/ }), { dataTransfer })
     dragAt('drop', office, dataTransfer, 2)
     await waitFor(() => expect(calls.find((c) => c.method === 'PATCH' && c.url.endsWith('/targets/3'))?.body).toEqual({ parentId: 0, index: 1 }))
     expect(zulu).toBeTruthy()

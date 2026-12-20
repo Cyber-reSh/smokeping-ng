@@ -45,7 +45,7 @@ The page **Compare** (sidebar) shows several hosts in one graph. The median roun
 its own color on shared axes, so that a slow link and a fast one can be read against each other.
 
 - **Choosing hosts.** The list under "Choose hosts" holds all hosts; tick up to 8. A host page has the button
-  "Compare with other hosts", a folder page has "Compare the hosts in this folder".
+  "Compare with other hosts", a folder page has "Compare hosts".
 - **Table.** Under the graph every host has a row with average, highest, lowest and latest median and the packet
   loss of the range. The checkbox in the row switches the line on or off (the axis adapts), the cross takes the host
   out of the comparison. The search above the list finds a host by name or address.

@@ -58,7 +58,7 @@ describe('command palette', () => {
 
   it('opens with / only when no field has the focus', async () => {
     render(<App />)
-    const filter = await screen.findByRole('searchbox', { name: 'Filter hosts' })
+    const filter = await screen.findByRole('searchbox', { name: 'Filter hosts and folders' })
     fireEvent.keyDown(filter, { key: '/' })
     expect(screen.queryByRole('combobox')).toBeNull()
     fireEvent.keyDown(document.body, { key: '/' })

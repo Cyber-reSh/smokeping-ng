@@ -92,6 +92,9 @@ export const FALLBACK_OVERVIEW_HOURS = 3
 /** How many hosts with problems the start page lists with a graph before it points to the folders. */
 export const OVERVIEW_PROBLEMS_MAX = 20
 
+/** How many hosts with problems a folder card names before it only counts the rest. */
+export const FOLDER_CARD_PROBLEM_NAMES = 2
+
 /** How many points the small graph on the card of a check asks for. */
 export const CARD_GRAPH_POINTS = 120
 
