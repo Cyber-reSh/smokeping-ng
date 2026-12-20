@@ -28,18 +28,60 @@ func (r Round) Loss() float64 {
 	return float64(r.Sent-len(r.RTTs)) / float64(r.Sent)
 }
 
+// Two forms of stored round trip times exist, both in milliseconds when read:
+//
+//   - old: 4 bytes per value (float32). Its length is a multiple of 4. Rows written before stay like this.
+//   - compact: the byte 1, the number of values, then each value as the difference to the one before in whole
+//     microseconds. The values are sorted, so most differences take one or two bytes. A zero byte is added when the
+//     length would be a multiple of 4, which keeps the two forms apart.
+const compactRTTs = 1
+
 func encodeRTTs(rtts []float64) []byte {
-	buf := make([]byte, 4*len(rtts))
-	for i, v := range rtts {
-		binary.LittleEndian.PutUint32(buf[4*i:], math.Float32bits(float32(v)))
+	if len(rtts) == 0 {
+		return []byte{}
+	}
+	buf := make([]byte, 0, 2+2*len(rtts))
+	buf = append(buf, compactRTTs)
+	buf = binary.AppendUvarint(buf, uint64(len(rtts)))
+	previous := int64(0)
+	for _, v := range rtts {
+		us := int64(math.Round(v * 1000))
+		buf = binary.AppendVarint(buf, us-previous)
+		previous = us
+	}
+	if len(buf)%4 == 0 {
+		buf = append(buf, 0)
 	}
 	return buf
 }
 
 func decodeRTTs(buf []byte) []float64 {
-	out := make([]float64, len(buf)/4)
-	for i := range out {
-		out[i] = float64(math.Float32frombits(binary.LittleEndian.Uint32(buf[4*i:])))
+	if len(buf)%4 == 0 {
+		out := make([]float64, len(buf)/4)
+		for i := range out {
+			out[i] = float64(math.Float32frombits(binary.LittleEndian.Uint32(buf[4*i:])))
+		}
+		return out
+	}
+	if buf[0] != compactRTTs {
+		return []float64{}
+	}
+	rest := buf[1:]
+	count, n := binary.Uvarint(rest)
+	if n <= 0 || count > uint64(len(rest)) { // every value takes at least one byte
+		return []float64{}
+	}
+	rest = rest[n:]
+	out := make([]float64, 0, count)
+	us := int64(0)
+	for range count {
+		d, n := binary.Varint(rest)
+		if n <= 0 {
+			break
+		}
+		rest = rest[n:]
+		us += d
+		out = append(out, float64(us)/1000)
 	}
 	return out
 }
