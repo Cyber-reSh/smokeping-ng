@@ -16,6 +16,8 @@ import (
 // Engine checks every finished round against the alert rules. The state of each rule and check is kept in
 // memory; alarms that start or end are written to the database together with a history entry.
 type Engine struct {
+	reloadMu sync.Mutex
+
 	st  *store.Store
 	log *slog.Logger
 	now func() time.Time
@@ -92,6 +94,9 @@ func sigOf(r store.AlertRule) string {
 // Reload reads rules, targets and checks again. Counting continues for rules whose limits did not change;
 // alarms whose rule was turned off or removed, or whose endpoint is gone, end with a note in the history.
 func (e *Engine) Reload(ctx context.Context) error {
+	// One reload at a time: the one that started later reads the newer data and has to be applied last.
+	e.reloadMu.Lock()
+	defer e.reloadMu.Unlock()
 	rules, err := e.st.ListAlertRules(ctx)
 	if err != nil {
 		return err
@@ -332,10 +337,26 @@ func (e *Engine) Observe(r store.Round) {
 			ev.ID, err = e.st.ClearAlert(ctx, w.rule.ID, r.CheckID, ev)
 		}
 		if err != nil {
-			e.log.Error("an alarm could not be saved", "rule", w.rule.ID, "check", r.CheckID, "problem", err.Error())
+			e.log.Error("an alarm could not be saved; the next round tries again", "rule", w.rule.ID, "check", r.CheckID, "problem", err.Error())
+			e.undo(pairKey{w.rule.ID, r.CheckID}, w.p, w.raised)
 			continue
 		}
 		e.announce(ev)
+	}
+}
+
+// undo takes back a change of state that could not be saved, so that the next round that confirms it makes it again.
+func (e *Engine) undo(k pairKey, p *pair, raised bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.pairs[k] != p {
+		return
+	}
+	p.active = !raised
+	if raised {
+		p.over = p.rule.RaiseRounds - 1
+	} else {
+		p.under = p.rule.ClearRounds - 1
 	}
 }
 

@@ -440,6 +440,10 @@ func Registry() []Setting {
 			Help: "How many hosts a summary message names. The rest is counted and refers to the alarm history.",
 		},
 		{
+			Key: "notify.shutdown_wait_seconds", Restart: true, Default: "8", Kind: KindInt, Unit: "s", Min: bound(0), Max: bound(300),
+			Help: "How long waiting notifications are still sent when the server stops. Keep it below the stop timeout of the service manager or container.",
+		},
+		{
 			Key: "notify.queue_size", Restart: true, Default: "1000", Kind: KindInt, Min: bound(10), Max: bound(100000),
 			Help: "How many notifications may wait for delivery. When more arrive, the newest are dropped and the log says so.",
 		},

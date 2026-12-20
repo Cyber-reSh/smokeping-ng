@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/brightcolor/spng/internal/agenthub"
@@ -89,7 +90,7 @@ func serviceStopWait(configFile string) time.Duration {
 	if err != nil {
 		return 15 * time.Second
 	}
-	return v.Duration("server.shutdown_timeout_seconds") + 5*time.Second
+	return v.Duration("server.shutdown_timeout_seconds") + v.Duration("notify.shutdown_wait_seconds") + 5*time.Second
 }
 
 func serveUntil(ctx context.Context, configFile string, out io.Writer) int {
@@ -110,9 +111,6 @@ func serveUntil(ctx context.Context, configFile string, out io.Writer) int {
 	}
 	sched := scheduler.New(st, map[string]probe.Probe{"icmp": icmp, "tcp": probe.NewTCP(), "http": probe.NewHTTP(), "dns": probe.NewDNS(), "imap": probe.NewIMAP(), "jmap": probe.NewJMAP()}, vals, scheduler.RealClock{})
 	alarms := alerts.New(st, vals, time.Now)
-	if err := alarms.Reload(ctx); err != nil {
-		return fail(out, err)
-	}
 	sched.SetObserver(alarms)
 	sealer, err := secret.LoadOrCreateKey(vals.String("security.key_file"), vals.String("data.dir"))
 	if err != nil {
@@ -127,6 +125,10 @@ func serveUntil(ctx context.Context, configFile string, out io.Writer) int {
 	notifier.SetPaths(tracer)
 	alarms.AddMaintainer(tracer.Maintain)
 	alarms.SetSink(alarmSink(tracer, notifier))
+	// The first reload ends alarms whose rule or endpoint is gone; the sink has to hear about them.
+	if err := alarms.Reload(ctx); err != nil {
+		return fail(out, err)
+	}
 	agents := agenthub.New(st, sched, vals, time.Now)
 	agents.SetObserver(alarms)
 	agents.SetSink(notifier.Event) // an agent that goes offline has no host to trace
@@ -162,8 +164,18 @@ func serveUntil(ctx context.Context, configFile string, out io.Writer) int {
 	slog.Info("Smokeping-ng is running", "version", version, "address", ln.Addr().String())
 
 	errc := make(chan error, 2)
-	go func() { errc <- sched.Run(ctx) }()
-	go notifier.Run(ctx)
+	var working sync.WaitGroup // they save and send what is left when the server stops
+	working.Add(2)
+	go func() {
+		defer working.Done()
+		if err := sched.Run(ctx); err != nil {
+			errc <- err
+		}
+	}()
+	go func() {
+		defer working.Done()
+		notifier.Run(ctx)
+	}()
 	go agents.Watch(ctx)
 	go func() {
 		if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
@@ -182,6 +194,7 @@ func serveUntil(ctx context.Context, configFile string, out io.Writer) int {
 	shutdown, cancel := context.WithTimeout(context.Background(), vals.Duration("server.shutdown_timeout_seconds"))
 	defer cancel()
 	_ = srv.Shutdown(shutdown)
+	working.Wait()
 	return 0
 }
 

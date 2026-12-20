@@ -33,6 +33,8 @@ type Observer interface {
 // After a pause (the machine slept, the clock jumped, a round took longer than the step) the scheduler
 // continues with the next slot. Missed rounds stay a gap in the graph and are never made up in a burst.
 type Scheduler struct {
+	reloadMu sync.Mutex
+
 	st     *store.Store
 	probes map[string]probe.Probe
 	clock  Clock
@@ -249,6 +251,9 @@ func (s *Scheduler) writer(queue <-chan store.Round, stop <-chan struct{}, batch
 
 // Reload reads the checks again: new ones start, removed or disabled ones stop and changed ones restart.
 func (s *Scheduler) Reload(ctx context.Context) error {
+	// One reload at a time: the one that started later reads the newer data and has to be applied last.
+	s.reloadMu.Lock()
+	defer s.reloadMu.Unlock()
 	checks, err := s.st.ListChecks(ctx)
 	if err != nil {
 		return err
