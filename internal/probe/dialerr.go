@@ -30,12 +30,16 @@ func CheckSourceAddress(source string) error {
 		return apperr.New("invalid_setting", fmt.Sprintf("The source address %q is not an IP address.", source),
 			"Enter an IPv4 or IPv6 address of this machine, or leave the field empty.")
 	}
+	if want.IsUnspecified() {
+		return nil // 0.0.0.0 and :: bind to any interface
+	}
+	want = want.WithZone("").Unmap() // the list of interfaces knows no zones
 	addrs, err := net.InterfaceAddrs()
 	if err != nil {
 		return nil // the interfaces cannot be listed; the dial itself will report a bad address
 	}
 	for _, a := range addrs {
-		if p, err := netip.ParsePrefix(a.String()); err == nil && p.Addr().Unmap() == want.Unmap() {
+		if p, err := netip.ParsePrefix(a.String()); err == nil && p.Addr().Unmap() == want {
 			return nil
 		}
 	}
