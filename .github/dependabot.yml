@@ -23,6 +23,10 @@ updates:
     directory: /
     schedule: { interval: monthly }
     labels: [patch, dependencies]
+    ignore:
+      # Major versions of the base images are chosen by hand (Node stays on the long-term support line).
+      - dependency-name: "*"
+        update-types: [version-update:semver-major]
   - package-ecosystem: pip
     directory: /
     schedule: { interval: monthly }
