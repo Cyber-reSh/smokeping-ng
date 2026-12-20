@@ -17,6 +17,9 @@ export interface CanvasOptions {
   onReset?: () => void
 }
 
+// Narrow enough for the small graph on a card, wide enough for the axis labels.
+const MIN_WIDTH = 160
+
 export function useGraphCanvas(o: CanvasOptions) {
   const wrap = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -27,9 +30,9 @@ export function useGraphCanvas(o: CanvasOptions) {
   useEffect(() => {
     const el = wrap.current
     if (!el) return
-    const ro = new ResizeObserver(() => setSize({ w: Math.max(260, el.clientWidth), h: el.clientHeight || 300 }))
+    const ro = new ResizeObserver(() => setSize({ w: Math.max(MIN_WIDTH, el.clientWidth), h: el.clientHeight || 300 }))
     ro.observe(el)
-    setSize({ w: Math.max(260, el.clientWidth), h: el.clientHeight || 300 })
+    setSize({ w: Math.max(MIN_WIDTH, el.clientWidth), h: el.clientHeight || 300 })
     // repaint when the light or dark mode changes
     const mq = window.matchMedia('(prefers-color-scheme: dark)')
     const onTheme = () => setTheme((n) => n + 1)

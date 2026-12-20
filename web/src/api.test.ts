@@ -93,3 +93,12 @@ describe('request', () => {
     expect(init.body).toBeUndefined()
   })
 })
+
+describe('an answer that stops halfway', () => {
+  it('ends as a readable error', async () => {
+    const resp = new Response('{}', { status: 200 })
+    vi.spyOn(resp, 'text').mockRejectedValue(new DOMException('stopped', 'AbortError'))
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(resp)
+    await expect(api.status()).rejects.toMatchObject({ code: 'timeout' })
+  })
+})
