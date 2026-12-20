@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'preact/hooks'
+import { useCallback, useEffect, useRef, useState } from 'preact/hooks'
 import { api, ApiError, type SeriesResponse, type Target } from '../api'
 import { Alert } from '../components/Alert'
 import { Icon } from '../components/Icon'
@@ -40,7 +40,8 @@ export function TargetDetail({ id }: { id: number }) {
       </Page>
     )
   }
-  return target.kind === 'folder' ? <FolderView target={target} /> : <HostView target={target} />
+  // The key gives every item its own page state, so nothing of the previous one shows up.
+  return target.kind === 'folder' ? <FolderView key={target.id} target={target} /> : <HostView key={target.id} target={target} />
 }
 
 function Actions({ target }: { target: Target }) {
@@ -224,20 +225,23 @@ function HostView({ target }: { target: Target }) {
   const rowId = picked?.checkId ?? measured[0]?.checkId ?? check?.id
   const rowKey = all ? measured.map((p) => p.checkId).join(',') : String(rowId)
 
+  const asked = useRef(0) // the newest request; older answers are dropped
   const load = useCallback(async () => {
+    const mine = ++asked.current
     const from = new Date(bounds.from).toISOString()
     const to = new Date(bounds.to).toISOString()
     const points = Math.min(2000, Math.round(window.innerWidth))
     try {
       if (all) {
         const rows = await Promise.all(measured.map(async (p) => [p.checkId, await api.series(target.id, from, to, points, p.checkId)] as const))
-        setMany(Object.fromEntries(rows))
+        if (mine === asked.current) setMany(Object.fromEntries(rows))
       } else {
-        setData(await api.series(target.id, from, to, points, rowId))
+        const series = await api.series(target.id, from, to, points, rowId)
+        if (mine === asked.current) setData(series)
       }
-      setError(null)
+      if (mine === asked.current) setError(null)
     } catch (e) {
-      setError(e)
+      if (mine === asked.current) setError(e)
     }
     // rowKey stands for the rows that are drawn
     // eslint-disable-next-line react-hooks/exhaustive-deps

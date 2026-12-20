@@ -424,11 +424,18 @@ async function request<T>(method: string, path: string, body?: unknown, timeoutM
       signal: controller.signal,
     })
   } catch (err) {
+    clearTimeout(timer)
+    throw networkFailure(err)
+  }
+  // The limit stays in force until the body is here: an answer can stop halfway.
+  let text: string
+  try {
+    text = await resp.text()
+  } catch (err) {
     throw networkFailure(err)
   } finally {
     clearTimeout(timer)
   }
-  const text = await resp.text()
   let parsed: unknown = null
   try {
     parsed = text ? JSON.parse(text) : null

@@ -79,7 +79,8 @@ export function App() {
       try {
         setUser((await api.me()).user)
         setPhase('ready')
-      } catch {
+      } catch (e) {
+        if (!(e instanceof ApiError) || e.code !== 'unauthenticated') throw e // the server does not answer: say that
         setPhase('login')
       }
     } catch (e) {
@@ -128,9 +129,8 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
     api.alerts(1).then((a) => setAlarms(a.active)).catch(() => undefined)
   }, [])
 
-  useEffect(() => {
-    void reload()
-    api.settings().then((r) => {
+  const reloadSettings = useCallback(async () => {
+    await api.settings().then((r) => {
       const value = (key: string) => r.settings.find((s) => s.key === key)?.value ?? ''
       const steps = parseLossSteps(value('graph.loss_color_steps'))
       if (steps.length) setLossSteps(steps)
@@ -139,10 +139,15 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
       const hours = Number(value('graph.default_range_hours'))
       if (hours > 0) setOverviewHours(hours)
     }).catch(() => undefined)
+  }, [])
+
+  useEffect(() => {
+    void reload()
+    void reloadSettings()
     if (TARGETS_REFRESH_SECONDS <= 0) return
     const timer = setInterval(reload, TARGETS_REFRESH_SECONDS * 1000)
     return () => clearInterval(timer)
-  }, [reload])
+  }, [reload, reloadSettings])
   useEffect(() => setMenu(false), [path])
 
   // /targets/<public ID>; a number from a link of an older version still finds its item.
@@ -227,10 +232,10 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
   else page = <Overview />
 
   return (
-    <AppContext.Provider value={{ user, targets, checks, alarms, lossSteps, stepSeconds, overviewHours, loaded, reload, openAdd: (parentId = 0) => setAdd({ parentId }), openNewFolder: (parentId = 0) => setNewFolder(parentId), signOut: onSignOut }}>
+    <AppContext.Provider value={{ user, targets, checks, alarms, lossSteps, stepSeconds, overviewHours, loaded, reload, reloadSettings, openAdd: (parentId = 0) => setAdd({ parentId }), openNewFolder: (parentId = 0) => setNewFolder(parentId), signOut: onSignOut }}>
       <a class="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-[70] focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-primary-foreground" href="#main">{t('Skip to content')}</a>
       <div class="flex min-h-dvh">
-        <aside id="sidebar" class={cn('fixed inset-y-0 left-0 z-40 flex w-72 flex-col border-r bg-sidebar transition-transform md:sticky md:top-0 md:h-dvh md:w-64 md:translate-x-0',
+        <aside id="sidebar" class={cn('fixed inset-y-0 left-0 z-40 flex w-72 flex-col overflow-y-auto border-r bg-sidebar transition-transform md:sticky md:top-0 md:h-dvh md:w-64 md:translate-x-0',
           menu ? 'translate-x-0 shadow-xl' : '-translate-x-full')}>
           <div class="flex h-14 shrink-0 items-center gap-2 px-4">
             <a href="/" class="flex items-center gap-2 font-semibold" onClick={linkClick}><BrandMark />Smokeping-ng</a>
@@ -245,7 +250,7 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
               aria-current={path === '/import' || path === '/import/measurements' ? 'page' : undefined}><Icon name="import" /></a>
           </div>
           <div class="px-3"><Alert error={error} /></div>
-          <div class="min-h-0 flex-1 overflow-y-auto pb-3 pt-1">
+          <div class="min-h-40 flex-1 overflow-y-auto pb-3 pt-1">
             {loaded && <Tree targets={targets} checks={checks} alarms={alarms} selected={selected} stepSeconds={stepSeconds} onPlace={(id, parentId, index) => void place(id, parentId, index)} />}
             {targets.length > 0 && <StateLegend />}
           </div>

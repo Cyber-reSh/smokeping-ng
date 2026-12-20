@@ -16,6 +16,7 @@ export function AddEndpoint({ parentId, onClose }: { parentId: number; onClose: 
   const [found, setFound] = useState<Suggestion | null>(null)
   const [detectError, setDetectError] = useState<unknown>(null)
   const [name, setName] = useState('')
+  const [named, setNamed] = useState(false) // the person typed a name of their own
   const [parent, setParent] = useState(parentId)
   const [step, setStep] = useState('')
   // the proposals the person has switched off, by position in the list of the server
@@ -32,7 +33,7 @@ export function AddEndpoint({ parentId, onClose }: { parentId: number; onClose: 
       const s = await api.detect(input)
       setFound(s)
       setOff(new Set())
-      setName((n) => n || s.name)
+      if (!named) setName(s.name)
     } catch (err) {
       setDetectError(err)
     } finally {
@@ -75,7 +76,7 @@ export function AddEndpoint({ parentId, onClose }: { parentId: number; onClose: 
       </>}>
       <div class="space-y-5">
         <Field label={t('Address, host name or URL')}>
-          <input class={inputClass} value={input} onInput={(e) => { setInput(e.currentTarget.value); setFound(null); setDetectError(null) }} placeholder="api.example.com" autofocus required spellcheck={false} />
+          <input class={inputClass} value={input} onInput={(e) => { setInput(e.currentTarget.value); setFound(null); setDetectError(null); if (!named) setName('') }} placeholder="api.example.com" autofocus required spellcheck={false} />
         </Field>
 
         {detectError != null && (
@@ -109,7 +110,7 @@ export function AddEndpoint({ parentId, onClose }: { parentId: number; onClose: 
 
         {ready && (
           <>
-            <Field label={t('Name')}><input class={inputClass} value={name} onInput={(e) => setName(e.currentTarget.value)} placeholder={found?.name ?? input} /></Field>
+            <Field label={t('Name')}><input class={inputClass} value={name} onInput={(e) => { setName(e.currentTarget.value); setNamed(e.currentTarget.value !== '') }} placeholder={found?.name ?? input} /></Field>
             <Field label={t('Folder')}>
               <select class={inputClass} value={parent} onChange={(e) => setParent(Number(e.currentTarget.value))}>
                 <option value={0}>{t('Top level')}</option>
