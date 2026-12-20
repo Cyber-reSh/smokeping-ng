@@ -113,12 +113,11 @@ All pages with navigation and search: [spng.dev/docs](https://spng.dev/docs/).
 | [Paths](docs/paths.md), [agents](docs/agents.md) and [OPNsense](docs/opnsense.md) | Several uplinks and remote places |
 | [Import](docs/import.md) | Host lists, SmokePing configuration and RRD history |
 
-The REST API lives under `/api/v1` and covers everything the interface does; each page above lists its calls.
+The REST API lives under `/api/v1` and covers everything the interface does ([description](docs/api.md)).
 
 ## Roadmap
 
-Next on the list: watching DNS zones and name lists with an inbox for new hosts, API tokens with an OpenAPI
-description, a built-in MCP server (read-only by default) and a Prometheus export. The
+Next on the list: watching DNS zones and name lists with an inbox for new hosts, API tokens, a built-in MCP server (read-only by default) and a Prometheus export. The
 [issues](https://github.com/brightcolor/spng/issues) show what is in progress.
 
 ## Contributing and security

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy - Smokeping-ng</title>
+<meta name="description" content="What the website spng.dev does with data of visitors.">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<style>
+:root { color-scheme: light dark; --bg: #ffffff; --fg: #09090b; --muted: #63636b; --soft: #f4f4f5; --line: #e4e4e7;
+  --brand: #2459d1; --primary: #18181b; --on-primary: #fafafa; }
+@media (prefers-color-scheme: dark) { :root { --bg: #09090b; --fg: #fafafa; --muted: #a1a1aa; --soft: #1f1f23;
+  --line: #27272a; --brand: #7aa3ff; --primary: #fafafa; --on-primary: #18181b; } }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: var(--bg); color: var(--fg); font: 16px/1.6 "Inter Variable", Inter, system-ui, sans-serif; }
+.wrap { max-width: 60rem; margin: 0 auto; padding: 0 1.25rem; }
+header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem;
+  padding-top: 1.25rem; padding-bottom: 1.25rem; }
+.name { display: flex; align-items: center; gap: .6rem; font-weight: 600; }
+nav { display: flex; flex-wrap: wrap; gap: 1.25rem; }
+a { color: var(--brand); text-underline-offset: 3px; }
+nav a { color: var(--muted); text-decoration: none; }
+nav a:hover { color: var(--fg); }
+h1 { font-size: clamp(1.8rem, 5vw, 2.75rem); line-height: 1.15; letter-spacing: -.025em; max-width: 22ch;
+  margin-top: 3rem; }
+h2 { font-size: 1.15rem; margin: 3rem 0 .5rem; letter-spacing: -.01em; }
+.lead { color: var(--muted); max-width: 62ch; margin-top: 1rem; font-size: 1.05rem; }
+.actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.75rem; }
+.button { display: inline-flex; align-items: center; height: 2.5rem; padding: 0 1rem; border-radius: 6px;
+  font-weight: 500; text-decoration: none; border: 1px solid var(--line); color: var(--fg); }
+.button.primary { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+figure { margin-top: 2.5rem; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+figure img { display: block; width: 100%; height: auto; }
+pre { background: var(--soft); border-radius: 6px; padding: 1rem; overflow-x: auto; margin-top: .75rem;
+  font: .875rem/1.55 ui-monospace, SFMono-Regular, "Cascadia Mono", Menlo, Consolas, monospace; }
+p.note { color: var(--muted); max-width: 70ch; }
+ul { list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: .75rem;
+  margin-top: .75rem; }
+li { border: 1px solid var(--line); border-radius: 12px; padding: 1rem; }
+li strong { display: block; }
+li span { color: var(--muted); font-size: .95rem; }
+footer { border-top: 1px solid var(--line); margin-top: 4rem; padding-top: 1.5rem; padding-bottom: 2.5rem;
+  color: var(--muted); font-size: .9rem; }
+</style>
+</head>
+<body>
+<header class="wrap">
+  <div class="name"><img src="logo.svg" width="32" height="32" alt="">Smokeping-ng</div>
+  <nav><a href="./">Home</a><a href="docs/">Documentation</a></nav>
+</header>
+<main class="wrap">
+  <h1>Privacy (Datenschutz)</h1>
+  <p class="lead">This page covers the website spng.dev with its documentation and package source. It does not cover
+  installations of Smokeping-ng: whoever runs one is responsible for the data in it.</p>
+
+  <h2>Who is responsible</h2>
+  <p class="note">The provider named in the <a href="https://www.bright-color.de/impressum/">legal notice (Impressum)</a>.
+  Questions and requests about your data go to the contact given there.</p>
+
+  <h2>What happens when you visit</h2>
+  <p class="note">The site is served by GitHub Pages (GitHub, Inc., USA). To deliver the pages, GitHub processes your IP
+  address and technical details of the request and keeps logs for security. The legal basis is the legitimate interest
+  in providing this website (Art. 6 (1) (f) GDPR). GitHub describes its processing, including transfers to the USA, in
+  its <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">privacy statement</a>.</p>
+
+  <h2>What this site does not use</h2>
+  <p class="note">This website sets no cookies, runs no analytics, shows no advertising and has no forms. Fonts and pictures come
+  from spng.dev.</p>
+
+  <h2>Documentation</h2>
+  <p class="note">The documentation pages ask api.github.com for the number of stars and the latest release of the project;
+  GitHub receives your IP address with that request. They remember your choice of light or dark mode in the storage of
+  your browser, which is not sent anywhere.</p>
+
+  <h2>Your rights</h2>
+  <p class="note">You can ask for information, correction, deletion or restriction of your data, object to the processing
+  and complain to a data protection authority.</p>
+</main>
+<footer class="wrap">
+  <a href="https://www.bright-color.de/impressum/">Legal notice (Impressum)</a>.
+</footer>
+</body>
+</html>

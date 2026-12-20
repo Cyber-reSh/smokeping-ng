@@ -31,8 +31,7 @@ type atomicTime struct {
 	t  time.Time
 }
 
-func (a *atomicTime) set(t time.Time) { a.mu.Lock(); a.t = t; a.mu.Unlock() }
-func (a *atomicTime) get() time.Time  { a.mu.Lock(); defer a.mu.Unlock(); return a.t }
+func (a *atomicTime) get() time.Time { a.mu.Lock(); defer a.mu.Unlock(); return a.t }
 
 func newEchoConn(drop func(int) bool) *echoConn {
 	return &echoConn{drop: drop, replies: make(chan []byte, 256), closed: make(chan struct{}), fail: make(chan struct{})}

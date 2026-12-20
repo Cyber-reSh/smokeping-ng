@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build && node scripts/budget.mjs",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint src",
+    "coverage": "vitest run --coverage --coverage.reporter=text-summary --coverage.include=src/**"
   },
   "dependencies": {
     "preact": "^11.3.0"
@@ -17,7 +19,9 @@
     "@preact/preset-vite": "^2.10.6",
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/preact": "^3.2.6",
+    "@vitest/coverage-v8": "^5.1.2",
     "jsdom": "^31.3.0",
+    "oxlint": "^1.98.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
     "vite": "^8.4.4",

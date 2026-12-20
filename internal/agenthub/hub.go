@@ -33,12 +33,12 @@ type Job struct {
 	Options     probe.Options `json:"options"`
 }
 
-// Jobs is the answer to an agent that asks for its work. The settings of the agents travel with it, so that they are
-// changed in one place, on the server.
 // DefaultMaxBatchBytes is the largest delivery the server asks of an agent: half of the 1 MiB the API reads per
 // request, so that a long buffer after an outage goes out in parts the server takes.
 const DefaultMaxBatchBytes = 512 << 10
 
+// Jobs is the answer to an agent that asks for its work. The settings of the agents travel with it, so that they are
+// changed in one place, on the server.
 type Jobs struct {
 	Jobs            []Job      `json:"jobs"`
 	Traces          []TraceJob `json:"traces"`
