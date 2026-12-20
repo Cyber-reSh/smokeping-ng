@@ -489,11 +489,11 @@ func (p *icmpProbe) Run(ctx context.Context, address string, opts Options) (Resu
 	}()
 
 	// The first 16 bytes carry the marker; the rest of the packet is filled with a counting pattern like ping does.
-	size := opts.PacketSize
+	size := max(opts.PacketSize, 16)
 	if size > MaxPacketSize {
 		size = MaxPacketSize
 	}
-	payload := make([]byte, max(size, 16))
+	payload := make([]byte, size)
 	for i := 16; i < len(payload); i++ {
 		payload[i] = byte(i)
 	}
