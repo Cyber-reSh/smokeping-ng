@@ -104,6 +104,25 @@ The web interface and `GET /api/v1/health` warn before it gets that far. The war
 The warning names the next step: raise `check.max_parallel` (it takes effect after a restart), lengthen
 `check.step_seconds` or remove checks.
 
+## Disk space
+
+One check with the default settings (a round of 20 pings every 30 s) needs about 6 to 7 MB once all retention
+levels are full, so about 6 to 7 GB for 1000 checks:
+
+| Level | Kept | Per check |
+|---|---|---|
+| Raw rounds | `retention.raw_days`, 14 days | 2.3 to 3 MB |
+| 5 minute values | `retention.rollups`, 90 days | about 2 MB |
+| Hourly values | 730 days | about 1.4 MB |
+| Daily values | 3650 days | about 0.3 MB |
+
+A stored round takes 56 to 74 bytes and a condensed value 70 to 90 bytes, depending on how far the round trip times
+lie apart. `retention.raw_days` and `retention.rollups` set how much is kept. The file keeps its size when you lower
+them; the freed space is used again.
+
+Since version @@VERSION@@ a round takes about half the space (before: about 118 bytes). Older rows stay readable and are
+replaced as they age. An older version cannot read the new rows, so take a copy of the database before going back.
+
 ## Several uplinks
 
 A server with two or more uplinks can measure each host over every uplink at once with [paths](paths.md). Each path
