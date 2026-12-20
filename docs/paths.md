@@ -10,7 +10,7 @@ others.
 
 ## Adding a path
 
-Open **Agents & paths** in the sidebar and press **Add uplink** under **This server and its uplinks**. A panel
+Open **Agents & paths** in the sidebar and press **Add uplink** under **This server and its uplinks**. A window
 opens. An agent at another place is added with **Add agent**, see [agents](agents.md).
 
 1. Enter a **Name**, for example `Uplink B`.

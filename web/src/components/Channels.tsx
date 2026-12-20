@@ -6,7 +6,7 @@ import { Alert } from './Alert'
 import { Icon } from './Icon'
 import { Button, cn } from '../ui/Button'
 import { Empty, Switch } from '../ui/Controls'
-import { Sheet } from '../ui/Dialog'
+import { Dialog } from '../ui/Dialog'
 import { confirmAction, inputClass } from '../ui/Feedback'
 import { Menu } from '../ui/Menu'
 import { SectionTitle } from '../ui/Page'
@@ -68,7 +68,7 @@ function ChannelForm({ draft, onCancel, onSaved }: { draft: Draft; onCancel: () 
 
   const title = editing ? t('Edit channel') : t('Add channel')
   return (
-    <Sheet title={title} onClose={onCancel}>
+    <Dialog wide title={title} onClose={onCancel}>
       <form class="space-y-5" onSubmit={submit} aria-label={title} noValidate>
         <div class="grid gap-1.5 text-sm font-medium">
           <label for="channel-name">{t('Name (optional)')}</label>
@@ -101,13 +101,13 @@ function ChannelForm({ draft, onCancel, onSaved }: { draft: Draft; onCancel: () 
             <strong class="font-medium">{result.message}</strong>{result.hint && <span> {result.hint}</span>}
           </div>
         )}
-        <div class="flex flex-wrap justify-end gap-2 border-t pt-4">
+        <div class="sticky -bottom-4 -mx-5 flex flex-wrap justify-end gap-2 border-t bg-card px-5 py-3">
           <Button onClick={onCancel}>{t('Cancel')}</Button>
           <Button onClick={() => void test()} disabled={busy || (!editing && !d.url.trim())}>{t('Send test message')}</Button>
           <Button type="submit" variant="default" disabled={busy}>{t('Save channel')}</Button>
         </div>
       </form>
-    </Sheet>
+    </Dialog>
   )
 }
 

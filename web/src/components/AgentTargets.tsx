@@ -4,7 +4,7 @@ import { t } from '../i18n'
 import { SERVER_ONLY, selectionFrom } from '../selection'
 import { useApp } from '../state'
 import { Button, cn } from '../ui/Button'
-import { Sheet } from '../ui/Dialog'
+import { Dialog } from '../ui/Dialog'
 import { Alert } from './Alert'
 import { Icon } from './Icon'
 
@@ -56,15 +56,15 @@ export function AgentTargets({ path, groups, onClose, onChanged }: { path: Path;
     })
 
   return (
-    <Sheet title={t('What {name} measures', { name: path.name })} onClose={onClose}>
+    <Dialog wide title={t('What {name} measures', { name: path.name })} onClose={onClose}>
       <div class="space-y-4">
         <p class="text-[13px] text-muted-foreground">{t('Tick a folder to measure everything in it, also hosts added later. The server keeps measuring as before. A check with its own choice of paths keeps it.')}</p>
         {app.targets.length === 0
           ? <p class="text-muted-foreground">{t('There are no hosts yet. Add a host first, then choose it here.')}</p>
           : <ul aria-label={t('Hosts and folders')}>{level(0, 0)}</ul>}
         <Alert error={error} />
-        <div class="flex justify-end border-t pt-4"><Button variant="default" onClick={onClose}>{t('Done')}</Button></div>
+        <div class="sticky -bottom-4 -mx-5 flex flex-wrap justify-end gap-2 border-t bg-card px-5 py-3"><Button variant="default" onClick={onClose}>{t('Done')}</Button></div>
       </div>
-    </Sheet>
+    </Dialog>
   )
 }

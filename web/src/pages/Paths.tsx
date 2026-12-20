@@ -11,7 +11,7 @@ import { useApp } from '../state'
 import { Icon } from '../components/Icon'
 import { Button, cn } from '../ui/Button'
 import { Empty, Skeleton } from '../ui/Controls'
-import { Dialog, Sheet } from '../ui/Dialog'
+import { Dialog } from '../ui/Dialog'
 import { confirmAction, Field, inputClass, toast } from '../ui/Feedback'
 import { Menu } from '../ui/Menu'
 import { Page, PageHeader, SectionTitle } from '../ui/Page'
@@ -48,7 +48,7 @@ function AddAgent({ onClose, onAdded, onIssued }: { onClose: () => void; onAdded
   )
 }
 
-/** The panel that adds an uplink of the server: a path with its own source address. */
+/** The dialog that adds an uplink of the server: a path with its own source address. */
 function AddUplink({ onClose, onAdded }: { onClose: () => void; onAdded: () => Promise<void> }) {
   const [name, setName] = useState('')
   const [source, setSource] = useState('')
@@ -71,7 +71,7 @@ function AddUplink({ onClose, onAdded }: { onClose: () => void; onAdded: () => P
   }
   const test = () => run(async () => { setResult(await api.testPath({ sourceAddress: source.trim() })) })
   return (
-    <Sheet title={t('Add uplink')} onClose={onClose}>
+    <Dialog wide title={t('Add uplink')} onClose={onClose}>
       <form class="space-y-5" aria-label={t('Add uplink')} onSubmit={save} noValidate>
         <p class="text-[13px] text-muted-foreground">{t('For a server with more than one internet connection. The path sends its packets from the source address you enter, so over the uplink that owns it. The operating system must route that address over the uplink.')}</p>
         <Field label={t('Name')}><input class={inputClass} type="text" value={name} placeholder={t('Uplink B')} onInput={(e) => setName(e.currentTarget.value)} /></Field>
@@ -82,13 +82,13 @@ function AddUplink({ onClose, onAdded }: { onClose: () => void; onAdded: () => P
         </div>
         {result && <p class={cn('rounded-lg border px-3 py-2 text-[13px]', result.rtts.length ? 'border-ok/25 bg-ok-soft text-ok' : 'border-bad/25 bg-bad-soft text-bad')} role="status">{testText(source.trim(), result)}</p>}
         <Alert error={error} />
-        <div class="flex flex-wrap justify-end gap-2 border-t pt-4">
+        <div class="sticky -bottom-4 -mx-5 flex flex-wrap justify-end gap-2 border-t bg-card px-5 py-3">
           <Button onClick={onClose}>{t('Cancel')}</Button>
           <Button disabled={busy} onClick={() => void test()}>{t('Test path')}</Button>
           <Button type="submit" variant="default" disabled={busy}>{t('Add uplink')}</Button>
         </div>
       </form>
-    </Sheet>
+    </Dialog>
   )
 }
 

@@ -192,7 +192,7 @@ Pages sit in `Page` (`web/src/ui/Page.tsx`), up to 1400px wide with 1.5rem side 
 
 ## Elevation
 
-Mostly flat. Cards carry a hairline and `shadow-xs`; hover raises them to `shadow-sm` and a stronger border. Menus, popovers, dialogs, sheets and toasts carry `shadow-lg`. The drawer carries `shadow-xl`.
+Mostly flat. Cards carry a hairline and `shadow-xs`; hover raises them to `shadow-sm` and a stronger border. Menus, popovers, dialogs and toasts carry `shadow-lg`. The drawer carries `shadow-xl`.
 
 ## Shapes
 
@@ -205,7 +205,7 @@ The components live in `web/src/ui/` and are built on Preact with native element
 - **Button** (`Button.tsx`): variants default, outline, ghost, secondary, destructive; sizes sm, md, icon, icon-sm. `buttonClass()` gives the same look to links.
 - **Controls** (`Controls.tsx`): `Dot`, `Badge`, `Count`, `Switch` (role switch), `Segmented` (pressed buttons in a group), `Tabs` (arrow keys, Home, End), `Kbd`, `Skeleton`, `Card`, `Empty`.
 - **Menu and Popover** (`Menu.tsx`): a trigger with `aria-haspopup`, arrow keys, Home and End, Escape returns focus to the trigger.
-- **Dialog and Sheet** (`Dialog.tsx`): native `<dialog>` with `showModal`, a title, an optional description, a footer, an optional form.
+- **Dialog** (`Dialog.tsx`): native `<dialog>` with `showModal`, always in the middle of the screen, with a title, an optional description, a footer, an optional form. `wide` gives longer forms and lists more room; title and actions stay while the body scrolls. Forms never open as a panel from the side.
 - **Feedback** (`Feedback.tsx`): `confirmAction` (with type-to-confirm for deletions that take hosts with them), `toast` (errors stay until closed, others close after `TOAST_SECONDS`), `Field`, `CopyField`, `inputClass`.
 - **Page** (`Page.tsx`): `Page`, `PageHeader`, `SectionTitle`.
 

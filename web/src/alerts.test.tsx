@@ -11,7 +11,7 @@ afterEach(() => {
   history.pushState(null, '', '/')
 })
 
-// jsdom has no modal dialogs; the panels of rules and channels open as one.
+// jsdom has no modal dialogs; the forms of rules and channels open as one.
 beforeEach(() => {
   HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.setAttribute('open', '') }
   HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) { this.removeAttribute('open') }

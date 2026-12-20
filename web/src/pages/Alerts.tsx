@@ -9,7 +9,7 @@ import { pathOf, targetPathOf, useApp } from '../state'
 import { Icon } from '../components/Icon'
 import { Button, cn } from '../ui/Button'
 import { Badge, Empty, Switch } from '../ui/Controls'
-import { Sheet } from '../ui/Dialog'
+import { Dialog } from '../ui/Dialog'
 import { confirmAction, inputClass } from '../ui/Feedback'
 import { Menu } from '../ui/Menu'
 import { Page, PageHeader, SectionTitle } from '../ui/Page'
@@ -113,7 +113,7 @@ function RuleForm({ draft, defaults, onCancel, onSaved }: { draft: Draft; defaul
     </div>
   )
   return (
-    <Sheet title={d.id ? t('Edit rule') : t('Add rule')} onClose={onCancel}>
+    <Dialog wide title={d.id ? t('Edit rule') : t('Add rule')} onClose={onCancel}>
       <form class="space-y-5" onSubmit={submit} aria-label={d.id ? t('Edit rule') : t('Add rule')} noValidate>
         {!d.id && (
           <div class="flex flex-wrap items-center gap-2" role="group" aria-label={t('Starting points')}>
@@ -159,12 +159,12 @@ function RuleForm({ draft, defaults, onCancel, onSaved }: { draft: Draft; defaul
         </fieldset>
         {preview && <p class="rounded-lg border border-brand/30 bg-brand-soft px-3 py-2 text-[13px]" aria-live="polite">{preview}</p>}
         <Alert error={error} />
-        <div class="flex justify-end gap-2 border-t pt-4">
+        <div class="sticky -bottom-4 -mx-5 flex flex-wrap justify-end gap-2 border-t bg-card px-5 py-3">
           <Button onClick={onCancel}>{t('Cancel')}</Button>
           <Button type="submit" variant="default" disabled={busy}>{t('Save rule')}</Button>
         </div>
       </form>
-    </Sheet>
+    </Dialog>
   )
 }
 

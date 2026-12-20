@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks'
 import { Button, cn } from '../ui/Button'
-import { Sheet } from '../ui/Dialog'
+import { Dialog } from '../ui/Dialog'
 import { inputClass } from '../ui/Feedback'
 import { api, type Check, type CheckTestResult, type Path, type PathGroup, type PathSelection, type SettingItem, type Target } from '../api'
 import { CHECK_KINDS, CHECK_PRESETS, DNS_TYPES } from '../defaults'
@@ -176,7 +176,7 @@ export function CheckForm({ target, check, source, globals, onClose }: Props) {
 
   const title = check ? t('Edit {label}', { label: check.label || labelOf(check) }) : source ? t('Copy of {label}', { label: source.label }) : t('Add check')
   return (
-    <Sheet title={title} description={t('Leave a field empty to follow the global setting named under it. Changes apply from the next round.')} onClose={onClose}>
+    <Dialog wide title={title} description={t('Leave a field empty to follow the global setting named under it. Changes apply from the next round.')} onClose={onClose}>
     <form class="space-y-5" aria-label={t('Check settings')} onSubmit={save} noValidate>
       {!check && !source && (
         <div class="flex flex-wrap items-center gap-2">
@@ -250,6 +250,6 @@ export function CheckForm({ target, check, source, globals, onClose }: Props) {
         </div>
       </div>
     </form>
-    </Sheet>
+    </Dialog>
   )
 }
