@@ -1,17 +1,15 @@
-# On merge of a pull request into main this assigns the next version: the level comes from the pull request
+# Every push to main that merged a pull request gets the next version: the level comes from the pull request
 # labels (major, minor or patch; without one of them patch applies). The VERSION file and the placeholder
-# @@VERSION@@ in README.md and docs/ are set, CHANGELOG.md gets its entry, one commit and an annotated tag vMAJOR.MINOR.PATCH follow.
-# Pull requests never touch VERSION. The last step starts the build and publishing workflow (build.yml) for the tag.
+# @@VERSION@@ in README.md and docs/ are set, CHANGELOG.md gets its entry, one commit and an annotated tag
+# vMAJOR.MINOR.PATCH follow. Pull requests never touch VERSION. The last step starts build.yml for the tag.
 #
-# The starting point is the version on main before the merge (first parent of the merge commit).
+# Running on the push gives pull requests from forks a version too, without pull_request_target, which GitHub
+# blocks on public repositories. A push without a merged pull request releases nothing.
 # The commit carries [skip ci] so it triggers no further CI run. Runs of this flow wait for each other.
 name: Assign version
 
-# pull_request_target gives the run write rights for pull requests from forks too. It checks out the merged commit
-# only, so no unreviewed code runs.
 on:
-  pull_request_target:
-    types: [closed]
+  push:
     branches: [main]
 
 concurrency:
@@ -21,22 +19,40 @@ concurrency:
 permissions:
   contents: write
   actions: write
+  pull-requests: read
 
 jobs:
   release:
-    if: github.event.pull_request.merged == true
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ github.event.pull_request.merge_commit_sha }}
           fetch-depth: 0
 
+      - name: Find the merged pull request
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          found="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" \
+            -q 'map(select(.merged_at != null and .base.ref == "main")) | .[0] // empty
+                | [(.number | tostring), ([.labels[].name] | join(",")), (.title | gsub("[\r\n\t]"; " "))] | join("\t")')"
+          if [ -z "$found" ]; then
+            echo "No merged pull request belongs to $GITHUB_SHA, so there is nothing to release."
+            exit 0
+          fi
+          # awk keeps an empty label list as its own field.
+          number="$(printf '%s' "$found" | awk -F'\t' '{print $1}')"
+          labels="$(printf '%s' "$found" | awk -F'\t' '{print $2}')"
+          title="$(printf '%s' "$found" | awk -F'\t' '{print $3}')"
+          { echo "number=$number"; echo "labels=$labels"; echo "title=$title"; } >> "$GITHUB_OUTPUT"
+
       - name: Compute next version
+        if: steps.pr.outputs.number
         id: version
         env:
-          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          LABELS: ${{ steps.pr.outputs.labels }}
         run: |
           # Read main as it is now: an earlier run may have raised the version since this merge.
           git fetch origin main
@@ -52,10 +68,11 @@ jobs:
           echo "Version $base becomes $new (labels: ${LABELS:-none})"
 
       - name: Write version and set tag
+        if: steps.pr.outputs.number
         env:
           NEW: ${{ steps.version.outputs.new }}
-          NUMBER: ${{ github.event.pull_request.number }}
-          TITLE: ${{ github.event.pull_request.title }}
+          NUMBER: ${{ steps.pr.outputs.number }}
+          TITLE: ${{ steps.pr.outputs.title }}
         run: |
           git config user.name "spng-release"
           git config user.email "noreply@github.com"
@@ -77,6 +94,7 @@ jobs:
 
       # A tag pushed with the workflow token does not start other workflows, so the build is started explicitly.
       - name: Start build and publishing
+        if: steps.pr.outputs.number
         env:
           GH_TOKEN: ${{ github.token }}
           NEW: ${{ steps.version.outputs.new }}
