@@ -124,7 +124,7 @@ A stored round takes 56 to 74 bytes and a condensed value 70 to 90 bytes, depend
 lie apart. `retention.raw_days` and `retention.rollups` set how much is kept. The file keeps its size when you lower
 them; the freed space is used again.
 
-Since version @@VERSION@@ a round takes about half the space (before: about 118 bytes). Older rows stay readable and are
+Since version 0.31.0 a round takes about half the space (before: about 118 bytes). Older rows stay readable and are
 replaced as they age. An older version cannot read the new rows, so take a copy of the database before going back.
 
 ## Several uplinks
