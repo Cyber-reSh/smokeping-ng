@@ -207,6 +207,14 @@ func wantedVersion(opts Options) (version int, source net.IP, err error) {
 	return have, source, nil
 }
 
+// sendReason is the cause of a send error without the addresses around it, for example "network is unreachable".
+func sendReason(err error) error {
+	for inner := errors.Unwrap(err); inner != nil; inner = errors.Unwrap(err) {
+		err = inner
+	}
+	return err
+}
+
 func isPermission(err error) bool {
 	if errors.Is(err, syscall.EACCES) || errors.Is(err, syscall.EPERM) || errors.Is(err, os.ErrPermission) {
 		return true
@@ -367,6 +375,12 @@ func (s *socket) handle(b []byte, now time.Time) {
 	}
 }
 
+// Upper bounds of a ping round. The settings use them, and the probe applies them where it takes the memory.
+const (
+	MaxPingCount  = 100
+	MaxPacketSize = 1400
+)
+
 // pingRound is the bookkeeping of one round: when each request left and how long its answer took.
 type pingRound struct {
 	timeout time.Duration
@@ -379,6 +393,9 @@ type pingRound struct {
 }
 
 func newPingRound(count int, timeout time.Duration) *pingRound {
+	if count > MaxPingCount { // the settings allow no more
+		count = MaxPingCount
+	}
 	r := &pingRound{timeout: timeout, allIn: make(chan struct{}), sentAt: make([]time.Time, count), rtt: make([]time.Duration, count)}
 	for i := range r.rtt {
 		r.rtt[i] = -1
@@ -472,7 +489,8 @@ func (p *icmpProbe) Run(ctx context.Context, address string, opts Options) (Resu
 	}()
 
 	// The first 16 bytes carry the marker; the rest of the packet is filled with a counting pattern like ping does.
-	payload := make([]byte, max(opts.PacketSize, 16))
+	var space [MaxPacketSize]byte // a fixed size, whatever the settings say
+	payload := space[:max(min(opts.PacketSize, MaxPacketSize), 16)]
 	for i := 16; i < len(payload); i++ {
 		payload[i] = byte(i)
 	}
@@ -485,6 +503,7 @@ func (p *icmpProbe) Run(ctx context.Context, address string, opts Options) (Resu
 			pause.Stop()
 		}
 	}()
+	unsent, sendProblem := 0, error(nil)
 	for seq := 0; seq < opts.Count; seq++ {
 		wire, err := (&icmp.Message{Type: s.reqType, Code: 0, Body: &icmp.Echo{ID: s.id, Seq: seq, Data: payload}}).Marshal(nil)
 		if err != nil {
@@ -496,6 +515,7 @@ func (p *icmpProbe) Run(ctx context.Context, address string, opts Options) (Resu
 			if isPermission(err) {
 				return Result{}, ErrNoPermission
 			}
+			unsent, sendProblem = unsent+1, err
 		}
 		if seq < opts.Count-1 {
 			if pause == nil {
@@ -519,5 +539,9 @@ func (p *icmpProbe) Run(ctx context.Context, address string, opts Options) (Resu
 	case <-ctx.Done():
 		return Result{}, ctx.Err()
 	}
-	return Result{Sent: opts.Count, RTTs: r.answers()}, nil
+	res := Result{Sent: opts.Count, RTTs: r.answers()}
+	if unsent > 0 {
+		res.Note = fmt.Sprintf("%d of %d packets could not be sent (%v). Check the route and the network interface of this server.", unsent, opts.Count, sendReason(sendProblem))
+	}
+	return res, nil
 }

@@ -21,7 +21,8 @@ ENV CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH}
 RUN go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/spng ./cmd/spng
 # The file right to open raw ICMP sockets, which the path trace (traceroute) needs. It takes effect when the container
 # also gets the capability NET_RAW (cap_add in Compose, --cap-add with docker run). Without it the pings keep working.
-RUN apk add --no-cache libcap && setcap cap_net_raw+ep /out/spng
+# The right is only "permitted": the program switches it on itself, so the image also starts with --cap-drop ALL.
+RUN apk add --no-cache libcap && setcap cap_net_raw+p /out/spng
 # The data folder belongs to the unprivileged user of the image, so a fresh volume is writable.
 RUN mkdir -p /out/data && chown 65532:65532 /out/data
 

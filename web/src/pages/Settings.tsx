@@ -98,6 +98,7 @@ function Row({ item, value, error, busy, onInput, onReset }: RowProps) {
           {changed && <Badge tone="warn">{t('Not saved yet')}</Badge>}
         </div>
         <p id={described} class="text-xs text-muted-foreground">{item.help} {boundsOf(item)}</p>
+        {item.fixed && <p class="text-xs text-muted-foreground">{t('Set this in the configuration file or with an environment variable, then restart the server.')}</p>}
         <code class="block font-mono text-[11px] text-muted-foreground/80">{item.key}</code>
       </div>
       <div class="flex items-start gap-1.5">
@@ -112,7 +113,7 @@ function Row({ item, value, error, busy, onInput, onReset }: RowProps) {
             <textarea id={id} class={cn(inputClass, 'h-auto py-2 font-mono text-xs')} aria-describedby={described} rows={2} value={value} onInput={(e) => onInput(e.currentTarget.value)} />
           ) : (
             <div class="relative">
-              <input id={id} class={cn(inputClass, item.type === 'number' && 'num', item.unit && 'pr-12')} aria-describedby={described} type="text" inputMode={item.type === 'number' ? 'numeric' : undefined} value={value} onInput={(e) => onInput(e.currentTarget.value)} />
+              <input id={id} class={cn(inputClass, item.type === 'number' && 'num', item.unit && 'pr-12')} aria-describedby={described} type="text" inputMode={item.type === 'number' ? 'numeric' : undefined} value={value} readOnly={item.fixed} onInput={(e) => onInput(e.currentTarget.value)} />
               {item.unit && <span class="pointer-events-none absolute inset-y-0 right-3 grid place-items-center text-xs text-muted-foreground">{item.unit}</span>}
             </div>
           )}

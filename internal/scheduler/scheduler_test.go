@@ -351,7 +351,7 @@ func TestWriterSavesEveryQueuedRoundInBatchesAndOnStop(t *testing.T) {
 		queue <- store.Round{CheckID: c.ID, At: start.Add(time.Duration(i) * time.Minute), Sent: 3, RTTs: []float64{3, 1, 2}}
 	}
 	e.sched.writerWG.Add(1)
-	go e.sched.writer(queue, stop, 4)
+	go e.sched.writer(queue, stop, 4, 0, 0)
 	close(stop)
 	e.sched.writerWG.Wait()
 	if got := len(e.rounds(t, c.ID)); got != 11 {

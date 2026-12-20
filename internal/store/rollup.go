@@ -143,8 +143,10 @@ func roundPoint(r Round) Point {
 
 // Consolidate condenses closed buckets of every check into the given levels, deletes condensed buckets that
 // outlived their level's retention and deletes raw rounds older than rawDays. A bucket that is still open at
-// now is left alone. Running it again changes nothing.
-func (s *Store) Consolidate(ctx context.Context, now time.Time, levels []Level, rawDays int) error {
+// now is left alone. Buckets of the last lateness before the newest one are condensed again, so rounds that
+// arrived after their bucket was closed are counted. Running it again changes nothing.
+func (s *Store) Consolidate(ctx context.Context, now time.Time, levels []Level, rawDays int, lateness time.Duration) error {
+	rawCutoff := now.Add(-time.Duration(rawDays) * 24 * time.Hour).UnixMilli()
 	rows, err := s.db.QueryContext(ctx, "SELECT id FROM checks")
 	if err != nil {
 		return err
@@ -164,22 +166,26 @@ func (s *Store) Consolidate(ctx context.Context, now time.Time, levels []Level, 
 	}
 
 	for _, lv := range levels {
+		cutoff := now.Add(-time.Duration(lv.RetentionDays) * 24 * time.Hour).UnixMilli()
 		for _, id := range ids {
-			if err := s.consolidateLevel(ctx, id, lv, now); err != nil {
+			if err := s.consolidateLevel(ctx, id, lv, now, rawCutoff, lateness); err != nil {
+				return err
+			}
+			// One statement per check: it uses the primary key and holds the write lock only briefly.
+			if _, err := s.db.ExecContext(ctx, "DELETE FROM rollups WHERE check_id = ? AND bucket_seconds = ? AND at < ?", id, lv.BucketSeconds, cutoff); err != nil {
 				return err
 			}
 		}
-		cutoff := now.Add(-time.Duration(lv.RetentionDays) * 24 * time.Hour).UnixMilli()
-		if _, err := s.db.ExecContext(ctx, "DELETE FROM rollups WHERE bucket_seconds = ? AND at < ?", lv.BucketSeconds, cutoff); err != nil {
+	}
+	for _, id := range ids {
+		if _, err := s.db.ExecContext(ctx, "DELETE FROM rounds WHERE check_id = ? AND at < ?", id, rawCutoff); err != nil {
 			return err
 		}
 	}
-	cutoff := now.Add(-time.Duration(rawDays) * 24 * time.Hour).UnixMilli()
-	_, err = s.db.ExecContext(ctx, "DELETE FROM rounds WHERE at < ?", cutoff)
-	return err
+	return nil
 }
 
-func (s *Store) consolidateLevel(ctx context.Context, checkID int64, lv Level, now time.Time) error {
+func (s *Store) consolidateLevel(ctx context.Context, checkID int64, lv Level, now time.Time, rawCutoff int64, lateness time.Duration) error {
 	bucketMs := int64(lv.BucketSeconds) * 1000
 
 	var last sql.NullInt64
@@ -189,6 +195,16 @@ func (s *Store) consolidateLevel(ctx context.Context, checkID int64, lv Level, n
 	var from int64
 	if last.Valid {
 		from = last.Int64 + bucketMs
+		// Condense the latest buckets again for late rounds, but only buckets whose raw rounds are all still there.
+		again := from - lateness.Milliseconds()
+		again -= again % bucketMs
+		complete := rawCutoff + (bucketMs-rawCutoff%bucketMs)%bucketMs
+		if again < complete {
+			again = complete
+		}
+		if again < from {
+			from = again
+		}
 	} else {
 		var first sql.NullInt64
 		if err := s.db.QueryRowContext(ctx, "SELECT MIN(at) FROM rounds WHERE check_id = ?", checkID).Scan(&first); err != nil {
@@ -262,33 +278,37 @@ func (s *Store) Rollup(ctx context.Context, checkID int64, bucketSeconds int, fr
 	return out, rows.Err()
 }
 
-// Series returns the data of a check for the graph. It picks the finest source (individual rounds, then the
-// condensed levels from fine to coarse) that has at most maxPoints points in the range. When even the coarsest
-// source has more, neighbouring points are merged until they fit.
+// Series returns the data of a check for the graph. Of the sources (individual rounds, then the condensed levels
+// from fine to coarse) that reach back as far as any of them, it picks the finest with at most maxPoints points
+// in the range. When even the coarsest has more, neighbouring points are merged until they fit.
 func (s *Store) Series(ctx context.Context, checkID int64, from, to time.Time, maxPoints int) (Series, error) {
 	if maxPoints < 1 {
 		return Series{}, apperr.New("invalid_max_points", "The number of points must be at least 1.", "Pass max_points with a positive number.")
 	}
-	type source struct{ bucket, count int }
+	type source struct {
+		bucket, count int
+		first         int64 // the oldest point in the range
+	}
 	var sources []source
 
 	var rawCount int
-	if err := s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM rounds WHERE check_id = ? AND at >= ? AND at < ?",
-		checkID, from.UnixMilli(), to.UnixMilli()).Scan(&rawCount); err != nil {
+	var rawFirst sql.NullInt64
+	if err := s.db.QueryRowContext(ctx, "SELECT COUNT(*), MIN(at) FROM rounds WHERE check_id = ? AND at >= ? AND at < ?",
+		checkID, from.UnixMilli(), to.UnixMilli()).Scan(&rawCount, &rawFirst); err != nil {
 		return Series{}, err
 	}
 	if rawCount > 0 {
-		sources = append(sources, source{0, rawCount})
+		sources = append(sources, source{0, rawCount, rawFirst.Int64})
 	}
 	rows, err := s.db.QueryContext(ctx,
-		"SELECT bucket_seconds, COUNT(*) FROM rollups WHERE check_id = ? AND at >= ? AND at < ? GROUP BY bucket_seconds ORDER BY bucket_seconds",
+		"SELECT bucket_seconds, COUNT(*), MIN(at) FROM rollups WHERE check_id = ? AND at >= ? AND at < ? GROUP BY bucket_seconds ORDER BY bucket_seconds",
 		checkID, from.UnixMilli(), to.UnixMilli())
 	if err != nil {
 		return Series{}, err
 	}
 	for rows.Next() {
 		var src source
-		if err := rows.Scan(&src.bucket, &src.count); err != nil {
+		if err := rows.Scan(&src.bucket, &src.count, &src.first); err != nil {
 			rows.Close()
 			return Series{}, err
 		}
@@ -303,8 +323,22 @@ func (s *Store) Series(ctx context.Context, checkID int64, from, to time.Time, m
 	if len(sources) == 0 {
 		return out, nil
 	}
-	chosen := sources[len(sources)-1]
+	// Raw rounds and fine levels are kept for a shorter time and would show only a part of a long range.
+	// A source covers the range when it starts within one bucket of the source that reaches back furthest.
+	oldest := sources[0]
+	for _, src := range sources[1:] {
+		if src.first < oldest.first {
+			oldest = src
+		}
+	}
+	var covering []source
 	for _, src := range sources {
+		if src.first-oldest.first <= int64(max(src.bucket, oldest.bucket))*1000 {
+			covering = append(covering, src)
+		}
+	}
+	chosen := covering[len(covering)-1]
+	for _, src := range covering {
 		if src.count <= maxPoints {
 			chosen = src
 			break

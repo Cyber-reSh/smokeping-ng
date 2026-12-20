@@ -434,7 +434,8 @@ func TestDetectEndpoint(t *testing.T) {
 	if resp.StatusCode != 200 || out["host"] != "known.example.de" || out["reachable"] != true {
 		t.Fatalf("detect = %d %v", resp.StatusCode, out)
 	}
-	if checks, _ := out["checks"].([]any); len(checks) != 1 {
+	// Ping and, from the pasted address, HTTPS with its path.
+	if checks, _ := out["checks"].([]any); len(checks) != 2 {
 		t.Errorf("checks = %v", out["checks"])
 	}
 	resp, out = h.call("POST", "/api/v1/detect", map[string]string{"input": "unknown.example.de"})

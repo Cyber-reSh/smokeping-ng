@@ -1,5 +1,7 @@
 package config
 
+import "github.com/brightcolor/spng/internal/probe"
+
 // Kind is the value type of a setting.
 type Kind int
 
@@ -23,7 +25,10 @@ type Setting struct {
 	Options    []string // for KindString: the allowed values; empty means any
 	AllowEmpty bool     // an empty value is valid (and is the default)
 	Restart    bool     // the value is read once at start; a change takes effect after a restart
-	rule       func(value string) *ruleError
+	// Startup marks a value that the start depends on. It comes from the configuration file or the environment
+	// and cannot be saved in the interface, where a wrong value would keep the server from starting again.
+	Startup bool
+	rule    func(value string) *ruleError
 }
 
 func bound(v float64) *float64 { return &v }
@@ -32,7 +37,7 @@ func bound(v float64) *float64 { return &v }
 func Registry() []Setting {
 	return []Setting{
 		{
-			Key: "server.listen", Restart: true, Default: ":8080", Kind: KindString, rule: ruleListen,
+			Key: "server.listen", Restart: true, Startup: true, Default: ":8080", Kind: KindString, rule: ruleListen,
 			Help: "Address and port the web interface and API listen on, for example :8080 or 127.0.0.1:8080.",
 		},
 		{
@@ -60,7 +65,7 @@ func Registry() []Setting {
 			Help: "Seconds the server waits for running requests when it stops.",
 		},
 		{
-			Key: "data.dir", Restart: true, Default: "./data", Kind: KindString,
+			Key: "data.dir", Restart: true, Startup: true, Default: "./data", Kind: KindString,
 			Help: "Folder where the database and other files are stored. It must be writable by the service user.",
 		},
 		{
@@ -112,11 +117,11 @@ func Registry() []Setting {
 			Help: "An endpoint whose newest round is older than this many measuring steps shows no data instead of an old state.",
 		},
 		{
-			Key: "probe.icmp.count", Default: "20", Kind: KindInt, Min: bound(3), Max: bound(100),
+			Key: "probe.icmp.count", Default: "20", Kind: KindInt, Min: bound(3), Max: bound(probe.MaxPingCount),
 			Help: "Number of pings sent per round. More pings make the smoke bands more detailed.",
 		},
 		{
-			Key: "probe.icmp.packet_size", Default: "56", Kind: KindInt, Min: bound(16), Max: bound(1400),
+			Key: "probe.icmp.packet_size", Default: "56", Kind: KindInt, Min: bound(16), Max: bound(probe.MaxPacketSize),
 			Help: "Bytes of data in every ping, not counting the 8 byte ICMP header and the IP header. 56 is the classic ping size. Larger packets reveal problems with the path size (MTU); the lower bound of 16 holds the marker that assigns answers to their round.",
 		},
 		{
@@ -392,6 +397,10 @@ func Registry() []Setting {
 			Help: "Looks up the host name of every router on the path. Turn it off when the name server is slow.",
 		},
 		{
+			Key: "trace.queue_max_seconds", Default: "300", Kind: KindInt, Unit: "s", Min: bound(10), Max: bound(86400),
+			Help: "A path trace for an alarm that has waited longer than this for a free place is left out.",
+		},
+		{
 			Key: "trace.min_interval_seconds", Default: "300", Kind: KindInt, Unit: "s", Min: bound(0), Max: bound(86400),
 			Help: "The least time between two automatic traces of the same host, so that an alarm that flaps does not trace again and again. 0 traces at every alarm start. The button on the host page ignores this limit.",
 		},
@@ -440,11 +449,15 @@ func Registry() []Setting {
 			Help: "How many hosts a summary message names. The rest is counted and refers to the alarm history.",
 		},
 		{
+			Key: "notify.shutdown_wait_seconds", Restart: true, Default: "8", Kind: KindInt, Unit: "s", Min: bound(0), Max: bound(300),
+			Help: "How long waiting notifications are still sent when the server stops. Keep it below the stop timeout of the service manager or container.",
+		},
+		{
 			Key: "notify.queue_size", Restart: true, Default: "1000", Kind: KindInt, Min: bound(10), Max: bound(100000),
 			Help: "How many notifications may wait for delivery. When more arrive, the newest are dropped and the log says so.",
 		},
 		{
-			Key: "security.key_file", Restart: true, Default: "secret.key", Kind: KindString,
+			Key: "security.key_file", Restart: true, Startup: true, Default: "secret.key", Kind: KindString,
 			Help: "The file with the key that seals the addresses of notification channels, header values, mail passwords and the keys of authenticator apps. A relative path lies in the data folder. Keep the file in the backup together with the database; without it these values cannot be read, and two-step sign-in has to be reset with spng totp-reset.",
 		},
 		{
@@ -474,6 +487,18 @@ func Registry() []Setting {
 		{
 			Key: "retention.rollups", Default: "300:90,3600:730,86400:3650", Kind: KindList, rule: ruleRollups,
 			Help: "Condensed levels as bucket-seconds:days pairs, for example 300:90 keeps 5-minute buckets for 90 days.",
+		},
+		{
+			Key: "retention.late_rounds_minutes", Default: "60", Kind: KindInt, Unit: "min", Min: bound(0), Max: bound(10080),
+			Help: "Rounds that arrive up to this long after their time are still counted in the condensed values, for example from an agent that was cut off. 0 condenses every bucket once.",
+		},
+		{
+			Key: "store.write_retries", Restart: true, Default: "5", Kind: KindInt, Min: bound(0), Max: bound(100),
+			Help: "How often saving finished rounds is tried again while the database is busy. Afterwards the rounds are given up and the log says so.",
+		},
+		{
+			Key: "store.write_retry_wait_ms", Restart: true, Default: "2000", Kind: KindInt, Unit: "ms", Min: bound(10), Max: bound(60000),
+			Help: "The pause between two tries to save finished rounds.",
 		},
 		{
 			Key: "retention.consolidate_interval_minutes", Default: "5", Kind: KindInt, Unit: "min", Min: bound(1), Max: bound(1440),
