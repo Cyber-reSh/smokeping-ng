@@ -393,12 +393,11 @@ type pingRound struct {
 }
 
 func newPingRound(count int, timeout time.Duration) *pingRound {
-	if count > MaxPingCount { // the settings allow no more
-		count = MaxPingCount
-	}
-	r := &pingRound{timeout: timeout, allIn: make(chan struct{}), sentAt: make([]time.Time, count), rtt: make([]time.Duration, count)}
-	for i := range r.rtt {
-		r.rtt[i] = -1
+	r := &pingRound{timeout: timeout, allIn: make(chan struct{})}
+	// One entry per ping, at most MaxPingCount whatever the settings say.
+	for i := 0; i < count && i < MaxPingCount; i++ {
+		r.sentAt = append(r.sentAt, time.Time{})
+		r.rtt = append(r.rtt, -1)
 	}
 	return r
 }
