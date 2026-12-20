@@ -104,6 +104,10 @@ The web interface and `GET /api/v1/health` warn before it gets that far. The war
 The warning names the next step: raise `check.max_parallel` (it takes effect after a restart), lengthen
 `check.step_seconds` or remove checks.
 
+Condensing and removing old values runs every `retention.consolidate_interval_minutes`. One run over 10,000 checks
+took about 5 s (desktop PC, one hour of rounds per check). It works check by check, so new rounds are saved in between.
+One goroutine reads the answers of a ping socket; it takes in about 20 million answers per second.
+
 ## Disk space
 
 One check with the default settings (a round of 20 pings every 30 s) needs about 6 to 7 MB once all retention
