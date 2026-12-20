@@ -45,8 +45,9 @@ func (s *OSSystem) AddUser(name, home string) error {
 }
 
 // MkdirAll creates the folder and sets its mode, also on a folder that already exists, so that an older
-// installation with other modes is repaired. Windows ignores the mode.
+// installation with other modes is repaired. Windows ignores the mode; there secureFolder sets the permissions.
 func (s *OSSystem) MkdirAll(path, owner string, mode os.FileMode) error {
+	_, statErr := os.Lstat(path)
 	if err := os.MkdirAll(path, mode); err != nil {
 		return err
 	}
@@ -54,6 +55,9 @@ func (s *OSSystem) MkdirAll(path, owner string, mode os.FileMode) error {
 		if err := os.Chmod(path, mode); err != nil {
 			return err
 		}
+	}
+	if err := secureFolder(path, errors.Is(statErr, os.ErrNotExist)); err != nil {
+		return err
 	}
 	if owner == "" {
 		return nil

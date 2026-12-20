@@ -230,8 +230,25 @@ func clockSkew(name string, off, limit time.Duration) error {
 		"Set up time synchronisation (NTP) on the machine of the agent, or raise the setting agent.max_clock_skew_seconds.")
 }
 
+// MaxVersionLength is the number of characters kept of the version an agent reports.
+const MaxVersionLength = 40
+
+// Clip cuts s down to at most n characters.
+func Clip(s string, n int) string {
+	count := 0
+	for i := range s {
+		if count == n {
+			return s[:i]
+		}
+		count++
+	}
+	return s
+}
+
 // Accept stores the rounds of a batch. It refuses the whole batch when the clock of the agent is off, and drops
-// rounds of rows that do not belong to the agent. Only live rounds reach the observer.
+// rounds of rows that do not belong to the agent or are switched off, and rounds older than the buffer of an agent
+// can hold. Only live rounds reach the observer: the server judges by the time of a round, also when the agent does
+// not mark it as late.
 func (h *Hub) Accept(ctx context.Context, p store.Path, b Batch) (Accepted, error) {
 	now := h.now().UTC()
 	v := h.values()
@@ -243,30 +260,35 @@ func (h *Hub) Accept(ctx context.Context, p store.Path, b Batch) (Accepted, erro
 		}
 		return Accepted{}, err
 	}
-	if err := h.st.NoteAgentContact(ctx, p.ID, now, b.Version, ""); err != nil {
+	if err := h.st.NoteAgentContact(ctx, p.ID, now, Clip(b.Version, MaxVersionLength), ""); err != nil {
 		return Accepted{}, err
 	}
 	counts, err := h.counts(ctx, p)
 	if err != nil {
 		return Accepted{}, err
 	}
+	// A round waits at most for the next push and the silence after which an agent counts as offline before it is
+	// late, and at most as long as the buffer holds before it is too old to be true.
+	lateAfter := v.Duration("agent.push_seconds") + v.Duration("agent.offline_after_seconds") + limit
+	oldest := now.Add(-v.Duration("agent.buffer_hours") - lateAfter)
+	longest := v.Int("agent.max_problem_characters")
 	var res Accepted
 	var keep []store.Round
 	var live []store.Round
 	for _, r := range b.Rounds {
 		count, own := counts[r.CheckID]
-		if !own || !plausible(r, count, now.Add(limit)) {
+		if !own || !plausible(r, count, oldest, now.Add(limit)) {
 			res.Dropped++
 			continue
 		}
 		res.Accepted++
-		h.setNote(r.CheckID, r.Problem)
+		h.setNote(r.CheckID, Clip(r.Problem, longest))
 		if r.Sent == 0 {
 			continue // the round could not run: a gap, its note says why
 		}
 		round := store.Round{CheckID: r.CheckID, At: r.At.UTC(), Sent: r.Sent, RTTs: r.RTTs}
 		keep = append(keep, round)
-		if !r.Late {
+		if !r.Late && now.Sub(r.At) <= lateAfter {
 			live = append(live, round)
 		}
 	}
@@ -367,7 +389,7 @@ func (h *Hub) counts(ctx context.Context, p store.Path) (map[int64]int, error) {
 			continue
 		}
 		parent, ok := byID[row.ParentID]
-		if !ok {
+		if !ok || !parent.Enabled || !row.Enabled {
 			continue
 		}
 		opts, err := h.opts.JobOptions(parent.Kind, hosts[row.TargetID], parent.Settings)
@@ -381,9 +403,9 @@ func (h *Hub) counts(ctx context.Context, p store.Path) (map[int64]int, error) {
 }
 
 // plausible says whether a round can be true: no more packets than its check sends, no more answers than packets,
-// no negative times and no time after latest.
-func plausible(r Round, count int, latest time.Time) bool {
-	if r.Sent < 0 || r.Sent > count || len(r.RTTs) > r.Sent || r.At.After(latest) {
+// no negative times and no time before oldest or after latest.
+func plausible(r Round, count int, oldest, latest time.Time) bool {
+	if r.Sent < 0 || r.Sent > count || len(r.RTTs) > r.Sent || r.At.Before(oldest) || r.At.After(latest) {
 		return false
 	}
 	for _, v := range r.RTTs {

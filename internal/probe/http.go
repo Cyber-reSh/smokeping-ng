@@ -60,8 +60,12 @@ func (httpProbe) Run(ctx context.Context, address string, o Options) (Result, er
 	}
 	defer transport.CloseIdleConnections()
 	client := &http.Client{Transport: transport, CheckRedirect: func(next *http.Request, via []*http.Request) error {
-		if next.URL.Hostname() != via[0].URL.Hostname() {
-			leaveCredentialsBehind(next)
+		// Once a chain of redirects has left the origin, nothing of the check goes along any more.
+		for _, hop := range append(via[1:len(via):len(via)], next) {
+			if !keepsCredentials(via[0].URL, hop.URL) {
+				leaveCredentialsBehind(next)
+				break
+			}
 		}
 		switch {
 		case req.FollowRedirects <= 0:
@@ -104,9 +108,33 @@ func (httpProbe) Run(ctx context.Context, address string, o Options) (Result, er
 	return res, nil
 }
 
-// leaveCredentialsBehind strips a redirected request that leads to another host name down to the User-Agent and
-// no body. The headers and the body of a check can carry credentials, and the client would otherwise copy them to
-// the other host (it drops only Authorization and Cookie by itself).
+// SameOrigin says whether two addresses lead to the same server: the same scheme, host name and port.
+func SameOrigin(a, b *url.URL) bool {
+	return strings.EqualFold(a.Scheme, b.Scheme) && strings.EqualFold(a.Hostname(), b.Hostname()) && originPort(a) == originPort(b)
+}
+
+// originPort returns the port of an HTTP or HTTPS address, the one of the scheme when none is written.
+func originPort(u *url.URL) string {
+	switch {
+	case u.Port() != "":
+		return u.Port()
+	case strings.EqualFold(u.Scheme, "https"):
+		return "443"
+	}
+	return "80"
+}
+
+// keepsCredentials says whether headers and body of a request to from may go along to to: within the same origin,
+// and on the usual upgrade from http (port 80) to https (port 443) of the same host.
+func keepsCredentials(from, to *url.URL) bool {
+	upgrade := strings.EqualFold(from.Scheme, "http") && strings.EqualFold(to.Scheme, "https") &&
+		strings.EqualFold(from.Hostname(), to.Hostname()) && originPort(from) == "80" && originPort(to) == "443"
+	return upgrade || SameOrigin(from, to)
+}
+
+// leaveCredentialsBehind strips a redirected request down to the User-Agent and no body. The headers and the body
+// of a check can carry credentials, and the client would otherwise copy them to the other origin (it drops only
+// Authorization and Cookie by itself, and those only for another host name).
 func leaveCredentialsBehind(r *http.Request) {
 	for name := range r.Header {
 		if !strings.EqualFold(name, "User-Agent") {

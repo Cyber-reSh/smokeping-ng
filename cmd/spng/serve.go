@@ -151,7 +151,7 @@ func serveUntil(ctx context.Context, configFile string, out io.Writer) int {
 			fmt.Sprintf("The address %s could not be opened: %v.", listen, err),
 			"Another program may already use the port. Change the setting server.listen (environment variable SPNG_SERVER_LISTEN)."))
 	}
-	srv := &http.Server{Handler: handler, ReadHeaderTimeout: vals.Duration("server.read_header_timeout_seconds")}
+	srv := newHTTPServer(handler, vals)
 
 	if need, _ := authSvc.NeedsSetup(ctx); need {
 		if code, err := authSvc.SetupCode(ctx); err == nil {
@@ -246,4 +246,15 @@ func totpReset(ctx context.Context, args []string, out io.Writer) int {
 	}
 	fmt.Fprintf(out, "Two-step sign-in is off for %q. The account signs in with its password now and can set up an authenticator app again.\n", fs.Arg(0))
 	return 0
+}
+
+// newHTTPServer builds the web server with the limits for slow and idle clients of the settings server.*.
+func newHTTPServer(handler http.Handler, vals config.Values) *http.Server {
+	return &http.Server{
+		Handler:           handler,
+		ReadHeaderTimeout: vals.Duration("server.read_header_timeout_seconds"),
+		ReadTimeout:       vals.Duration("server.read_timeout_seconds"),
+		WriteTimeout:      vals.Duration("server.write_timeout_seconds"),
+		IdleTimeout:       vals.Duration("server.idle_timeout_seconds"),
+	}
 }

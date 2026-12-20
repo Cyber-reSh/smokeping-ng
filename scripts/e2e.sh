@@ -34,7 +34,8 @@ check "first-run setup closes"
 
 # 3. add a host and read it back
 api() { curl -fs -b "$jar" -H 'Content-Type: application/json' "$@"; }
-id="$(api -d '{"kind":"host","address":"127.0.0.1","name":"loopback"}' "$base/api/v1/targets" | jq -r '.target.id')"
+# An address of the documentation range: the default of target.denied_networks refuses loopback.
+id="$(api -d '{"kind":"host","address":"192.0.2.1","name":"example"}' "$base/api/v1/targets" | jq -r '.target.id')"
 [ "$id" != "null" ] || fail "creating a host"
 api "$base/api/v1/targets" | jq -e '.targets | length == 1' >/dev/null || fail "listing targets"
 api "$base/api/v1/targets/$id/series?from=-1h" | jq -e '.points | type == "array"' >/dev/null || fail "reading the series"

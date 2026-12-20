@@ -41,6 +41,11 @@ sudo ./spng install             # asks once, then installs and starts the servic
 | macOS | `/usr/local/bin/spng` | `/usr/local/etc/spng/spng.conf` | `/usr/local/var/spng` | root |
 | Windows | `C:\Program Files\Smokeping-ng` | `C:\ProgramData\Smokeping-ng\spng.conf` | `C:\ProgramData\Smokeping-ng\data` | system account |
 
+On Windows the installation lets only the system account and the administrators read the configuration and data
+folders, because they hold the database, the key file and the token of an agent. An installation made before version
+@@VERSION@@ gets these permissions when you run `spng install` (or `spng agent install`) again. A folder of your own
+choice that existed before the installation keeps its permissions; restrict it yourself.
+
 Every path, the listen address, the service name and the user can be changed with flags (`spng install --help`).
 Running `spng install` again updates the program file and keeps configuration and data.
 
@@ -137,9 +142,27 @@ Run Smokeping-ng behind a proxy such as nginx or Caddy for HTTPS. The proxy shou
 the session cookie is then marked `Secure`.
 
 Smokeping-ng takes the address of a visitor from `X-Forwarded-For` only when the request comes from a proxy in
-`server.trusted_proxies`. The default trusts loopback and the private networks (`10.0.0.0/8`, `172.16.0.0/12`,
-`192.168.0.0/16`, `fc00::/7`), which covers a proxy on the same machine or in a Docker network. A proxy at a public
-address has to be added there; requests from any other sender count with the address of their connection.
+`server.trusted_proxies`. The default trusts a proxy on the same machine (`127.0.0.0/8`, `::1/128`). Requests from
+any other sender count with the address of their connection.
+
+**A proxy in a container or on another machine has to be entered**, otherwise all its visitors count as one address
+at the sign-in limits. Give its address or its network, for example in Docker Compose:
+
+```yaml
+environment:
+  SPNG_SERVER_TRUSTED_PROXIES: "172.18.0.0/16"
+```
+
+The log names the sender of an ignored `X-Forwarded-For` header once after every start. Versions before @@VERSION@@
+trusted all private networks by default.
+
+`server.read_timeout_seconds`, `server.write_timeout_seconds` and `server.idle_timeout_seconds` limit how long a slow
+or idle client keeps a connection.
+
+## Scripts that use the API
+
+Every `POST`, `PUT` and `PATCH` under `/api/` needs the header `Content-Type: application/json`, also without a body.
+This keeps forms on other sites, neighbouring subdomains included, from changing anything.
 
 ## Sign-in protection
 

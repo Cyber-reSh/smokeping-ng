@@ -21,7 +21,7 @@ type confirmRequest struct {
 // guardAccount applies the limit per address to a change of the own sign-in, which checks the password.
 // It returns the function that counts a failure of the request, and false when the address must wait.
 func (s *server) guardAccount(w http.ResponseWriter, r *http.Request) (func(error), bool) {
-	client := clientAddress(r, s.Settings.Current().List("server.trusted_proxies"))
+	client := s.clientAddress(r)
 	if err := s.Auth.CheckAddress(client); err != nil {
 		writeError(w, r, err)
 		return nil, false

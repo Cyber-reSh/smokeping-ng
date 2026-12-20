@@ -404,3 +404,15 @@ func TestManyChecksOnOneAddressLeaveGapsWithTheReason(t *testing.T) {
 		t.Errorf("reason = %q, want the address", reason())
 	}
 }
+
+// A ping has no connection the guard could watch, so its options carry the guard for the probe to ask.
+func TestAPingGetsTheAllowedNetworks(t *testing.T) {
+	f := &probe.Fake{Results: []probe.Result{ok3}}
+	e := newEnv(t, allKinds(f), map[string]string{"target.allowed_networks": "10.0.0.0/8"})
+	e.addCheck(t, "icmp", "name.example", nil)
+	e.oneRound(t, f)
+	g := f.LastOptions().Guard
+	if g == nil || g(netip.MustParseAddr("192.0.2.9")) == nil || g(netip.MustParseAddr("10.2.3.4")) != nil {
+		t.Error("the guard of a ping must refuse 192.0.2.9 and allow 10.2.3.4")
+	}
+}

@@ -49,11 +49,7 @@ func (s *server) agentAuthed(h func(http.ResponseWriter, *http.Request, store.Pa
 }
 
 func agentVersion(r *http.Request) string {
-	v := strings.TrimSpace(r.Header.Get("X-Spng-Agent-Version"))
-	if len(v) > 40 {
-		v = v[:40]
-	}
-	return v
+	return agenthub.Clip(strings.TrimSpace(r.Header.Get("X-Spng-Agent-Version")), agenthub.MaxVersionLength)
 }
 
 func (s *server) agentJobs(w http.ResponseWriter, r *http.Request, p store.Path) {
