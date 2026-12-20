@@ -159,6 +159,8 @@ func (s *OSSystem) Service(action string, o Options) error {
 	}
 	switch action {
 	case "install":
+		// Windows only marks a running service for deletion, and the new one could not be created.
+		_ = svc.Stop()
 		_ = svc.Uninstall()
 		return svc.Install()
 	case "start":

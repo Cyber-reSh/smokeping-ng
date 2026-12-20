@@ -21,6 +21,7 @@ import (
 	"github.com/brightcolor/spng/internal/auth"
 	"github.com/brightcolor/spng/internal/config"
 	"github.com/brightcolor/spng/internal/notify"
+	"github.com/brightcolor/spng/internal/privilege"
 	"github.com/brightcolor/spng/internal/probe"
 	"github.com/brightcolor/spng/internal/scheduler"
 	"github.com/brightcolor/spng/internal/secret"
@@ -34,6 +35,20 @@ import (
 // configFlag registers --config, which defaults to the environment variable SPNG_CONFIG.
 func configFlag(fs *flag.FlagSet) *string {
 	return fs.String("config", os.Getenv("SPNG_CONFIG"), "path of the configuration file (key = value lines); optional")
+}
+
+// asDataOwner lets a command that was started as root continue as the owner of the data folder: SQLite creates
+// files next to the database, and files of root would stop the service from writing.
+func asDataOwner(configFile string) error {
+	v, err := config.Load(configFile, os.Getenv, nil)
+	if err != nil {
+		return err
+	}
+	if err := privilege.BecomeOwnerOf(v.String("data.dir")); err != nil {
+		return apperr.New("data_owner_unusable", fmt.Sprintf("The command could not switch to the owner of the data folder: %v.", err),
+			"Run it as the user of the service.")
+	}
+	return nil
 }
 
 // boot opens the database in data.dir and loads the settings. data.dir comes from the configuration file,
@@ -94,6 +109,7 @@ func serviceStopWait(configFile string) time.Duration {
 }
 
 func serveUntil(ctx context.Context, configFile string, out io.Writer) int {
+	privilege.RaiseNetRaw()
 	st, mgr, err := boot(ctx, configFile)
 	if err != nil {
 		return fail(out, err)
@@ -215,6 +231,9 @@ func setupCode(ctx context.Context, args []string, out io.Writer) int {
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
+	if err := asDataOwner(*configFile); err != nil {
+		return fail(out, err)
+	}
 	st, mgr, err := boot(ctx, *configFile)
 	if err != nil {
 		return fail(out, err)
@@ -247,6 +266,9 @@ func totpReset(ctx context.Context, args []string, out io.Writer) int {
 	if fs.NArg() != 1 {
 		fmt.Fprintln(out, "Name exactly one account, for example: spng totp-reset admin")
 		return 2
+	}
+	if err := asDataOwner(*configFile); err != nil {
+		return fail(out, err)
 	}
 	st, mgr, err := boot(ctx, *configFile)
 	if err != nil {

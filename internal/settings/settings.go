@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"sync"
 
+	"github.com/brightcolor/spng/internal/apperr"
 	"github.com/brightcolor/spng/internal/config"
 	"github.com/brightcolor/spng/internal/store"
 )
@@ -24,6 +25,7 @@ type Item struct {
 	Options    []string `json:"options,omitempty"`
 	AllowEmpty bool     `json:"allowEmpty,omitempty"`
 	Restart    bool     `json:"restart,omitempty"` // a change takes effect after a restart
+	Fixed      bool     `json:"fixed,omitempty"`   // set in the configuration file or the environment only
 	Saved      bool     `json:"saved"`             // true when an administrator saved a value in the interface
 }
 
@@ -75,6 +77,10 @@ func (m *Manager) reload(ctx context.Context) error {
 	var problems []string
 	valid := map[string]string{}
 	for k, v := range saved {
+		if k == "data.dir" { // the database that holds this value lies in the folder it names
+			problems = append(problems, "The saved value of data.dir was ignored: set the data folder in the configuration file or the environment.")
+			continue
+		}
 		if err := config.Validate(k, v); err != nil {
 			problems = append(problems, fmt.Sprintf("The saved value of %s was ignored: %v", k, err))
 			continue
@@ -124,6 +130,11 @@ func (m *Manager) notify() {
 
 // Set validates and saves a value. A rejected value changes nothing.
 func (m *Manager) Set(ctx context.Context, key, value string) error {
+	if s, ok := config.Lookup(key); ok && s.Startup {
+		return apperr.New("setting_needs_file",
+			fmt.Sprintf("The setting %s is read before the program starts and cannot be saved here.", key),
+			fmt.Sprintf("Set it in the configuration file or with the environment variable %s, then restart the server.", config.EnvName(key)))
+	}
 	if err := config.Validate(key, value); err != nil {
 		return err
 	}
@@ -163,7 +174,7 @@ func (m *Manager) Items() []Item {
 		_, saved := m.saved[s.Key]
 		it := Item{
 			Key: s.Key, Value: m.vals.String(s.Key), Default: s.Default, Help: s.Help,
-			Unit: s.Unit, Min: s.Min, Max: s.Max, Options: s.Options, AllowEmpty: s.AllowEmpty, Restart: s.Restart, Saved: saved,
+			Unit: s.Unit, Min: s.Min, Max: s.Max, Options: s.Options, AllowEmpty: s.AllowEmpty, Restart: s.Restart, Fixed: s.Startup, Saved: saved,
 		}
 		switch s.Kind {
 		case config.KindInt:

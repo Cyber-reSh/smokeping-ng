@@ -167,6 +167,18 @@ func (s *Scheduler) setErr(checkID int64, msg string) {
 	s.lastErr[checkID] = msg
 }
 
+// reportProblem remembers why a check could not run and writes it to the log when it is new. A check that stays
+// broken would otherwise write the same line every round.
+func (s *Scheduler) reportProblem(id int64, address, problem string) {
+	s.mu.Lock()
+	known := s.lastErr[id] == problem
+	s.lastErr[id] = problem
+	s.mu.Unlock()
+	if !known {
+		s.log.Warn("check could not run", "check", id, "address", address, "problem", problem)
+	}
+}
+
 // Run starts all checks, the writer and the maintenance loop and blocks until ctx is cancelled.
 // Rounds that are finished when the checks stop are still saved before Run returns.
 func (s *Scheduler) Run(ctx context.Context) error {
@@ -605,8 +617,7 @@ func (s *Scheduler) measure(ctx context.Context, id int64, sp spec, slot time.Ti
 	opts, err := s.options(sp.kind, sp.address, parseSettings(sp.settings), sp.source)
 	if err != nil {
 		// A check that cannot be set up says nothing about the target: leave a gap and say why.
-		s.setErr(id, err.Error())
-		s.log.Warn("check could not run", "check", id, "address", sp.address, "problem", err.Error())
+		s.reportProblem(id, sp.address, err.Error())
 		return
 	}
 	if err := s.charge(ctx, sp.kind, sp.address, opts); err != nil {
@@ -638,8 +649,7 @@ func (s *Scheduler) measure(ctx context.Context, id int64, sp spec, slot time.Ti
 		res = probe.Result{Sent: opts.Count}
 	default:
 		// A local problem (for example a forbidden socket) says nothing about the target: leave a gap.
-		s.setErr(id, err.Error())
-		s.log.Warn("check could not run", "check", id, "address", sp.address, "problem", err.Error())
+		s.reportProblem(id, sp.address, err.Error())
 		return
 	}
 

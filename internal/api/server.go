@@ -208,11 +208,11 @@ func (s *server) needsSetup(ctx context.Context) bool {
 }
 
 // setupGate sends every page to /setup while no administrator exists and hides /setup afterwards.
-// Health, metrics, API and asset paths stay reachable at all times.
+// Health, API and asset paths stay reachable at all times.
 func (s *server) setupGate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := r.URL.Path
-		exempt := p == "/healthz" || p == "/metrics" || strings.HasPrefix(p, "/api/") || strings.HasPrefix(p, "/assets/")
+		exempt := p == "/healthz" || strings.HasPrefix(p, "/api/") || strings.HasPrefix(p, "/assets/")
 		need := s.needsSetup(r.Context())
 		switch {
 		case p == "/setup" && !need:

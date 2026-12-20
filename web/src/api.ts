@@ -201,6 +201,8 @@ export interface SettingItem {
   options?: string[]
   allowEmpty?: boolean
   restart?: boolean
+  /** set in the configuration file or the environment only */
+  fixed?: boolean
 }
 export interface User {
   id: number

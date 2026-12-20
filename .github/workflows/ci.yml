@@ -84,6 +84,8 @@ jobs:
       - run: npm --prefix web ci && npm --prefix web run build
       - run: go build -o spng ./cmd/spng
       - run: scripts/e2e.sh ./spng
+      - name: Check the container image with and without capabilities
+        run: docker build -t spng:test . && scripts/image-test.sh spng:test
 
   packaging:
     runs-on: ubuntu-latest

@@ -147,8 +147,8 @@ func TestRRDImportStoresLevelsAndRunsTwiceWithoutChange(t *testing.T) {
 		t.Errorf("fine level starts at %v", from)
 	}
 
-	// The graph reads the imported data like its own.
-	_, series := h.call("GET", "/api/v1/targets/"+itoa(id)+"/series?from=2025-12-06T00:00:00Z&to=2025-12-07T00:00:00Z&max_points=500", nil)
+	// The graph reads the imported data like its own: over the range of the fine level it shows that level.
+	_, series := h.call("GET", "/api/v1/targets/"+itoa(id)+"/series?from="+fine["from"].(string)+"&to=2025-12-07T00:00:00Z&max_points=500", nil)
 	points := series["points"].([]any)
 	if len(points) != 23 || num(series["bucketSeconds"]) != 300 {
 		t.Errorf("series: %d points of %v seconds, want 23 of 300", len(points), series["bucketSeconds"])
@@ -262,7 +262,8 @@ func TestConsolidationKeepsImportedBuckets(t *testing.T) {
 	if err := h.st.Consolidate(context.Background(), time.Now(), levels, 14, time.Hour); err != nil {
 		t.Fatal(err)
 	}
-	_, series := h.call("GET", "/api/v1/targets/"+itoa(id)+"/series?from=2025-12-06T00:00:00Z&to=2025-12-07T00:00:00Z&max_points=500", nil)
+	from := levelsOf(out)[300]["from"].(string)
+	_, series := h.call("GET", "/api/v1/targets/"+itoa(id)+"/series?from="+from+"&to=2025-12-07T00:00:00Z&max_points=500", nil)
 	if n := len(series["points"].([]any)); n != 23 {
 		t.Errorf("after the housekeeping %d points remain, want 23", n)
 	}
