@@ -22,3 +22,6 @@ Thumbs.db
 # Built documentation
 _site/
 .cache/
+cover.out
+web/coverage/
+web-test.log

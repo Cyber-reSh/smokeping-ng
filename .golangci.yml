@@ -1,0 +1,16 @@
+# Go linter, run by CI. Locally: golangci-lint run
+version: "2"
+linters:
+  default: standard
+  settings:
+    errcheck:
+      exclude-functions:
+        - (*database/sql.Tx).Rollback # deferred; after a commit it has nothing to report
+    staticcheck:
+      # Error texts here are sentences for people, so they end with punctuation (ST1005). QF are style suggestions.
+      checks: ["all", "-ST1000", "-ST1003", "-ST1005", "-QF*"]
+  exclusions:
+    presets: [std-error-handling]
+    rules:
+      - path: _test\.go
+        linters: [errcheck]

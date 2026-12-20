@@ -448,7 +448,7 @@ func (s *Scheduler) JobOptions(kind, address string, settings map[string]any) (p
 // StepOf returns the step of a check: its own, else the setting check.step_seconds.
 func StepOf(c store.Check, vals config.Values) time.Duration { return stepFor(c, vals) }
 
-// OffsetFor, LatestSlot and NextSlot place the rounds of a check on the timeline, for the server and the agents alike.
+// OffsetFor and the two functions below, LatestSlot and NextSlot, place the rounds of a check on the timeline, for the server and the agents alike.
 func OffsetFor(id int64, step time.Duration) time.Duration { return offsetFor(id, step) }
 
 // LatestSlot returns the newest slot of a check at or before now.

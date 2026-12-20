@@ -212,8 +212,6 @@ func testOptions() Options {
 	return Options{MaxHops: 30, ProbesPerHop: 3, Timeout: time.Second, GiveUpAfterSilentHops: 5}
 }
 
-func ms(d time.Duration) float64 { return float64(d) / float64(time.Millisecond) }
-
 func TestTraceReachesDestination(t *testing.T) {
 	f := newFakeNet()
 	f.hops = []fakeHop{{addr: "10.0.0.1", latency: 2 * time.Millisecond}, {addr: "10.0.0.2", latency: 5 * time.Millisecond}, {addr: "10.0.0.3", latency: 9 * time.Millisecond}}

@@ -11,6 +11,7 @@ edit_uri: edit/main/docs/
 copyright: >-
   Smokeping-ng is free software under the AGPL-3.0.
   <a href="https://www.bright-color.de/impressum/">Legal notice (Impressum)</a>
+  <a href="https://spng.dev/privacy.html">Privacy (Datenschutz)</a>
 theme:
   name: material
   # No web fonts: the pages load everything from spng.dev.
@@ -65,5 +66,7 @@ nav:
   - Agents:
       - Agents: agents.md
       - Agent on OPNsense: opnsense.md
+  - Interfaces:
+      - REST API: api.md
   - Coming from SmokePing:
       - Importing many hosts: import.md
