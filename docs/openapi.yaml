@@ -1,0 +1,792 @@
+openapi: 3.1.0
+info:
+  title: Smokeping-ng REST API
+  version: "1"
+  description: |
+    Everything the web interface does goes through this API. Sign in with POST /api/v1/session; the answer sets the
+    session cookie. Every POST, PUT and PATCH needs the header Content-Type: application/json (the upload of an RRD
+    file application/octet-stream), also without a body. Errors carry a code, a message and a hint.
+  license: {name: AGPL-3.0, identifier: AGPL-3.0-only}
+servers:
+  - url: /
+security:
+  - session: []
+paths:
+  /healthz:
+    get:
+      operationId: health
+      tags: [Status]
+      summary: "Whether the program runs and its database answers"
+      security: []
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/status:
+    get:
+      operationId: status
+      tags: [Status]
+      summary: "Version, language and whether the first-run setup is open"
+      security: []
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/setup:
+    post:
+      operationId: setup
+      tags: [Account]
+      summary: "Create the first administrator with the setup code"
+      security: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                code: {type: string}
+                username: {type: string}
+                password: {type: string}
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/session:
+    get:
+      operationId: whoami
+      tags: [Account]
+      summary: "The signed-in user"
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+    post:
+      operationId: login
+      tags: [Account]
+      summary: "Sign in; with two-step sign-in the first try answers totp_required"
+      security: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                username: {type: string}
+                password: {type: string}
+                code: {type: string}
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+    delete:
+      operationId: logout
+      tags: [Account]
+      summary: "Sign out"
+      security: []
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/account/totp:
+    get:
+      operationId: twoFactorState
+      tags: [Account]
+      summary: "State of two-step sign-in"
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/account/totp/setup:
+    post:
+      operationId: beginTwoFactor
+      tags: [Account]
+      summary: "Start setting up an authenticator app"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                password: {type: string}
+                code: {type: string}
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/account/totp/enable:
+    post:
+      operationId: enableTwoFactor
+      tags: [Account]
+      summary: "Switch two-step sign-in on"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                password: {type: string}
+                code: {type: string}
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/account/totp/disable:
+    post:
+      operationId: disableTwoFactor
+      tags: [Account]
+      summary: "Switch two-step sign-in off"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                password: {type: string}
+                code: {type: string}
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/account/totp/recovery-codes:
+    post:
+      operationId: newRecoveryCodes
+      tags: [Account]
+      summary: "Make new recovery codes"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                password: {type: string}
+                code: {type: string}
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/health:
+    get:
+      operationId: measuring
+      tags: [Status]
+      summary: "Whether measuring keeps up"
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/targets:
+    get:
+      operationId: listTargets
+      tags: [Endpoints]
+      summary: "All folders, hosts and their checks"
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+    post:
+      operationId: createTarget
+      tags: [Endpoints]
+      summary: "Add a folder or a host"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                parentId: {type: integer}
+                kind: {type: string}
+                name: {type: string}
+                address: {type: string}
+                checks: {type: array, items: {type: object}}
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/targets/{id}:
+    patch:
+      operationId: patchTarget
+      tags: [Endpoints]
+      summary: "Change or move a folder or host"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: {type: string}
+                parentId: {type: integer}
+                index: {type: integer}
+                selection: {type: object}
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+    delete:
+      operationId: deleteTarget
+      tags: [Endpoints]
+      summary: "Delete a folder or host with its measurements"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/targets/{id}/checks:
+    post:
+      operationId: addCheck
+      tags: [Checks]
+      summary: "Add a check to a host or folder"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                kind: {type: string}
+                stepSeconds: {type: integer}
+                enabled: {type: boolean}
+                settings: {type: object}
+                copyFrom: {type: integer}
+                selection: {type: object}
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/targets/{id}/clone:
+    post:
+      operationId: cloneTarget
+      tags: [Endpoints]
+      summary: "Copy a host with its checks"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: {type: string}
+                address: {type: string}
+                parentId: {type: integer}
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/checks/{id}:
+    patch:
+      operationId: patchCheck
+      tags: [Checks]
+      summary: "Change a check"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                stepSeconds: {type: integer}
+                enabled: {type: boolean}
+                settings: {type: object}
+                selection: {type: object}
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+    delete:
+      operationId: deleteCheck
+      tags: [Checks]
+      summary: "Delete a check"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/checks/test:
+    post:
+      operationId: testCheck
+      tags: [Checks]
+      summary: "Run a check once without saving it"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                targetId: {type: integer}
+                checkId: {type: integer}
+                kind: {type: string}
+                settings: {type: object}
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/targets/{id}/series:
+    get:
+      operationId: series
+      tags: [Measurements]
+      summary: "The data of the smoke graph"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: from, in: query, schema: {type: string}}
+        - {name: to, in: query, schema: {type: string}}
+        - {name: max_points, in: query, schema: {type: integer}}
+        - {name: check, in: query, schema: {type: integer}}
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/targets/{id}/traces:
+    post:
+      operationId: traceTarget
+      tags: [Traces]
+      summary: "Trace the path to a host now"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+    get:
+      operationId: listTraces
+      tags: [Traces]
+      summary: "Recorded traces of a host"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: limit, in: query, schema: {type: integer}}
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/traces/{id}:
+    get:
+      operationId: getTrace
+      tags: [Traces]
+      summary: "One trace"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/detect:
+    post:
+      operationId: detect
+      tags: [Endpoints]
+      summary: "Propose checks for a pasted address"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                input: {type: string}
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/imports/preview:
+    post:
+      operationId: previewImport
+      tags: [Import]
+      summary: "Show what a host list or SmokePing configuration would create"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                text: {type: string}
+                format: {type: string}
+                parentId: {type: integer}
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/imports:
+    post:
+      operationId: runImport
+      tags: [Import]
+      summary: "Create the hosts of an import"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                parentId: {type: integer}
+                path: {type: array, items: {type: string}}
+                name: {type: string}
+                address: {type: string}
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/imports/rrd/match:
+    post:
+      operationId: matchRRD
+      tags: [Import]
+      summary: "Find the hosts that RRD files belong to"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                paths: {type: array, items: {type: string}}
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/imports/rrd:
+    post:
+      operationId: importRRD
+      tags: [Import]
+      summary: "Upload the history of one RRD file"
+      parameters:
+        - {name: target, in: query, schema: {type: integer}}
+        - {name: file, in: query, schema: {type: string}}
+      requestBody:
+        content:
+          application/octet-stream: {schema: {type: string, format: binary}}
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/settings:
+    get:
+      operationId: listSettings
+      tags: [Settings]
+      summary: "All settings with their values and limits"
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/settings/{key}:
+    put:
+      operationId: putSetting
+      tags: [Settings]
+      summary: "Save a setting"
+      parameters:
+        - {name: key, in: path, required: true, schema: {type: string}}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                value: {type: string}
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+    delete:
+      operationId: resetSetting
+      tags: [Settings]
+      summary: "Return a setting to its default"
+      parameters:
+        - {name: key, in: path, required: true, schema: {type: string}}
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/alerts:
+    get:
+      operationId: listAlerts
+      tags: [Alarms]
+      summary: "Active alarms and their history"
+      parameters:
+        - {name: limit, in: query, schema: {type: integer}}
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/alert-rules:
+    get:
+      operationId: listAlertRules
+      tags: [Alarms]
+      summary: "Alarm rules"
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+    post:
+      operationId: createAlertRule
+      tags: [Alarms]
+      summary: "Add an alarm rule"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: {type: string}
+                targetId: {type: integer}
+                metric: {type: string}
+                raiseAbove: {type: number}
+                raiseRounds: {type: integer}
+                clearBelow: {type: number}
+                clearRounds: {type: integer}
+                enabled: {type: boolean}
+                checkKind: {type: string}
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/alert-rules/{id}:
+    patch:
+      operationId: patchAlertRule
+      tags: [Alarms]
+      summary: "Change an alarm rule"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: {type: string}
+                targetId: {type: integer}
+                metric: {type: string}
+                raiseAbove: {type: number}
+                raiseRounds: {type: integer}
+                clearBelow: {type: number}
+                clearRounds: {type: integer}
+                enabled: {type: boolean}
+                checkKind: {type: string}
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+    delete:
+      operationId: deleteAlertRule
+      tags: [Alarms]
+      summary: "Delete an alarm rule"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/notification-channels:
+    get:
+      operationId: listChannels
+      tags: [Notifications]
+      summary: "Notification channels"
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+    post:
+      operationId: createChannel
+      tags: [Notifications]
+      summary: "Add a channel"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: {type: string}
+                url: {type: string}
+                enabled: {type: boolean}
+                sendEnded: {type: boolean}
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/notification-channels/{id}:
+    patch:
+      operationId: patchChannel
+      tags: [Notifications]
+      summary: "Change a channel"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: {type: string}
+                url: {type: string}
+                enabled: {type: boolean}
+                sendEnded: {type: boolean}
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+    delete:
+      operationId: deleteChannel
+      tags: [Notifications]
+      summary: "Delete a channel"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/notification-tests:
+    post:
+      operationId: testChannel
+      tags: [Notifications]
+      summary: "Send a test message"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id: {type: integer}
+                url: {type: string}
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/paths:
+    get:
+      operationId: listPaths
+      tags: [Paths]
+      summary: "Paths and agents"
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+    post:
+      operationId: createPath
+      tags: [Paths]
+      summary: "Add a path"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: {type: string}
+                kind: {type: string}
+                sourceAddress: {type: string}
+                allowCredentials: {type: boolean}
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/paths/test:
+    post:
+      operationId: testPath
+      tags: [Paths]
+      summary: "Try a source address"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                sourceAddress: {type: string}
+                address: {type: string}
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/paths/{id}:
+    patch:
+      operationId: patchPath
+      tags: [Paths]
+      summary: "Change a path"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: {type: string}
+                kind: {type: string}
+                sourceAddress: {type: string}
+                allowCredentials: {type: boolean}
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+    delete:
+      operationId: deletePath
+      tags: [Paths]
+      summary: "Delete a path"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: confirm, in: query, schema: {type: string}}
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/paths/{id}/token:
+    post:
+      operationId: issueToken
+      tags: [Paths]
+      summary: "Issue the token of an agent"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+    delete:
+      operationId: revokeToken
+      tags: [Paths]
+      summary: "Revoke the token of an agent"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/agent/jobs:
+    get:
+      operationId: agentJobs
+      tags: [Agents]
+      summary: "The checks an agent has to measure"
+      security: [{agentToken: []}]
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/agent/results:
+    post:
+      operationId: agentResults
+      tags: [Agents]
+      summary: "Deliver measured rounds"
+      security: [{agentToken: []}]
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/agent/traces:
+    post:
+      operationId: agentTraces
+      tags: [Agents]
+      summary: "Deliver a trace"
+      security: [{agentToken: []}]
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/path-groups:
+    get:
+      operationId: listPathGroups
+      tags: [Paths]
+      summary: "Groups of paths"
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+    post:
+      operationId: createPathGroup
+      tags: [Paths]
+      summary: "Add a group of paths"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: {type: string}
+                members: {type: array, items: {type: integer}}
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+  /api/v1/path-groups/{id}:
+    patch:
+      operationId: patchPathGroup
+      tags: [Paths]
+      summary: "Change a group of paths"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: {type: string}
+                members: {type: array, items: {type: integer}}
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+    delete:
+      operationId: deletePathGroup
+      tags: [Paths]
+      summary: "Delete a group of paths"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        "2XX": {description: Done}
+        default: {$ref: "#/components/responses/Error"}
+components:
+  securitySchemes:
+    session: {type: apiKey, in: cookie, name: spng_session}
+    agentToken: {type: http, scheme: bearer}
+  responses:
+    Error:
+      description: A readable reason and what to do about it
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error:
+                type: object
+                properties:
+                  code: {type: string}
+                  message: {type: string}
+                  hint: {type: string}

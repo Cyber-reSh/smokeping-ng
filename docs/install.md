@@ -175,3 +175,13 @@ This keeps forms on other sites, neighbouring subdomains included, from changing
   together per network of `auth.address_ipv6_prefix` bits (default `/64`). Sign-ins from other addresses go on.
 - **Memory.** Checking a password needs about 19 MB of memory. At most `auth.max_concurrent_logins` checks run at
   once; further sign-ins wait for a free place.
+
+## Checking where a download comes from
+
+Every release file and container image carries a signed statement of the workflow that built it, and a list of its
+components (SBOM). With the GitHub CLI:
+
+```sh
+gh attestation verify spng_<version>_linux_amd64.tar.gz --repo brightcolor/spng
+gh attestation verify oci://ghcr.io/brightcolor/spng:<version> --repo brightcolor/spng
+```
