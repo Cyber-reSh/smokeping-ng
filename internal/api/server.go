@@ -79,7 +79,8 @@ type server struct {
 
 // knownPaths lists the shapes of the API paths, so that a wrong method can be told from an unknown path.
 var knownPaths = []*regexp.Regexp{
-	regexp.MustCompile(`^/api/v1/(status|setup|session|health|detect|targets|settings|alerts|alert-rules|notification-channels|notification-tests|imports|paths|path-groups)$`),
+	regexp.MustCompile(`^/api/v1/(status|setup|session|health|detect|targets|settings|alerts|alert-rules|notification-channels|notification-tests|imports|paths|path-groups|trash)$`),
+	regexp.MustCompile(`^/api/v1/trash/(targets|checks)/\d+(/restore)?$`),
 	regexp.MustCompile(`^/api/v1/account/totp(/setup|/enable|/disable|/recovery-codes)?$`),
 	regexp.MustCompile(`^/api/v1/paths/(\d+|test)$`),
 	regexp.MustCompile(`^/api/v1/paths/\d+/token$`),
@@ -142,6 +143,12 @@ func NewServer(d Deps) http.Handler {
 	mux.HandleFunc("POST /api/v1/imports", s.authed(s.runImport))
 	mux.HandleFunc("POST /api/v1/imports/rrd/match", s.authed(s.matchRRD))
 	mux.HandleFunc("POST /api/v1/imports/rrd", s.authed(s.importRRD))
+	mux.HandleFunc("GET /api/v1/trash", s.authed(s.listTrash))
+	mux.HandleFunc("DELETE /api/v1/trash", s.authed(s.emptyTrash))
+	mux.HandleFunc("POST /api/v1/trash/targets/{id}/restore", s.authed(s.restoreTarget))
+	mux.HandleFunc("DELETE /api/v1/trash/targets/{id}", s.authed(s.purge(func(r *http.Request, id int64) error { return s.Store.PurgeTarget(r.Context(), id) })))
+	mux.HandleFunc("POST /api/v1/trash/checks/{id}/restore", s.authed(s.restoreCheck))
+	mux.HandleFunc("DELETE /api/v1/trash/checks/{id}", s.authed(s.purge(func(r *http.Request, id int64) error { return s.Store.PurgeCheck(r.Context(), id) })))
 	mux.HandleFunc("GET /api/v1/settings", s.authed(s.listSettings))
 	mux.HandleFunc("PUT /api/v1/settings/{key}", s.authed(s.putSetting))
 	mux.HandleFunc("DELETE /api/v1/settings/{key}", s.authed(s.resetSetting))

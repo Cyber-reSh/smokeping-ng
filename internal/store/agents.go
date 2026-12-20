@@ -20,7 +20,7 @@ const tokenPrefix = "spng_"
 
 // ErrAgentUnauthorized answers a request of an agent whose token is missing, unknown, revoked or replaced.
 var ErrAgentUnauthorized = apperr.New("agent_unauthorized", "The token of this agent is not valid.",
-	"Issue a new token for the path on the page Paths and give it to the agent with spng agent install.")
+	"Issue a new token for the path on the page Agents & paths and give it to the agent with spng agent install.")
 
 func hashToken(token string) string {
 	sum := sha256.Sum256([]byte(token))

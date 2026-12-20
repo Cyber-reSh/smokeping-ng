@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks'
 import { api, type CheckProposal, type Suggestion } from '../api'
 import { Button, cn } from '../ui/Button'
-import { Sheet } from '../ui/Dialog'
+import { Dialog } from '../ui/Dialog'
 import { Field, inputClass } from '../ui/Feedback'
 import { Alert } from './Alert'
 import { Icon } from './Icon'
@@ -66,7 +66,7 @@ export function AddEndpoint({ parentId, onClose }: { parentId: number; onClose: 
   const folders = app.targets.filter((x) => x.kind === 'folder')
   const ready = found !== null || detectError != null
   return (
-    <Sheet title={t('Add endpoint')} description={t('Paste a host name, an IP address or a full URL. Smokeping-ng extracts the host and tests it.')}
+    <Dialog wide title={t('Add endpoint')} description={t('Paste a host name, an IP address or a full URL. Smokeping-ng extracts the host and tests it.')}
       onClose={onClose} onSubmit={() => void (ready ? add() : check())}
       footer={<>
         <Button onClick={onClose}>{t('Cancel')}</Button>
@@ -127,6 +127,6 @@ export function AddEndpoint({ parentId, onClose }: { parentId: number; onClose: 
           </>
         )}
       </div>
-    </Sheet>
+    </Dialog>
   )
 }

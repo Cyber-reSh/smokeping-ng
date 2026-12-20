@@ -33,9 +33,9 @@ class StructureTest(unittest.TestCase):
         self.assertIn("spng_", general.findtext("token/Mask"))
         text = ET.tostring(model, encoding="unicode") + source(MODEL + "SpngAgent.php")
         for message in ("Enter the address of your Smokeping-ng server",
-                        "The token starts with spng_. Copy it from the page Paths of your server.",
+                        "The token starts with spng_. Copy it from the page Agents &amp; paths of your server.",
                         "Write networks like 10.0.0.0/8, separated by commas.",
-                        "Paste the token of the agent; the server shows it once when you add the path."):
+                        "Paste the token of the agent; the server shows it once when you add the agent."):
             self.assertIn(message, text)
 
     def test_acl_and_menu_point_to_the_page(self):

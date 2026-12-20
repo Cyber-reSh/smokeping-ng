@@ -365,6 +365,14 @@ func Registry() []Setting {
 			Help: "Characters the server keeps of the reason an agent gives for a lost or missing round; the rest is cut off.",
 		},
 		{
+			Key: "agent.download_url", Default: "https://github.com/brightcolor/spng/releases/download/v{version}/spng_{version}_{os}_{arch}.{format}", Kind: KindString, rule: ruleDownloadURL,
+			Help: "Where the setup commands of an agent download the program from. {version}, {os}, {arch} and {format} are filled in. Change it to serve the files from your own mirror.",
+		},
+		{
+			Key: "agent.image", Default: "ghcr.io/brightcolor/spng", Kind: KindString, rule: ruleImageName,
+			Help: "The container image the setup command of an agent names, without the version tag.",
+		},
+		{
 			Key: "paths.test_address", Default: "1.1.1.1", Kind: KindString, rule: ruleHostOrIP,
 			Help: "The address the test button of a path measures when no other is given.",
 		},
@@ -491,6 +499,10 @@ func Registry() []Setting {
 		{
 			Key: "retention.late_rounds_minutes", Default: "60", Kind: KindInt, Unit: "min", Min: bound(0), Max: bound(10080),
 			Help: "Rounds that arrive up to this long after their time are still counted in the condensed values, for example from an agent that was cut off. 0 condenses every bucket once.",
+		},
+		{
+			Key: "trash.keep_days", Default: "0", Kind: KindInt, Unit: "d", Min: bound(0), Max: bound(3650),
+			Help: "Days a deleted folder, host or check stays in the trash before it is deleted for good, measurements included. 0 keeps it until you delete it yourself.",
 		},
 		{
 			Key: "store.write_retries", Restart: true, Default: "5", Kind: KindInt, Min: bound(0), Max: bound(100),

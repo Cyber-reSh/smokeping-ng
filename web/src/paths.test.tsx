@@ -48,24 +48,24 @@ afterEach(() => {
 
 describe('the paths page', () => {
   it('adds a path with its source address', async () => {
-    prepare('/paths')
+    prepare('/agents')
     const calls = servePaths([ping])
     render(<App />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Add path' }))
-    const form = await screen.findByRole('form', { name: 'Add path' })
+    fireEvent.click(await screen.findByRole('button', { name: 'Add uplink' }))
+    const form = await screen.findByRole('form', { name: 'Add uplink' })
     fireEvent.input(within(form).getByLabelText('Name'), { target: { value: 'Uplink C' } })
     fireEvent.input(within(form).getByLabelText('Source address'), { target: { value: '192.0.2.8' } })
-    fireEvent.click(within(form).getByRole('button', { name: 'Add path' }))
+    fireEvent.click(within(form).getByRole('button', { name: 'Add uplink' }))
     await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/api/v1/paths'))).toBe(true))
     expect(calls.find((c) => c.method === 'POST' && c.url.endsWith('/api/v1/paths'))?.body).toEqual({ name: 'Uplink C', sourceAddress: '192.0.2.8' })
   })
 
   it('tests a path and says what came back', async () => {
-    prepare('/paths')
+    prepare('/agents')
     const calls = servePaths([ping])
     render(<App />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Add path' }))
-    const form = await screen.findByRole('form', { name: 'Add path' })
+    fireEvent.click(await screen.findByRole('button', { name: 'Add uplink' }))
+    const form = await screen.findByRole('form', { name: 'Add uplink' })
     fireEvent.input(within(form).getByLabelText('Source address'), { target: { value: '192.0.2.8' } })
     fireEvent.click(within(form).getByRole('button', { name: 'Test path' }))
     expect((await within(form).findByRole('status')).textContent).toContain('From 192.0.2.8 to 1.1.1.1: 3 of 3 answered')
@@ -73,7 +73,7 @@ describe('the paths page', () => {
   })
 
   it('asks before deleting a path that measures checks and sends confirm', async () => {
-    prepare('/paths')
+    prepare('/agents')
     const calls = servePaths([ping])
     render(<App />)
     await screen.findByRole('listitem', { name: 'Uplink B' })
@@ -85,7 +85,7 @@ describe('the paths page', () => {
   })
 
   it('shows the members of a group as ticks and saves a change', async () => {
-    prepare('/paths')
+    prepare('/agents')
     const calls = servePaths([ping])
     render(<App />)
     const g = await screen.findByRole('group', { name: 'Uplinks' })

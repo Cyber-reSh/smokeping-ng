@@ -170,9 +170,9 @@ func (s *Store) UpdatePath(ctx context.Context, p Path) error {
 // PathUsage counts the enabled rows that measure over a path. For the path Server it counts the checks.
 func (s *Store) PathUsage(ctx context.Context, id int64) (int, error) {
 	var n int
-	q := "SELECT COUNT(*) FROM checks WHERE path_id = ? AND parent_id IS NOT NULL AND enabled = 1"
+	q := "SELECT COUNT(*) FROM live_checks WHERE path_id = ? AND parent_id IS NOT NULL AND enabled = 1"
 	if id == ServerPathID {
-		q = "SELECT COUNT(*) FROM checks WHERE parent_id IS NULL"
+		q = "SELECT COUNT(*) FROM live_checks WHERE parent_id IS NULL"
 	}
 	err := s.db.QueryRowContext(ctx, q, id).Scan(&n)
 	return n, err
@@ -358,42 +358,51 @@ func without(ids []int64, id int64) []int64 {
 	return out
 }
 
-// dropFromSelections rewrites every stored selection with change.
+// dropFromSelections rewrites every stored selection with change, those of items in the trash as well, so that a
+// restored item never chooses a path or group that is gone.
 func (s *Store) dropFromSelections(ctx context.Context, change func(*PathSelection)) error {
-	checks, err := s.queryChecks(ctx, "WHERE parent_id IS NULL AND selection != ''")
-	if err != nil {
-		return err
-	}
-	for _, c := range checks {
-		sel := *c.Selection
-		change(&sel)
-		text, err := selectionText(&sel)
+	for _, table := range []string{"checks", "targets"} {
+		stored, err := s.storedSelections(ctx, table)
 		if err != nil {
 			return err
 		}
-		if _, err := s.db.ExecContext(ctx, "UPDATE checks SET selection = ? WHERE id = ?", text, c.ID); err != nil {
-			return err
-		}
-	}
-	targets, err := s.ListTargets(ctx)
-	if err != nil {
-		return err
-	}
-	for _, t := range targets {
-		if t.Selection == nil {
-			continue
-		}
-		sel := *t.Selection
-		change(&sel)
-		text, err := selectionText(&sel)
-		if err != nil {
-			return err
-		}
-		if _, err := s.db.ExecContext(ctx, "UPDATE targets SET selection = ? WHERE id = ?", text, t.ID); err != nil {
-			return err
+		for id, sel := range stored {
+			change(sel)
+			text, err := selectionText(sel)
+			if err != nil {
+				return err
+			}
+			if _, err := s.db.ExecContext(ctx, "UPDATE "+table+" SET selection = ? WHERE id = ?", text, id); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
+}
+
+// storedSelections returns the own selection of every row of table that has one.
+func (s *Store) storedSelections(ctx context.Context, table string) (map[int64]*PathSelection, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT id, selection FROM "+table+" WHERE selection != ''")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]*PathSelection{}
+	for rows.Next() {
+		var id int64
+		var text string
+		if err := rows.Scan(&id, &text); err != nil {
+			return nil, err
+		}
+		sel, err := parseSelection(text)
+		if err != nil {
+			return nil, fmt.Errorf("item %d has an unreadable path selection: %w", id, err)
+		}
+		if sel != nil {
+			out[id] = sel
+		}
+	}
+	return out, rows.Err()
 }
 
 // SetCheckSelection stores the paths and groups a check measures over and makes its path rows match.

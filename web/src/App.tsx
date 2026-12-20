@@ -24,6 +24,7 @@ import { Compare } from './pages/Compare'
 import { Import } from './pages/Import'
 import { ImportMeasurements } from './pages/ImportMeasurements'
 import { Paths } from './pages/Paths'
+import { Trash } from './pages/Trash'
 import { Account } from './pages/Account'
 import { Settings } from './pages/Settings'
 import { TargetDetail } from './pages/TargetDetail'
@@ -187,11 +188,15 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
     return () => document.removeEventListener('keydown', key)
   }, [])
 
+  // The page was called Paths until it moved to /agents; old bookmarks and links keep working.
+  useEffect(() => { if (path === '/paths') navigate('/agents', true) }, [path])
+
   const pages: Array<{ href: string; icon: IconName; text: string }> = [
     { href: '/', icon: 'overview', text: t('Overview') },
     { href: '/compare', icon: 'compare', text: t('Compare') },
-    { href: '/paths', icon: 'paths', text: t('Paths') },
+    { href: '/agents', icon: 'paths', text: t('Agents & paths') },
     { href: '/alerts', icon: 'alarms', text: t('Alarms') },
+    { href: '/trash', icon: 'trash', text: t('Trash') },
     { href: '/settings', icon: 'settings', text: t('Settings') },
   ]
   const actions: PaletteAction[] = [
@@ -225,7 +230,8 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
   else if (path === '/account') page = <Account />
   else if (path === '/alerts') page = <Alerts />
   else if (path === '/compare') page = <Compare />
-  else if (path === '/paths') page = <Paths />
+  else if (path === '/agents' || path === '/paths') page = <Paths />
+  else if (path === '/trash') page = <Trash />
   else if (path === '/import') page = <Import />
   else if (path === '/import/measurements') page = <ImportMeasurements />
   else if (match) page = <TargetDetail id={selected} />

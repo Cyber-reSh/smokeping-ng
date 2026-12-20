@@ -33,3 +33,24 @@ func TestAgentSettingsHaveBounds(t *testing.T) {
 		}
 	}
 }
+
+func TestAgentSetupSettingsStayOneShellWord(t *testing.T) {
+	for key, bad := range map[string][]string{
+		"agent.download_url": {"", "ftp://example.org/spng", "https://example.org/a b", "https://example.org/$(id)", "https://example.org/a;rm"},
+		"agent.image":        {"", "ghcr.io/x/spng:1.0", "ghcr.io/x/spng image", "img`id`"},
+	} {
+		for _, value := range bad {
+			if err := Validate(key, value); err == nil {
+				t.Errorf("%s=%q accepted, want refused", key, value)
+			}
+		}
+	}
+	for key, good := range map[string]string{
+		"agent.download_url": "http://mirror.example.org:8000/spng/{version}/spng_{os}_{arch}.{format}",
+		"agent.image":        "registry.example.org:5000/tools/spng",
+	} {
+		if err := Validate(key, good); err != nil {
+			t.Errorf("%s=%q: %v, want accepted", key, good, err)
+		}
+	}
+}

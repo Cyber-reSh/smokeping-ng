@@ -86,7 +86,7 @@ func (t agentTracer) Trace(ctx context.Context, address string, opts trace.Optio
 		return r.Result, nil
 	case <-ctx.Done():
 		return trace.Result{}, apperr.New("trace_failed", "The agent did not answer the trace in time.",
-			"Check that the agent runs and reaches the server; the page Paths shows its last contact.")
+			"Check that the agent runs and reaches the server; the page Agents & paths shows its last contact.")
 	}
 }
 

@@ -10,14 +10,14 @@ others.
 
 ## Adding a path
 
-Open **Paths** in the sidebar and press **Add path** at the top right. A panel opens. The steps below add an uplink
-of this server; **Agent at another place** adds an agent, see [agents](agents.md).
+Open **Agents & paths** in the sidebar and press **Add uplink** under **This server and its uplinks**. A window
+opens. An agent at another place is added with **Add agent**, see [agents](agents.md).
 
-1. Choose **Uplink of this server** and enter a **Name**, for example `Uplink B`.
+1. Enter a **Name**, for example `Uplink B`.
 2. Enter the **Source address**: an IP address of this machine that belongs to the uplink. Empty means the operating
    system chooses, like the path Server.
 3. Press **Test path** to measure one ping round from that address to `1.1.1.1` (setting `paths.test_address`).
-4. Press **Add path** at the bottom of the panel.
+4. Press **Add uplink** at the bottom of the panel.
 
 A path with a source address sends its packets from that address. The operating system decides which uplink carries
 them, so it has to route that address over the uplink that owns it; see [Routing per uplink](#routing-per-uplink).
@@ -49,7 +49,7 @@ the check should measure over. A check with its own paths needs at least one.
 ## Path groups
 
 A group bundles paths, for example `Uplinks` with Uplink A and Uplink B. A check that ticks the group measures over
-every path in it, also over paths added to the group later. Groups live on the page **Paths** below the paths; a tick
+every path in it, also over paths added to the group later. Groups live at the bottom of the page **Agents & paths**; a tick
 in a group changes it at once for every check that chose it. Deleting a group keeps the single paths a check ticked.
 
 ## The graph

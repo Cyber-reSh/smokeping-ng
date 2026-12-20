@@ -206,7 +206,7 @@ func (h *Hub) Jobs(ctx context.Context, p store.Path, version string) (Jobs, err
 			continue
 		}
 		if sendsCredentials(parent, v) && !p.AllowCredentials {
-			h.setNote(row.ID, fmt.Sprintf("The agent %s skips this check because it sends headers or a body, which can hold credentials. Allow it with the switch May run checks with credentials on the page Paths.", p.Name))
+			h.setNote(row.ID, fmt.Sprintf("The agent %s skips this check because it sends headers or a body, which can hold credentials. Allow it with the switch May run checks with credentials on the page Agents & paths.", p.Name))
 			continue
 		}
 		opts, err := h.opts.JobOptions(parent.Kind, address, parent.Settings)

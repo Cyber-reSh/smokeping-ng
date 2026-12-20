@@ -83,7 +83,8 @@ which the server prints in its log and `spng setup-code` shows again, then choos
 
 **Agents at other places**
 
-Under **Paths**, add a path of the kind "Agent at another place". The page shows the command for the remote machine:
+Under **Agents & paths**, press **Add agent**. The page shows the commands for the remote machine (Linux, macOS,
+Windows, Docker, OPNsense), waits for the agent to connect and lets you tick what it measures. The install command:
 
 ```sh
 sudo spng agent install --server https://spng.example.org --token spng_…
@@ -108,6 +109,7 @@ All pages with navigation and search: [spng.dev/docs](https://spng.dev/docs/).
 | [The smoke graph](docs/graph.md) | Reading the graph, zoom, compare, export |
 | [Checks](docs/checks.md) and [ping settings](docs/ping-settings.md) | Ping, TCP, HTTP, DNS, IMAP and JMAP, presets, cloning |
 | [Folders](docs/folders.md) and [overview](docs/overview.md) | Host groups, inherited checks, states |
+| [Trash](docs/trash.md) | Restoring deleted folders, hosts and checks |
 | [Alerts](docs/alerts.md) and [notifications](docs/notifications.md) | Rules, channels, grouped messages |
 | [Path trace](docs/traceroute.md) | The route hop by hop, on alarm and on demand |
 | [Paths](docs/paths.md), [agents](docs/agents.md) and [OPNsense](docs/opnsense.md) | Several uplinks and remote places |

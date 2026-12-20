@@ -691,6 +691,13 @@ func (s *Scheduler) maintenance(ctx context.Context) {
 		if err := s.st.Consolidate(ctx, s.clock.Now(), levels, v.Int("retention.raw_days"), v.Duration("retention.late_rounds_minutes")); err != nil && ctx.Err() == nil {
 			s.log.Error("condensing failed", "problem", err.Error())
 		}
+		if days := v.Int("trash.keep_days"); days > 0 {
+			if n, err := s.st.PurgeTrash(ctx, s.clock.Now().AddDate(0, 0, -days)); err != nil && ctx.Err() == nil {
+				s.log.Error("emptying the trash failed", "problem", err.Error())
+			} else if n > 0 {
+				s.log.Info("deleted old items in the trash for good", "items", n, "keep_days", days)
+			}
+		}
 		if s.obs != nil {
 			s.obs.Maintain(ctx, s.clock.Now())
 		}

@@ -44,6 +44,10 @@ export const FALLBACK_LOSS_STEPS = '0:#2fbf4a,0.05:#2f8fe0,0.15:#6a4fe0,0.4:#c04
 /** Seconds between reloads of the list of endpoints. */
 export const TARGETS_REFRESH_SECONDS = 30
 
+/** Seconds between reloads of the page Agents & paths: the short one while an agent has not connected yet. */
+export const AGENT_WAIT_REFRESH_SECONDS = 5
+export const PATHS_REFRESH_SECONDS = 30
+
 /** Seconds between reloads of the alarms page. */
 export const ALERTS_REFRESH_SECONDS = 30
 

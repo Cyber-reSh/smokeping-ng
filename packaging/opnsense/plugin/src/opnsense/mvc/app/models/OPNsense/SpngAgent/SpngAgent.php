@@ -26,7 +26,7 @@ class SpngAgent extends BaseModel
         }
         if (trim((string)$this->general->token) === '') {
             $messages->appendMessage(new Message(
-                'Paste the token of the agent; the server shows it once when you add the path.',
+                'Paste the token of the agent; the server shows it once when you add the agent.',
                 'general.token'
             ));
         }
