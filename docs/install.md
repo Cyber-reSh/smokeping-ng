@@ -176,6 +176,17 @@ This keeps forms on other sites, neighbouring subdomains included, from changing
 - **Memory.** Checking a password needs about 19 MB of memory. At most `auth.max_concurrent_logins` checks run at
   once; further sign-ins wait for a free place.
 
+## Settings that are read at start
+
+`server.listen`, `data.dir` and `security.key_file` come from the configuration file or the environment only
+(for example `SPNG_SERVER_LISTEN`). The settings page shows them and does not save them.
+
+## Saving measurements
+
+While the database is busy, saving finished rounds is tried again (`store.write_retries`, default 5, with
+`store.write_retry_wait_ms`, default 2000). Rounds that arrive late, for example from an agent that was cut off,
+are counted in the condensed values for `retention.late_rounds_minutes` (default 60).
+
 ## Checking where a download comes from
 
 Every release file and container image carries a signed statement of the workflow that built it, and a list of its

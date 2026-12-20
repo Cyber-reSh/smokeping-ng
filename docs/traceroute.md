@@ -66,6 +66,7 @@ All settings are on the settings page and can also be given in the configuration
 | `trace.give_up_after_silent_hops` | 5 | A trace stops after this many silent routers in a row. |
 | `trace.resolve_names` | on | Looks up the host name of every router. |
 | `trace.min_interval_seconds` | 300 | The least time between two automatic traces of one host. 0 traces at every alarm. |
+| `trace.queue_max_seconds` | 300 | A trace for an alarm that waited longer than this for a free place is left out. |
 | `trace.max_concurrent` | 2 | How many traces run at the same moment. |
 | `trace.keep_days` | 30 | How long saved traces are kept. |
 | `trace.notification_wait_seconds` | 10 | How long a notification waits for the trace of its alarm. 0 does not wait. |

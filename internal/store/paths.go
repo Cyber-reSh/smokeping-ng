@@ -499,6 +499,8 @@ func ServerSelected(sel *PathSelection, groups []PathGroup) bool {
 // created, a row of a path that is no longer chosen is switched off and keeps its measurements, a chosen one is
 // switched on.
 func (s *Store) syncPathRows(ctx context.Context) error {
+	s.pathSync.Lock()
+	defer s.pathSync.Unlock()
 	all, err := s.ListChecks(ctx)
 	if err != nil {
 		return err

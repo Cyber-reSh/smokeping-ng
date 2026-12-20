@@ -65,7 +65,7 @@ func TestConsolidationBuildsOnAfterImportedBuckets(t *testing.T) {
 	}
 	addRound(t, s, id, base, 3, 10, 11, 12)
 	addRound(t, s, id, base.Add(300*time.Second), 3, 10, 11, 12)
-	if err := s.Consolidate(ctx, base.Add(3*time.Hour), level300, 14); err != nil {
+	if err := s.Consolidate(ctx, base.Add(3*time.Hour), level300, 14, time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := s.Rollup(ctx, id, 300, base, base.Add(time.Hour))

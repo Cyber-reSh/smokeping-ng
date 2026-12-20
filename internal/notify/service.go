@@ -36,6 +36,11 @@ type Service struct {
 	vals  config.Values
 	paths PathSource
 	queue chan store.AlertEvent
+
+	// lanes holds one queue per channel while Run runs, so a slow channel delays only its own messages.
+	// Only the goroutine of Run touches it.
+	lanes   map[int64]chan func()
+	workers sync.WaitGroup
 }
 
 // New creates the service. The queue size comes from the setting notify.queue_size and is read once.
@@ -80,16 +85,57 @@ func (s *Service) Event(ev store.AlertEvent) {
 }
 
 // Run delivers queued alarms until ctx ends. Alarms that arrive within notify.group_window_seconds of the
-// first one are collected and announced together.
+// first one are collected and announced together. When ctx ends, what is waiting is still sent for up to
+// notify.shutdown_wait_seconds.
 func (s *Service) Run(ctx context.Context) {
-	for {
+	send, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	defer cancel()
+	wait := s.values().Duration("notify.shutdown_wait_seconds")
+	stopLimit := context.AfterFunc(ctx, func() { time.AfterFunc(wait, cancel) })
+	defer stopLimit()
+
+	s.lanes = map[int64]chan func(){}
+	var last []store.AlertEvent
+	for ctx.Err() == nil {
 		select {
 		case <-ctx.Done():
-			return
 		case ev := <-s.queue:
-			s.deliverBatch(ctx, s.collect(ctx, ev))
+			batch := s.collect(ctx, ev)
+			if ctx.Err() != nil {
+				last = batch // the collection was cut short by the stop
+				continue
+			}
+			s.deliverBatch(send, batch)
 		}
 	}
+	for len(s.queue) > 0 {
+		last = append(last, <-s.queue)
+	}
+	if len(last) > 0 {
+		s.deliverBatch(send, last)
+	}
+	for _, lane := range s.lanes {
+		close(lane)
+	}
+	s.workers.Wait()
+	s.lanes = nil
+}
+
+// lane returns the queue of a channel and starts its worker on first use.
+func (s *Service) lane(id int64) chan func() {
+	if q, ok := s.lanes[id]; ok {
+		return q
+	}
+	q := make(chan func(), s.values().Int("notify.queue_size"))
+	s.lanes[id] = q
+	s.workers.Add(1)
+	go func() {
+		defer s.workers.Done()
+		for job := range q {
+			job()
+		}
+	}()
+	return q
 }
 
 // collect gathers the alarms that follow first within the grouping window. An alarm of a check that measures
@@ -289,7 +335,8 @@ func (s *Service) deliverWithin(ctx context.Context, ev store.AlertEvent, wait t
 }
 
 // fanOut sends a message to every enabled channel in parallel. Channels that do not want to hear about ended
-// alarms are skipped for messages of kind cleared.
+// alarms are skipped for messages of kind cleared. While Run runs it only hands the message to the queues of the
+// channels; otherwise it waits until every channel has it.
 func (s *Service) fanOut(ctx context.Context, kind, title, body string) {
 	channels, err := s.st.ListChannels(ctx)
 	if err != nil {
@@ -301,10 +348,19 @@ func (s *Service) fanOut(ctx context.Context, kind, title, body string) {
 		if !ch.Enabled || (kind == store.EventCleared && !ch.SendEnded) {
 			continue
 		}
+		if s.lanes != nil {
+			select {
+			case s.lane(ch.ID) <- func() { _ = s.send(ctx, ch, title, body) }:
+			default:
+				s.log.Warn("A notification was dropped because too many wait for this channel. Check why it is slow or raise the setting notify.queue_size.",
+					"channel", ch.Name, "title", title)
+			}
+			continue
+		}
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			s.send(ctx, ch, title, body)
+			_ = s.send(ctx, ch, title, body)
 		}()
 	}
 	wg.Wait()
@@ -315,18 +371,18 @@ func (s *Service) send(ctx context.Context, ch store.Channel, title, body string
 	raw, err := s.cipher.Open(ch.URLSealed)
 	if err != nil {
 		msg := fmt.Sprintf("The address of the channel %q cannot be read: %v. Open the channel and enter the address again.", ch.Name, err)
-		_ = s.st.RecordDelivery(ctx, ch.ID, s.now(), false, msg)
+		_ = s.st.RecordDelivery(context.WithoutCancel(ctx), ch.ID, s.now(), false, msg)
 		s.log.Error(msg)
 		return err
 	}
 	err = s.attempt(ctx, raw, title, body)
 	if err != nil {
 		msg := Failure(raw, err)
-		_ = s.st.RecordDelivery(ctx, ch.ID, s.now(), false, msg)
+		_ = s.st.RecordDelivery(context.WithoutCancel(ctx), ch.ID, s.now(), false, msg)
 		s.log.Warn("A notification could not be delivered.", "channel", ch.Name, "problem", msg)
 		return fmt.Errorf("%s", msg)
 	}
-	_ = s.st.RecordDelivery(ctx, ch.ID, s.now(), true, "")
+	_ = s.st.RecordDelivery(context.WithoutCancel(ctx), ch.ID, s.now(), true, "")
 	return nil
 }
 
@@ -503,7 +559,7 @@ func (s *Service) Test(ctx context.Context, id int64, raw string) (TestResult, e
 		if err != nil {
 			problem = Failure(raw, err)
 		}
-		_ = s.st.RecordDelivery(ctx, id, s.now(), err == nil, problem)
+		_ = s.st.RecordDelivery(context.WithoutCancel(ctx), id, s.now(), err == nil, problem)
 	}
 	if err != nil {
 		return TestResult{OK: false, Message: Failure(raw, err), Hint: "Check the address, the access data of the service and that this server can reach it."}, nil

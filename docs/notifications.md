@@ -73,6 +73,7 @@ last try the failure stays on the channel and the log.
 | `notify.group_threshold` | 3 | Up to this many alarms of one kind are sent one by one; more become a summary. |
 | `notify.group_list_max` | 10 | How many hosts a summary names. |
 | `notify.queue_size` | 1000 | How many messages may wait. More are dropped and the log says so. |
+| `notify.shutdown_wait_seconds` | 8 | How long waiting messages are still sent when the server stops. |
 | `security.key_file` | `secret.key` | The key file for the addresses. |
 
 ## API

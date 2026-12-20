@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/brightcolor/spng/internal/agenthub"
@@ -20,6 +21,7 @@ import (
 	"github.com/brightcolor/spng/internal/auth"
 	"github.com/brightcolor/spng/internal/config"
 	"github.com/brightcolor/spng/internal/notify"
+	"github.com/brightcolor/spng/internal/privilege"
 	"github.com/brightcolor/spng/internal/probe"
 	"github.com/brightcolor/spng/internal/scheduler"
 	"github.com/brightcolor/spng/internal/secret"
@@ -33,6 +35,20 @@ import (
 // configFlag registers --config, which defaults to the environment variable SPNG_CONFIG.
 func configFlag(fs *flag.FlagSet) *string {
 	return fs.String("config", os.Getenv("SPNG_CONFIG"), "path of the configuration file (key = value lines); optional")
+}
+
+// asDataOwner lets a command that was started as root continue as the owner of the data folder: SQLite creates
+// files next to the database, and files of root would stop the service from writing.
+func asDataOwner(configFile string) error {
+	v, err := config.Load(configFile, os.Getenv, nil)
+	if err != nil {
+		return err
+	}
+	if err := privilege.BecomeOwnerOf(v.String("data.dir")); err != nil {
+		return apperr.New("data_owner_unusable", fmt.Sprintf("The command could not switch to the owner of the data folder: %v.", err),
+			"Run it as the user of the service.")
+	}
+	return nil
 }
 
 // boot opens the database in data.dir and loads the settings. data.dir comes from the configuration file,
@@ -89,10 +105,11 @@ func serviceStopWait(configFile string) time.Duration {
 	if err != nil {
 		return 15 * time.Second
 	}
-	return v.Duration("server.shutdown_timeout_seconds") + 5*time.Second
+	return v.Duration("server.shutdown_timeout_seconds") + v.Duration("notify.shutdown_wait_seconds") + 5*time.Second
 }
 
 func serveUntil(ctx context.Context, configFile string, out io.Writer) int {
+	privilege.RaiseNetRaw()
 	st, mgr, err := boot(ctx, configFile)
 	if err != nil {
 		return fail(out, err)
@@ -110,9 +127,6 @@ func serveUntil(ctx context.Context, configFile string, out io.Writer) int {
 	}
 	sched := scheduler.New(st, map[string]probe.Probe{"icmp": icmp, "tcp": probe.NewTCP(), "http": probe.NewHTTP(), "dns": probe.NewDNS(), "imap": probe.NewIMAP(), "jmap": probe.NewJMAP()}, vals, scheduler.RealClock{})
 	alarms := alerts.New(st, vals, time.Now)
-	if err := alarms.Reload(ctx); err != nil {
-		return fail(out, err)
-	}
 	sched.SetObserver(alarms)
 	sealer, err := secret.LoadOrCreateKey(vals.String("security.key_file"), vals.String("data.dir"))
 	if err != nil {
@@ -127,6 +141,10 @@ func serveUntil(ctx context.Context, configFile string, out io.Writer) int {
 	notifier.SetPaths(tracer)
 	alarms.AddMaintainer(tracer.Maintain)
 	alarms.SetSink(alarmSink(tracer, notifier))
+	// The first reload ends alarms whose rule or endpoint is gone; the sink has to hear about them.
+	if err := alarms.Reload(ctx); err != nil {
+		return fail(out, err)
+	}
 	agents := agenthub.New(st, sched, vals, time.Now)
 	agents.SetObserver(alarms)
 	agents.SetSink(notifier.Event) // an agent that goes offline has no host to trace
@@ -162,8 +180,18 @@ func serveUntil(ctx context.Context, configFile string, out io.Writer) int {
 	slog.Info("Smokeping-ng is running", "version", version, "address", ln.Addr().String())
 
 	errc := make(chan error, 2)
-	go func() { errc <- sched.Run(ctx) }()
-	go notifier.Run(ctx)
+	var working sync.WaitGroup // they save and send what is left when the server stops
+	working.Add(2)
+	go func() {
+		defer working.Done()
+		if err := sched.Run(ctx); err != nil {
+			errc <- err
+		}
+	}()
+	go func() {
+		defer working.Done()
+		notifier.Run(ctx)
+	}()
 	go agents.Watch(ctx)
 	go func() {
 		if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
@@ -182,6 +210,7 @@ func serveUntil(ctx context.Context, configFile string, out io.Writer) int {
 	shutdown, cancel := context.WithTimeout(context.Background(), vals.Duration("server.shutdown_timeout_seconds"))
 	defer cancel()
 	_ = srv.Shutdown(shutdown)
+	working.Wait()
 	return 0
 }
 
@@ -201,6 +230,9 @@ func setupCode(ctx context.Context, args []string, out io.Writer) int {
 	configFile := configFlag(fs)
 	if err := fs.Parse(args); err != nil {
 		return 2
+	}
+	if err := asDataOwner(*configFile); err != nil {
+		return fail(out, err)
 	}
 	st, mgr, err := boot(ctx, *configFile)
 	if err != nil {
@@ -234,6 +266,9 @@ func totpReset(ctx context.Context, args []string, out io.Writer) int {
 	if fs.NArg() != 1 {
 		fmt.Fprintln(out, "Name exactly one account, for example: spng totp-reset admin")
 		return 2
+	}
+	if err := asDataOwner(*configFile); err != nil {
+		return fail(out, err)
 	}
 	st, mgr, err := boot(ctx, *configFile)
 	if err != nil {

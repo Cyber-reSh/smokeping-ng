@@ -3,6 +3,10 @@
 Every release with the pull request that made it. Longer notes are on the
 [releases page](https://github.com/brightcolor/spng/releases). CI adds the entry when a pull request is merged.
 
+## 0.30.0 (2026-12-20)
+
+- Fix the open server problems of the project review ([#99](https://github.com/brightcolor/spng/pull/99))
+
 ## 0.29.3 (2026-12-20)
 
 - Fix the open interface problems of the project review ([#100](https://github.com/brightcolor/spng/pull/100))

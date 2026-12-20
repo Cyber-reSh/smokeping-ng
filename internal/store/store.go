@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/brightcolor/spng/internal/apperr"
 	_ "modernc.org/sqlite" // registers the "sqlite" driver (pure Go)
@@ -28,6 +29,8 @@ var (
 // Store is the SQLite-backed storage.
 type Store struct {
 	db *sql.DB
+	// pathSync lets one sync of the path rows run at a time, so two of them cannot create the same row.
+	pathSync sync.Mutex
 }
 
 // Open opens (and creates) the database at path and applies pending migrations.
