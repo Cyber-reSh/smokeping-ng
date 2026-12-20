@@ -1,0 +1,69 @@
+# Documentation site, published at https://spng.dev/docs/ together with the project page.
+site_name: Smokeping-ng documentation
+site_url: https://spng.dev/docs/
+docs_dir: docs
+# site/ holds the project page, so the documentation is built elsewhere.
+site_dir: _site/docs
+exclude_docs: |
+  acceptance/
+repo_url: https://github.com/brightcolor/spng
+edit_uri: edit/main/docs/
+copyright: >-
+  Smokeping-ng is free software under the AGPL-3.0.
+  <a href="https://www.bright-color.de/impressum/">Legal notice (Impressum)</a>
+theme:
+  name: material
+  # No web fonts: the pages load everything from spng.dev.
+  font: false
+  logo: images/logo.svg
+  favicon: images/logo.svg
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: custom
+      toggle: { icon: material/weather-night, name: Switch to dark }
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
+      toggle: { icon: material/weather-sunny, name: Switch to light }
+  features:
+    - navigation.sections
+    - navigation.footer
+    - navigation.top
+    - content.code.copy
+    - search.highlight
+extra:
+  homepage: https://spng.dev/
+extra_css:
+  - assets/docs.css
+plugins:
+  - search
+markdown_extensions:
+  - admonition
+  - tables
+  - toc: { permalink: true }
+  - pymdownx.superfences
+nav:
+  - Overview: README.md
+  - Get started:
+      - Installing: install.md
+      - Two-step sign-in: two-step-sign-in.md
+  - Measure:
+      - Checks: checks.md
+      - Ping settings: ping-settings.md
+      - Folders: folders.md
+      - Paths: paths.md
+      - Path trace: traceroute.md
+  - Read:
+      - The smoke graph: graph.md
+      - States and overviews: overview.md
+  - Alerts:
+      - Alarms: alerts.md
+      - Notifications: notifications.md
+  - Agents:
+      - Agents: agents.md
+      - Agent on OPNsense: opnsense.md
+  - Coming from SmokePing:
+      - Importing many hosts: import.md

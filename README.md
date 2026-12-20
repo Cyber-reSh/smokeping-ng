@@ -20,8 +20,8 @@
 <p align="center">
   <a href="https://spng.dev">spng.dev</a> ·
   <a href="#quick-start">Quick start</a> ·
-  <a href="docs/install.md">Install guide</a> ·
-  <a href="#documentation">Documentation</a> ·
+  <a href="https://spng.dev/docs/install/">Install guide</a> ·
+  <a href="https://spng.dev/docs/">Documentation</a> ·
   <a href="https://github.com/brightcolor/spng/releases">Releases</a>
 </p>
 
@@ -99,6 +99,8 @@ It can also take over the RRD files, so your graphs keep their history. See [Imp
 
 ## Documentation
 
+All pages with navigation and search: [spng.dev/docs](https://spng.dev/docs/).
+
 | Topic | Covers |
 | --- | --- |
 | [Installing](docs/install.md) | Docker, service install, first start, configuration, sizing |
@@ -123,6 +125,8 @@ description, a built-in MCP server (read-only by default) and a Prometheus expor
 
 Bug reports, ideas and pull requests are welcome; [CONTRIBUTING.md](CONTRIBUTING.md) explains the workflow.
 Please report security problems privately as described in [SECURITY.md](SECURITY.md).
+[SUPPORT.md](SUPPORT.md) says where to ask for help, the [code of conduct](CODE_OF_CONDUCT.md) how we work together,
+and the [changelog](CHANGELOG.md) what each release changed.
 
 ## License
 

@@ -1,0 +1,5 @@
+/* Colours of the interface: near-black header, the blue of links and focus. */
+:root { --md-primary-fg-color: #18181b; --md-primary-bg-color: #fafafa; --md-accent-fg-color: #2459d1;
+  --md-typeset-a-color: #2459d1; }
+[data-md-color-scheme="slate"] { --md-primary-fg-color: #0c0c0f; --md-accent-fg-color: #7aa3ff;
+  --md-typeset-a-color: #7aa3ff; }

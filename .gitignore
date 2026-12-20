@@ -18,3 +18,7 @@ spng.local.*
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Built documentation
+_site/
+.cache/

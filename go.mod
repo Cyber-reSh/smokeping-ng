@@ -1,6 +1,6 @@
 module github.com/brightcolor/spng
 
-go 1.27
+go 1.27.5
 
 require (
 	github.com/kardianos/service v1.3.0

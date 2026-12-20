@@ -1,14 +1,16 @@
 # On merge of a pull request into main this assigns the next version: the level comes from the pull request
 # labels (major, minor or patch; without one of them patch applies). The VERSION file and the placeholder
-# @@VERSION@@ in README.md and docs/ are set, one commit and an annotated tag vMAJOR.MINOR.PATCH follow.
+# @@VERSION@@ in README.md and docs/ are set, CHANGELOG.md gets its entry, one commit and an annotated tag vMAJOR.MINOR.PATCH follow.
 # Pull requests never touch VERSION. The last step starts the build and publishing workflow (build.yml) for the tag.
 #
 # The starting point is the version on main before the merge (first parent of the merge commit).
 # The commit carries [skip ci] so it triggers no further CI run. Runs of this flow wait for each other.
 name: Assign version
 
+# pull_request_target gives the run write rights for pull requests from forks too. It checks out the merged commit
+# only, so no unreviewed code runs.
 on:
-  pull_request:
+  pull_request_target:
     types: [closed]
     branches: [main]
 
@@ -26,7 +28,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.event.pull_request.merge_commit_sha }}
           fetch-depth: 0
@@ -36,8 +38,9 @@ jobs:
         env:
           LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
         run: |
-          # Before the very first release main has no VERSION file yet, so the count starts at 0.0.0.
-          base="$(git show HEAD^1:VERSION 2>/dev/null | tr -d '[:space:]' || true)"
+          # Read main as it is now: an earlier run may have raised the version since this merge.
+          git fetch origin main
+          base="$(git show origin/main:VERSION 2>/dev/null | tr -d '[:space:]' || true)"
           base="${base:-0.0.0}"
           new="$(bin/next-version "$base" "$LABELS")"
           if git ls-remote --exit-code --tags origin "refs/tags/v$new" >/dev/null 2>&1; then
@@ -61,7 +64,8 @@ jobs:
           printf '%s\n' "$NEW" > VERSION
           mapfile -t placeholders < <(git grep -l '@@VERSION@@' -- README.md docs || true)
           if [ "${#placeholders[@]}" -gt 0 ]; then sed -i "s/@@VERSION@@/$NEW/g" "${placeholders[@]}"; fi
-          git add VERSION "${placeholders[@]}"
+          bash bin/add-changelog "$NEW" "$(date -u +%F)" "$NUMBER" "$TITLE"
+          git add VERSION CHANGELOG.md "${placeholders[@]}"
           git commit -m "Version $NEW (pull request #$NUMBER)" -m "[skip ci]"
           for attempt in 1 2 3; do
             if git push origin main; then break; fi
