@@ -10,7 +10,7 @@ start inside your own network or on the way out.
 
 Available since version 0.21.0, for OPNsense 26.7 on amd64.
 
-Since version @@VERSION@@ the package source is `https://spng.dev/opnsense`. The address of version 0.26.1,
+Since version 0.27.0 the package source is `https://spng.dev/opnsense`. The address of version 0.26.1,
 `brightcolor.github.io/spng`, redirects there. A firewall set up with an earlier version asks
 `brightcolor.github.io/smokeping-ng` and gets no updates: run the line of step 1 once more, then update as usual.
 
