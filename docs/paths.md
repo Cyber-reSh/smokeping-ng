@@ -25,7 +25,7 @@ The source address of a path replaces the source address of every check that mea
 Server. In a Docker container with bridge networking the address of the host does not belong to the container:
 leave the field empty there, and the packets leave over the host.
 
-Since version @@VERSION@@, saving a source address that no network interface of this machine has, on a path, on a check
+Since version 0.31.4, saving a source address that no network interface of this machine has, on a path, on a check
 or in a setting `probe.<kind>.source_address`, succeeds and shows a warning at that place. Measurements from such an
 address fail. The address is saved because an interface can be down for a while; the warning disappears as soon as the
 machine has the address.
