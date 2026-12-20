@@ -5,6 +5,7 @@
 #
 # Running on the push gives pull requests from forks a version too, without pull_request_target, which GitHub
 # blocks on public repositories. A push without a merged pull request releases nothing.
+# The version commit is pushed with the deploy key RELEASE_DEPLOY_KEY, which may bypass the protection of main.
 # The commit carries [skip ci] so it triggers no further CI run. Runs of this flow wait for each other.
 name: Assign version
 
@@ -29,6 +30,8 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
+          # main accepts changes through pull requests only; this deploy key is the one exception (ruleset "main").
+          ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
 
       - name: Find the merged pull request
         id: pr
@@ -90,7 +93,8 @@ jobs:
             git pull --rebase origin main
           done
           git tag -a "v$NEW" -m "Version $NEW: $TITLE"
-          git push origin "v$NEW"
+          # The workflow token pushes the tag, so the tag starts no workflow and the last step is the only start.
+          git push "https://github.com/$GITHUB_REPOSITORY.git" "v$NEW"
 
       # A tag pushed with the workflow token does not start other workflows, so the build is started explicitly.
       - name: Start build and publishing
