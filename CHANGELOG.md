@@ -3,6 +3,10 @@
 Every release with the pull request that made it. Longer notes are on the
 [releases page](https://github.com/brightcolor/spng/releases). CI adds the entry when a pull request is merged.
 
+## 0.42.0 (2026-12-21)
+
+- Hand out checks with credentials to satellites only over TLS ([#125](https://github.com/brightcolor/spng/pull/125))
+
 ## 0.41.0 (2026-12-21)
 
 - Refuse the outdated sign-in methods of PostgreSQL and MySQL by default ([#124](https://github.com/brightcolor/spng/pull/124))
