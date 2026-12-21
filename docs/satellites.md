@@ -103,7 +103,7 @@ apply there.
   `target.rate_window_seconds` from the server and keeps its own rounds within them, per address. A round beyond the
   budget leaves a gap with the reason. See [checks.md](checks.md#protection-of-targets).
 - **Checks with credentials.** An HTTP check with headers or a body can carry passwords or tokens, and a sign-in check
-  (IMAP, JMAP, POP3, SMTP, FTP) carries a password or token, except at the depth ready. The satellite skips such checks and the row of the check says why, until
+  (IMAP, JMAP, POP3, SMTP, FTP, SSH, SFTP) carries a password or token, except at the depth ready. The satellite skips such checks and the row of the check says why, until
   **May run checks with credentials** is switched on at the satellite. A mail check on a satellite pauses on its own after a
   refused sign-in, like on the server.
 - **Path traces.** When an alarm starts on a row of the satellite, the server asks the satellite to trace the route, so the

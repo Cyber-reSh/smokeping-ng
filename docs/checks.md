@@ -15,8 +15,11 @@ Kinds beyond ping exist since version 0.13.0.
 | `imap` (Mail sign-in) | The time from the start of the connection, TLS included, to the server's OK on the sign-in (or on opening INBOX). | Connection or TLS error, invalid certificate, timeout, refused sign-in. |
 | `jmap` (Mail sign-in) | The time from the start of the connection, TLS included, to the complete JMAP session (or the answer to `Mailbox/get`). | Connection or TLS error, invalid certificate, timeout, status 401 or 403, an answer that is no JMAP session. |
 | `pop3`, `smtp`, `ftp` (Sign-in, FTPS included) | The time from the start of the connection, TLS included, to the answer of the server to the sign-in. | Connection or TLS error, invalid certificate, timeout, refused sign-in. |
+| `ssh`, `sftp` | The time from the start of the connection to the answer of the server to the sign-in. SFTP also opens the SFTP subsystem and waits for the version of the server. | Connection error, timeout, an answer that is no SSH, a changed host key, a refused sign-in. |
+| `tls` | The time from the start of the connection to the end of the TLS handshake. | Connection error, timeout, invalid certificate, a TLS version older than the setting, a server that refuses STARTTLS. |
+| `socket` | The time from the start of the connection (TCP) or the datagram (UDP) to an answer that holds the expected text. | Connection error, timeout, an answer without the expected text. |
 
-IMAP, JMAP, POP3, SMTP and FTP checks go as far as you choose: until the server is **ready**, until a **sign-in with
+IMAP, JMAP, POP3, SMTP, FTP, SSH and SFTP checks go as far as you choose: until the server is **ready**, until a **sign-in with
 the credentials of the check** works, or until the server **refuses wrong credentials**. See
 [Sign-in checks](#sign-in-checks-and-their-depth).
 
@@ -57,6 +60,9 @@ An empty value follows the global setting. `stepSeconds` (5 to 3600) applies to 
 | `jmap` | `auth` (`basic`, `bearer`), `port`, `path`, `username`, `password`, `openMailbox`, `serverName`, `followRedirects`, `verifyCertificate`, `lookup`, `depth`, `rejectWith`, `invalidUsername` |
 | `pop3`, `ftp` | `tls` (`implicit`, `starttls`, `none`), `port`, `username`, `password`, `openMailbox` (POP3 `STAT`, FTP `PWD`), `serverName`, `verifyCertificate`, `lookup`, `depth`, `rejectWith`, `invalidUsername` |
 | `smtp` | `tls` (`implicit`, `starttls`, `none`), `port`, `username`, `password`, `serverName`, `verifyCertificate`, `lookup`, `depth`, `rejectWith`, `invalidUsername` |
+| `ssh`, `sftp` | `auth` (`password`, `keyboard`, `both`), `port`, `hostKey` (a fingerprint such as `SHA256:…`), `username`, `password`, `openMailbox` (SFTP only: ask for the start folder), `lookup`, `depth`, `rejectWith`, `invalidUsername` |
+| `tls` | `port`, `starttls` (`none`, `smtp`, `imap`, `pop3`, `ftp`), `serverName`, `minVersion` (`1.0`, `1.1`, `1.2`, `1.3`), `alpn` (names separated by commas), `verifyCertificate`, `lookup` |
+| `socket` | `protocol` (`tcp`, `udp`), `port` (required), `send`, `expect`, `lookup` |
 
 - The host of an HTTP request is the address of the host. `serverName` sets the Host header and the TLS name when the
   address is an IP address.
@@ -148,6 +154,38 @@ All settings can be changed under **Settings**, in the configuration file or wit
 | `probe.ftp.ip_version` | `auto` | IP version of FTP checks. |
 | `probe.ftp.source_address` | empty | Source address of FTP checks. |
 | `probe.ftp.lookup` | `include` | `include` counts the name lookup in the time of FTP checks, `exclude` leaves it out. |
+| `probe.ssh.count` | 3 | Sign-ins per round (1 to 10). |
+| `probe.ssh.interval_ms` | 1000 | Pause between two sign-ins. |
+| `probe.ssh.timeout_ms` | 10000 | Time one sign-in may take, connection included. |
+| `probe.ssh.port` | 22 | Port of SSH checks. |
+| `probe.ssh.auth` | `password` | `password`, `keyboard` (keyboard-interactive) or `both`. |
+| `probe.ssh.ip_version` | `auto` | IP version of SSH checks. |
+| `probe.ssh.source_address` | empty | Source address of SSH checks. |
+| `probe.ssh.lookup` | `include` | `include` counts the name lookup in the time of SSH checks, `exclude` leaves it out. |
+| `probe.sftp.count` | 3 | Sign-ins per round (1 to 10). |
+| `probe.sftp.interval_ms` | 1000 | Pause between two sign-ins. |
+| `probe.sftp.timeout_ms` | 10000 | Time one sign-in may take, connection included. |
+| `probe.sftp.port` | 22 | Port of SFTP checks. |
+| `probe.sftp.auth` | `password` | `password`, `keyboard` (keyboard-interactive) or `both`. |
+| `probe.sftp.ip_version` | `auto` | IP version of SFTP checks. |
+| `probe.sftp.source_address` | empty | Source address of SFTP checks. |
+| `probe.sftp.lookup` | `include` | `include` counts the name lookup in the time of SFTP checks, `exclude` leaves it out. |
+| `probe.tls.count` | 3 | Handshakes per round (1 to 20). |
+| `probe.tls.interval_ms` | 500 | Pause between two handshakes. |
+| `probe.tls.timeout_ms` | 5000 | Time one handshake may take. |
+| `probe.tls.port` | 443 | Port of TLS checks. |
+| `probe.tls.min_version` | `1.2` | Oldest TLS version a check accepts: `1.0`, `1.1`, `1.2` or `1.3`. |
+| `probe.tls.verify_certificate` | `on` | Check the certificate of the server. |
+| `probe.tls.ip_version` | `auto` | IP version of TLS checks. |
+| `probe.tls.source_address` | empty | Source address of TLS checks. |
+| `probe.tls.lookup` | `include` | `include` counts the name lookup in the time of TLS checks, `exclude` leaves it out. |
+| `probe.socket.count` | 3 | Exchanges per round (1 to 20). |
+| `probe.socket.interval_ms` | 500 | Pause between two exchanges. |
+| `probe.socket.timeout_ms` | 3000 | Time one exchange may take. |
+| `probe.socket.max_read_kb` | 64 | How much of an answer a socket check reads while it looks for the expected text (1 to 4096). |
+| `probe.socket.ip_version` | `auto` | IP version of socket checks. |
+| `probe.socket.source_address` | empty | Source address of socket checks. |
+| `probe.socket.lookup` | `include` | `include` counts the name lookup in the time of socket checks, `exclude` leaves it out. |
 | `probe.login.reject_with` | `unknown_user` | How a check of the depth `reject` chooses wrong credentials: `unknown_user` or `wrong_password`. |
 | `probe.login.invalid_username` | `smokeping-ng-probe` | The user name `unknown_user` signs in as. |
 | `probe.login.reject_count` | 1 | Wrong sign-ins per round of a check of the depth `reject` (1 to 5). |
@@ -199,10 +237,10 @@ on the same connections as the time itself:
 | Name lookup (`lookup`) | The name server turns the host name into an address. Missing when the host is an IP address. | TCP, HTTP and every sign-in check |
 | Connection (`connect`) | Opening the TCP connection. | TCP, HTTP and every sign-in check |
 | TLS handshake (`tls`) | Agreeing on the encryption and checking the certificate. | HTTPS and every sign-in check |
-| Greeting (`greeting`) | The banner the server sends first. | IMAP, POP3, SMTP, FTP |
-| Protocol setup (`setup`) | Capabilities, EHLO and the command that starts TLS (STARTTLS, STLS, AUTH TLS). | IMAP, POP3, SMTP, FTP |
+| Greeting (`greeting`) | The banner the server sends first. | IMAP, POP3, SMTP, FTP, SSH, SFTP, TLS with STARTTLS, socket checks that wait for a banner |
+| Protocol setup (`setup`) | Capabilities, EHLO, the command that starts TLS (STARTTLS, STLS, AUTH TLS) and the key exchange of SSH. | IMAP, POP3, SMTP, FTP, SSH, SFTP, TLS with STARTTLS |
 | Sign-in (`login`) | The server accepts or refuses the sign-in. | Every sign-in check at the depth `login` or `reject` |
-| Server answer (`work`) | From sending the request until the answer header arrives. For the sign-in checks it is the step after the sign-in (**Open INBOX**, `STAT`, `PWD`). | HTTP and sign-in checks with **Open INBOX** |
+| Server answer (`work`) | From sending the request until the answer header arrives. For the sign-in checks it is the step after the sign-in (**Open INBOX**, `STAT`, `PWD`); for SFTP the start of the subsystem; for a socket check the wait for the answer. | HTTP, sign-in checks with a step after the sign-in, SFTP, socket checks that send a text |
 
 The stages add up to the time of the check. For every round the server stores the median of each stage over the
 requests of the round. Under the graph of a check the panel **Where the time goes** shows one bar with the median of
@@ -311,6 +349,51 @@ ready quickly, only the sign-in takes long.
 - The pause after a refusal (`probe.mail.pause_after_refusal_minutes`) applies to the depth `login` only: there a
   refusal means that the credentials of the check are wrong.
 
+### SSH and SFTP
+
+Checks for SSH and SFTP exist since version @@VERSION@@. They have the same three depths. The connection is
+encrypted by the protocol itself, so there is no TLS mode and no certificate.
+
+- **`ready`** goes as far as the key exchange, reads the host key of the server and stops: no user name and no
+  password are sent. The stages are the connection, the greeting (the identification string of the server), the setup
+  (the key exchange). It is the cheapest way to see that `sshd` answers.
+- **`login`** signs in with the user name and the password of the check. The method is `auth`
+  (`probe.ssh.auth`, `probe.sftp.auth`): `password` offers the password method, `keyboard` offers keyboard-interactive,
+  which some servers use instead, `both` offers both, and a server that refuses then counts two failed logins. SFTP
+  then opens the subsystem and waits for the version of the server (stage **SFTP start**); with **Ask for the start
+  folder** (`openMailbox`) it also asks for the path of the start folder.
+- **`reject`** signs in as an unknown user or with a wrong password and measures the time until the refusal, as
+  described above. A server often delays a refusal on purpose; that delay is the result.
+- **Host key.** `hostKey` holds the fingerprint the server must have, as `ssh-keygen -l` prints it (`SHA256:…`).
+  With a different key the round is lost with the note that the host key changed, and no password is sent. Without a
+  fingerprint any key is accepted. Keys for signing in are not supported; the checks sign in with a password.
+
+### TLS checks
+
+A TLS check (`tls`) measures the handshake and watches the certificate. It connects, runs the handshake and closes the
+connection. The stages are the lookup, the connection and the **TLS handshake**; with `starttls` set to `smtp`,
+`imap`, `pop3` or `ftp` the check first talks the protocol up to the command that starts TLS (greeting and setup
+stages). It never signs in.
+
+- `minVersion` (`probe.tls.min_version`, 1.2) is the oldest version the check accepts; a server that speaks only an
+  older one counts as lost with the reason. `alpn` offers protocols in the handshake, for example `h2, http/1.1`.
+- The end of the certificate shows on the card of the check like the one of an HTTPS check; `verifyCertificate`
+  decides whether an invalid certificate counts as lost.
+- The port is `probe.tls.port` (443) unless the check has its own.
+
+### Socket checks
+
+A socket check (`socket`) sends bytes to a port and waits for an answer: a request to a service that no other kind
+speaks, such as a Redis `PING`, a game server query or an SNMP datagram.
+
+- `protocol` is `tcp` or `udp`. `send` is the text sent after the connection; `expect` is the text the answer must
+  contain. Write special characters as `\r`, `\n`, `\t`, `\\` and `\xNN` (a byte in hexadecimal), for example
+  `PING\r\n` and `+PONG`. The text is at most 4096 bytes.
+- A TCP check without `send` waits for the greeting of the server and looks for `expect` in it; without both it measures
+  the connection only, like a TCP check. A UDP check needs `send`, because a UDP server answers only to a datagram.
+- The check reads at most `probe.socket.max_read_kb` (64) of the answer while it looks for the text. A wrong answer
+  counts as lost and the note shows how it starts.
+
 ## Cloning
 
 Cloning exists since version 0.14.0.
@@ -384,7 +467,7 @@ The expiry date of a certificate is shown in the row of the check and does not r
 | `PATCH /api/v1/checks/{id}` | Change `stepSeconds`, `enabled` or `settings`; `settings` replaces all own settings. |
 | `DELETE /api/v1/checks/{id}` | Move a check to the [trash](trash.md). |
 | `GET /api/v1/checks/{id}/stages?from=&to=&max_points=` | Where the time of a check went over a range: `stages` (the ones that occur, in order), `median` (milliseconds per stage), `rounds`, `points` (mean per stage and moment), `bucketSeconds` and `keepDays`. |
-| `POST /api/v1/checks/test` | Measure one round without saving: `{"targetId": 2, "kind": "tcp", "settings": {"port": 22}}`. Add `checkId` to keep the saved headers of a check. The answer holds `sent`, `rtts`, `lossPercent`, `note`, `certExpires` and, for TCP, HTTP and the sign-in checks, `stages`. |
+| `POST /api/v1/checks/test` | Measure one round without saving: `{"targetId": 2, "kind": "tcp", "settings": {"port": 22}}`. Add `checkId` to keep the saved headers of a check. The answer holds `sent`, `rtts`, `lossPercent`, `note`, `certExpires` and, for the kinds with stages (not ping and DNS), `stages`. |
 | `GET /api/v1/targets/{id}/series?check=` | The values of one check; without `check` the first active check answers. |
 
 `GET /api/v1/targets` lists `label`, `note` (the reason of the latest lost request) and `certExpires` per check.

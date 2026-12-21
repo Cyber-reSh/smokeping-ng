@@ -13,7 +13,7 @@ import (
 )
 
 func allKinds(f probe.Probe) map[string]probe.Probe {
-	return map[string]probe.Probe{"icmp": f, "tcp": f, "http": f, "dns": f, "imap": f, "jmap": f, "pop3": f, "smtp": f, "ftp": f}
+	return map[string]probe.Probe{"icmp": f, "tcp": f, "http": f, "dns": f, "imap": f, "jmap": f, "pop3": f, "smtp": f, "ftp": f, "ssh": f, "sftp": f, "tls": f, "socket": f}
 }
 
 // addCheck adds a host with one check of the given kind and own settings.
@@ -480,6 +480,17 @@ func TestTheDepthAndTheWrongCredentialsReachTheProbe(t *testing.T) {
 				t.Errorf("mail = %+v, count %d", m, o.Count)
 			}
 		}},
+		{"ssh carries the method and the pinned host key", "ssh", map[string]string{"probe.ssh.auth": "keyboard", "probe.ssh.port": "2222"},
+			map[string]any{"username": "u", "hostKey": "SHA256:" + strings.Repeat("a", 43)}, func(t *testing.T, m *probe.MailLogin, o probe.Options) {
+				if m.SSHAuth != "keyboard" || m.Port != 2222 || m.HostKey != "SHA256:"+strings.Repeat("a", 43) || m.TLS != "" {
+					t.Errorf("mail = %+v", m)
+				}
+			}},
+		{"ssh with its own method", "sftp", map[string]string{"probe.sftp.auth": "keyboard"}, map[string]any{"auth": "both", "openMailbox": "on"}, func(t *testing.T, m *probe.MailLogin, o probe.Options) {
+			if m.SSHAuth != "both" || !m.OpenMailbox || m.Port != 22 {
+				t.Errorf("mail = %+v", m)
+			}
+		}},
 		{"wrong credentials with the defaults", "imap", nil, map[string]any{"depth": "reject"}, func(t *testing.T, m *probe.MailLogin, o probe.Options) {
 			if m.RejectWith != "unknown_user" || m.InvalidUsername != "smokeping-ng-probe" || m.RejectMinInterval != 5*time.Minute || o.Count != 1 {
 				t.Errorf("mail = %+v, count %d", m, o.Count)
@@ -525,5 +536,49 @@ func TestACheckThatSendsNoPasswordDoesNotHandItToTheProbe(t *testing.T) {
 				t.Errorf("mail = %+v, want user %q and password %q", m, c.user, c.passwd)
 			}
 		})
+	}
+}
+
+func TestTLSOptionsCarryTheHandshake(t *testing.T) {
+	f := &probe.Fake{Results: []probe.Result{ok3}}
+	e := newEnv(t, allKinds(f), map[string]string{"probe.tls.min_version": "1.3", "probe.tls.verify_certificate": "off", "probe.tls.timeout_ms": "900", "probe.tls.count": "2"})
+	e.addCheck(t, "tls", "192.0.2.30", map[string]any{"starttls": "smtp", "port": 587, "alpn": "h2, http/1.1", "serverName": "mail.example.org"})
+	e.oneRound(t, f)
+	o := f.LastOptions()
+	h := o.TLS
+	if h == nil {
+		t.Fatal("a TLS check must carry its handshake")
+	}
+	if h.StartTLS != "smtp" || h.Port != 587 || h.MinVersion != "1.3" || h.VerifyCertificate || h.ServerName != "mail.example.org" || len(h.ALPN) != 2 || h.ALPN[1] != "http/1.1" {
+		t.Errorf("handshake = %+v", h)
+	}
+	if o.Count != 2 || o.Timeout != 900*time.Millisecond || o.Mail != nil || o.Socket != nil {
+		t.Errorf("options = %+v", o)
+	}
+	// An own setting wins over the global one, and none means TLS from the first byte.
+	g := &probe.Fake{Results: []probe.Result{ok3}}
+	e2 := newEnv(t, allKinds(g), nil)
+	e2.addCheck(t, "tls", "192.0.2.31", map[string]any{"starttls": "none", "minVersion": "1.0", "verifyCertificate": "off"})
+	e2.oneRound(t, g)
+	if h := g.LastOptions().TLS; h.StartTLS != "" || h.MinVersion != "1.0" || h.Port != 443 || h.VerifyCertificate {
+		t.Errorf("handshake = %+v, want TLS from the first byte on port 443 with the own values", h)
+	}
+}
+
+func TestSocketOptionsCarryTheExchange(t *testing.T) {
+	f := &probe.Fake{Results: []probe.Result{ok3}}
+	e := newEnv(t, allKinds(f), map[string]string{"probe.socket.max_read_kb": "8", "probe.socket.count": "4", "probe.socket.timeout_ms": "1200"})
+	e.addCheck(t, "socket", "192.0.2.32", map[string]any{"protocol": "udp", "port": 161, "send": `ping\r\n`, "expect": "pong"})
+	e.oneRound(t, f)
+	o := f.LastOptions()
+	x := o.Socket
+	if x == nil {
+		t.Fatal("a socket check must carry its exchange")
+	}
+	if x.Protocol != "udp" || x.Port != 161 || x.Send != `ping\r\n` || x.Expect != "pong" || x.MaxReadBytes != 8*1024 {
+		t.Errorf("exchange = %+v", x)
+	}
+	if o.Count != 4 || o.Timeout != 1200*time.Millisecond || o.Mail != nil || o.TLS != nil {
+		t.Errorf("options = %+v", o)
 	}
 }

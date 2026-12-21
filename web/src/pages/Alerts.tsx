@@ -52,6 +52,10 @@ const KINDS: Array<{ id: string; label: string }> = [
   { id: 'pop3', label: 'POP3 sign-in' },
   { id: 'smtp', label: 'SMTP sign-in' },
   { id: 'ftp', label: 'FTP sign-in' },
+  { id: 'ssh', label: 'SSH sign-in' },
+  { id: 'sftp', label: 'SFTP sign-in' },
+  { id: 'tls', label: 'TLS' },
+  { id: 'socket', label: 'Socket' },
 ]
 
 /** The sentence that closes the description of a rule; the server writes the same words into the saved rule. */
@@ -66,6 +70,10 @@ export function scopeSentence(kind: string): string {
     case 'pop3': return t('It looks at POP3 sign-in checks only.')
     case 'smtp': return t('It looks at SMTP sign-in checks only.')
     case 'ftp': return t('It looks at FTP sign-in checks only.')
+    case 'ssh': return t('It looks at SSH sign-in checks only.')
+    case 'sftp': return t('It looks at SFTP sign-in checks only.')
+    case 'tls': return t('It looks at TLS checks only.')
+    case 'socket': return t('It looks at socket checks only.')
     default: return t('It looks at every kind of check.')
   }
 }

@@ -101,6 +101,14 @@ func scope(kind string) string {
 		return "It looks at SMTP sign-in checks only."
 	case "ftp":
 		return "It looks at FTP sign-in checks only."
+	case "ssh":
+		return "It looks at SSH sign-in checks only."
+	case "sftp":
+		return "It looks at SFTP sign-in checks only."
+	case "tls":
+		return "It looks at TLS checks only."
+	case "socket":
+		return "It looks at socket checks only."
 	}
 	return "It looks at every kind of check."
 }

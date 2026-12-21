@@ -64,6 +64,8 @@ export function probeText(p: Probe | undefined, t: (text: string, vars?: Record<
     if (p.kind === 'tcp') return t('{label}: {count} connections every {seconds} s', v)
     if (p.kind === 'http') return t('{label}: {count} requests every {seconds} s', v)
     if (p.kind === 'dns') return t('{label}: {count} queries every {seconds} s', v)
+    if (p.kind === 'tls') return t('{label}: {count} handshakes every {seconds} s', v)
+    if (p.kind === 'socket') return t('{label}: {count} exchanges every {seconds} s', v)
     if (LOGIN_KINDS.has(p.kind ?? '')) {
       if (p.depth === 'ready') return t('{label}: {count} connections every {seconds} s', v)
       if (p.depth === 'reject') return t('{label}: {count} wrong sign-ins every {seconds} s', v)

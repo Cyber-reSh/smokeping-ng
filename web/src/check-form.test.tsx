@@ -361,3 +361,81 @@ describe('the depth of a sign-in check', () => {
     await waitFor(() => expect(saved(calls)).toEqual([{ stepSeconds: 0, settings: { username: 'probe', password: '••••••' } }]))
   })
 })
+
+describe('the forms of SSH, SFTP, TLS and socket checks', () => {
+  const open = async (kind: string) => {
+    serve({ checks: [plain] })
+    render(<App />)
+    const form = within(await add())
+    fireEvent.change(form.getByLabelText('Kind'), { target: { value: kind } })
+    return form
+  }
+
+  it('an SSH check has no encryption choice and offers the methods and the host key', async () => {
+    const form = await open('ssh')
+    expect(form.queryByLabelText(/^Encryption/)).toBeNull()
+    expect(form.queryByLabelText(/Certificate check/)).toBeNull()
+    expect(form.queryByLabelText(/After the sign-in|Ask for the folder|STAT/)).toBeNull()
+    const methods = Array.from((form.getByLabelText(/^Sign-in method/) as HTMLSelectElement).options).map((o) => o.text)
+    expect(methods).toEqual(['Follow the setting', 'Password', 'Keyboard-interactive', 'Both (a refusal counts as two failed logins)'])
+    expect(await form.findByText('empty: password')).toBeTruthy()
+    expect(field(/^Port/).placeholder).toBe('22')
+    expect(form.getByLabelText(/Fingerprint of the host key/)).toBeTruthy()
+  })
+
+  it('an SSH check that stops at ready needs no credentials and keeps the host key', async () => {
+    const calls = serve({ checks: [plain] })
+    render(<App />)
+    const form = within(await add())
+    fireEvent.change(form.getByLabelText('Kind'), { target: { value: 'ssh' } })
+    fireEvent.change(form.getByLabelText(/How far the check goes/), { target: { value: 'ready' } })
+    expect(form.queryByLabelText(/^Password/)).toBeNull()
+    expect(form.queryByLabelText(/^Sign-in method/)).toBeNull()
+    expect(form.getByText(/Sends no user name and no password/)).toBeTruthy()
+    fireEvent.input(form.getByLabelText(/Fingerprint of the host key/), { target: { value: ' SHA256:abc ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save check' }))
+    await waitFor(() => expect(saved(calls)).toEqual([{ kind: 'ssh', stepSeconds: 0, settings: { depth: 'ready', hostKey: 'SHA256:abc' } }]))
+  })
+
+  it('an SFTP check offers the start folder', async () => {
+    const form = await open('sftp')
+    expect(form.getByLabelText(/After the sign-in/)).toBeTruthy()
+  })
+
+  it('a TLS check shows the port of the protocol that starts TLS', async () => {
+    const form = await open('tls')
+    expect(field(/^Port/).placeholder).toBe('443')
+    fireEvent.change(form.getByLabelText(/^Start TLS/), { target: { value: 'imap' } })
+    expect(field(/^Port/).placeholder).toBe('143')
+    expect(form.queryByLabelText(/^User name/)).toBeNull()
+    expect(form.getByLabelText(/Handshakes per round/)).toBeTruthy()
+    expect((form.getByLabelText(/Oldest TLS version/) as HTMLSelectElement).options.length).toBe(5)
+    expect(await form.findByText('empty: 1.2')).toBeTruthy()
+  })
+
+  it('a TLS check saves what was filled in', async () => {
+    const calls = serve({ checks: [plain] })
+    render(<App />)
+    const form = within(await add())
+    fireEvent.change(form.getByLabelText('Kind'), { target: { value: 'tls' } })
+    fireEvent.change(form.getByLabelText(/^Start TLS/), { target: { value: 'smtp' } })
+    fireEvent.change(form.getByLabelText(/Oldest TLS version/), { target: { value: '1.3' } })
+    fireEvent.input(form.getByLabelText(/Protocols offered/), { target: { value: 'h2, http/1.1' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save check' }))
+    await waitFor(() => expect(saved(calls)).toEqual([{ kind: 'tls', stepSeconds: 0, settings: { starttls: 'smtp', minVersion: '1.3', alpn: 'h2, http/1.1' } }]))
+  })
+
+  it('a socket check starts with TCP and keeps the text to send as typed', async () => {
+    const calls = serve({ checks: [plain] })
+    render(<App />)
+    const form = within(await add())
+    fireEvent.change(form.getByLabelText('Kind'), { target: { value: 'socket' } })
+    expect((form.getByLabelText(/^Protocol/) as HTMLSelectElement).value).toBe('tcp')
+    expect(form.getByLabelText(/Exchanges per round/)).toBeTruthy()
+    fireEvent.input(field(/^Port/), { target: { value: '6379' } })
+    fireEvent.input(form.getByLabelText(/Text to send/), { target: { value: 'PING\\r\\n ' } })
+    fireEvent.input(form.getByLabelText(/Expected in the answer/), { target: { value: ' +PONG' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save check' }))
+    await waitFor(() => expect(saved(calls)).toEqual([{ kind: 'socket', stepSeconds: 0, settings: { protocol: 'tcp', port: 6379, send: 'PING\\r\\n ', expect: ' +PONG' } }]))
+  })
+})

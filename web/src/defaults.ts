@@ -113,6 +113,10 @@ export const CHECK_KINDS: Array<{ id: string; label: string }> = [
   { id: 'pop3', label: 'Mail sign-in (POP3)' },
   { id: 'smtp', label: 'Mail sign-in (SMTP)' },
   { id: 'ftp', label: 'File transfer sign-in (FTP/FTPS)' },
+  { id: 'ssh', label: 'Secure shell sign-in (SSH)' },
+  { id: 'sftp', label: 'Secure file transfer sign-in (SFTP)' },
+  { id: 'tls', label: 'TLS handshake and certificate' },
+  { id: 'socket', label: 'Request and answer on a port (TCP/UDP)' },
 ]
 
 /** The record types a DNS check can ask for (the server knows the same list). */
