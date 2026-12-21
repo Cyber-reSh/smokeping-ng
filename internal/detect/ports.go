@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/brightcolor/spng/internal/config"
+	"github.com/brightcolor/spng/internal/contain"
 )
 
 // PortProber asks whether a TCP port of an address accepts connections.
@@ -55,6 +56,7 @@ func openPorts(ctx context.Context, p PortProber, ip netip.Addr, vals config.Val
 		wg.Add(1)
 		go func(port int) {
 			defer wg.Done()
+			defer contain.Catch("the search for open ports")
 			if p.Open(ctx, ip, port, timeout) {
 				mu.Lock()
 				open = append(open, port)

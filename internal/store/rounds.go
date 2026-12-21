@@ -110,7 +110,8 @@ func (s *Store) AppendRound(ctx context.Context, r Round) error {
 
 // AppendRounds stores several rounds in one database transaction, which is much faster than one
 // transaction per round when many checks finish at about the same time. Rounds with impossible numbers are
-// skipped and the first of them is reported after the valid ones are saved.
+// skipped and the first of them is reported after the valid ones are saved. Rounds of a check that was deleted in the
+// meantime are left out.
 func (s *Store) AppendRounds(ctx context.Context, rounds []Round) error {
 	var invalid error
 	valid := rounds[:0:0]
@@ -133,12 +134,14 @@ func (s *Store) AppendRounds(ctx context.Context, rounds []Round) error {
 		return err
 	}
 	defer tx.Rollback()
-	stmt, err := tx.PrepareContext(ctx, "INSERT OR REPLACE INTO rounds (check_id, at, sent, rtts) VALUES (?, ?, ?, ?)")
+	stmt, err := tx.PrepareContext(ctx,
+		"INSERT OR REPLACE INTO rounds (check_id, at, sent, rtts) SELECT id, ?, ?, ? FROM checks WHERE id = ?")
 	if err != nil {
 		return err
 	}
 	defer stmt.Close()
-	stageStmt, err := tx.PrepareContext(ctx, "INSERT OR REPLACE INTO round_stages (check_id, at, stages) VALUES (?, ?, ?)")
+	stageStmt, err := tx.PrepareContext(ctx,
+		"INSERT OR REPLACE INTO round_stages (check_id, at, stages) SELECT id, ?, ? FROM checks WHERE id = ?")
 	if err != nil {
 		return err
 	}
@@ -146,7 +149,7 @@ func (s *Store) AppendRounds(ctx context.Context, rounds []Round) error {
 	for _, r := range valid {
 		rtts := append([]float64(nil), r.RTTs...)
 		sort.Float64s(rtts)
-		if _, err := stmt.ExecContext(ctx, r.CheckID, r.At.UnixMilli(), r.Sent, encodeRTTs(rtts)); err != nil {
+		if _, err := stmt.ExecContext(ctx, r.At.UnixMilli(), r.Sent, encodeRTTs(rtts), r.CheckID); err != nil {
 			return err
 		}
 		if len(r.Stages) == 0 {
@@ -156,7 +159,7 @@ func (s *Store) AppendRounds(ctx context.Context, rounds []Round) error {
 		if err != nil {
 			return err
 		}
-		if _, err := stageStmt.ExecContext(ctx, r.CheckID, r.At.UnixMilli(), string(text)); err != nil {
+		if _, err := stageStmt.ExecContext(ctx, r.At.UnixMilli(), string(text), r.CheckID); err != nil {
 			return err
 		}
 	}

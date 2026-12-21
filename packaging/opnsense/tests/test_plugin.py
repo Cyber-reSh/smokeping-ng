@@ -90,7 +90,8 @@ class TemplateTest(unittest.TestCase):
     def test_agent_conf_with_one_and_more_networks(self):
         lines = self.lines(render("agent.conf", self.GENERAL))
         self.assertEqual(lines, ["server = https://spng.example.org", "token = spng_abcdefghijklmnopqrstuvwx",
-                                 "allow = 10.0.0.0/8, 192.0.2.0/24", "status = " + defaults()["PATH_STATUS"]])
+                                 "allow = 10.0.0.0/8, 192.0.2.0/24", "status = " + defaults()["PATH_STATUS"],
+                                 "buffer = " + defaults()["PATH_BUFFER"]])
         one = dict(self.GENERAL, allow="10.0.0.0/8")
         self.assertIn("allow = 10.0.0.0/8", self.lines(render("agent.conf", one)))
 

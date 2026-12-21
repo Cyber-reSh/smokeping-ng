@@ -30,6 +30,8 @@ FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /out/spng /usr/local/bin/spng
 COPY --from=build --chown=65532:65532 /out/data /data
 ENV SPNG_DATA_DIR=/data SPNG_SERVER_LISTEN=:8080
+# Read by the satellite only: rounds that wait for the server survive a restart of the container.
+ENV SPNG_SATELLITE_BUFFER=/data/satellite-buffer.jsonl
 VOLUME /data
 EXPOSE 8080
 USER 65532:65532

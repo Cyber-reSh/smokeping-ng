@@ -133,7 +133,7 @@ class PackageScriptsTest(unittest.TestCase):
         post = scripts["post-deinstall"]
         self.assertIn('if [ "${PKG_UPGRADE}" != "true" ]', post)
         self.assertIn("rm -f", post)
-        for path in ("/opt/x/agent.conf", "/etc/rc.conf.d/probe_agent", values["PATH_STATUS"]):
+        for path in ("/opt/x/agent.conf", "/etc/rc.conf.d/probe_agent", values["PATH_STATUS"], values["PATH_BUFFER"]):
             self.assertIn(path, post)
 
     def test_acl_cache_is_cleared(self):

@@ -11,6 +11,7 @@ import (
 
 	"github.com/brightcolor/spng/internal/apperr"
 	"github.com/brightcolor/spng/internal/config"
+	"github.com/brightcolor/spng/internal/contain"
 	"github.com/brightcolor/spng/internal/probe"
 	"github.com/brightcolor/spng/internal/store"
 )
@@ -194,6 +195,7 @@ func (s *Service) pathOf(checkID int64) (store.Path, bool) {
 }
 
 func (s *Service) alarmTrace(ev store.AlertEvent, path store.Path, done chan struct{}) {
+	defer contain.Catch("the path trace of an alarm")
 	defer func() {
 		s.mu.Lock()
 		delete(s.pending, ev.ID)

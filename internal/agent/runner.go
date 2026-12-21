@@ -12,6 +12,7 @@ import (
 
 	"github.com/brightcolor/spng/internal/agenthub"
 	"github.com/brightcolor/spng/internal/config"
+	"github.com/brightcolor/spng/internal/contain"
 	"github.com/brightcolor/spng/internal/probe"
 	"github.com/brightcolor/spng/internal/scheduler"
 	"github.com/brightcolor/spng/internal/trace"
@@ -33,6 +34,9 @@ type Runner struct {
 	version string
 	log     *slog.Logger
 	buf     Buffer
+
+	delivering sync.Mutex // one delivery at a time; it guards spool
+	spool      *spool     // nil keeps the waiting rounds in memory only
 
 	mu      sync.Mutex
 	poll    time.Duration
@@ -117,7 +121,7 @@ func (r *Runner) Run(ctx context.Context) error {
 		poll := r.poll
 		r.mu.Unlock()
 		if !r.wait(ctx, poll) {
-			r.deliver(context.Background()) // hand over what is left before stopping
+			r.stop()
 			return nil
 		}
 		r.refresh(ctx, &wg)
@@ -227,13 +231,21 @@ func (r *Runner) pushLoop(ctx context.Context) {
 }
 
 // deliver sends the buffer in parts no larger than the server takes. When a part fails, it and the rest go back,
-// marked late, and wait for the next try.
+// marked late, and wait for the next try, also across a restart when there is a buffer file.
 func (r *Runner) deliver(ctx context.Context) {
+	r.delivering.Lock()
+	defer r.delivering.Unlock()
 	defer r.writeStatus()
+	forget := func(n int) {
+		if r.spool != nil {
+			r.spool.forget(n)
+		}
+	}
 	r.mu.Lock()
 	keep, most := r.keep, r.most
 	r.mu.Unlock()
 	if n := r.buf.Trim(r.clock.Now(), keep); n > 0 {
+		forget(n)
 		r.log.Warn("Rounds waited longer than satellite.buffer_hours and were dropped.", "rounds", n)
 	}
 	rest := r.buf.Take(r.buf.Len())
@@ -243,12 +255,17 @@ func (r *Runner) deliver(ctx context.Context) {
 		if _, err := r.srv.Push(ctx, b); err != nil {
 			r.buf.Return(append(b.Rounds, rest...))
 			r.setProblem(err)
+			r.keepWaiting()
 			return
 		}
+		forget(len(b.Rounds))
 		r.setProblem(nil)
 		r.mu.Lock()
 		r.lastDelivery = timePtr(r.clock.Now())
 		r.mu.Unlock()
+	}
+	if r.spool != nil {
+		r.spool.clear()
 	}
 }
 
@@ -282,7 +299,9 @@ func (r *Runner) runTrace(ctx context.Context, tj agenthub.TraceJob) {
 	var out trace.Result
 	err := probe.CheckAddress(tctx, tj.Address, both(server, r.local))
 	if err == nil {
-		out, err = r.tracer.Trace(tctx, tj.Address, opts)
+		if crash := contain.Do("a path trace", func() { out, err = r.tracer.Trace(tctx, tj.Address, opts) }); crash != nil {
+			err = crash
+		}
 	}
 	if err != nil {
 		res.Problem = err.Error()
@@ -380,7 +399,11 @@ func measure(ctx context.Context, probes map[string]probe.Probe, j agenthub.Job,
 		round.Problem = err.Error()
 		return round
 	}
-	res, err := p.Run(ctx, j.Address, opts)
+	var res probe.Result
+	var err error
+	if crash := contain.Do(fmt.Sprintf("the check %d (%s)", j.ID, j.Kind), func() { res, err = p.Run(ctx, j.Address, opts) }); crash != nil {
+		err = crash
+	}
 	switch {
 	case err == nil:
 		if len(res.RTTs) == 0 {

@@ -13,6 +13,7 @@ import (
 
 	"github.com/brightcolor/spng/internal/apperr"
 	"github.com/brightcolor/spng/internal/config"
+	"github.com/brightcolor/spng/internal/contain"
 	"github.com/brightcolor/spng/internal/secret"
 	"github.com/brightcolor/spng/internal/store"
 )
@@ -105,14 +106,14 @@ func (s *Service) Run(ctx context.Context) {
 				last = batch // the collection was cut short by the stop
 				continue
 			}
-			s.deliverBatch(send, batch)
+			_ = contain.Do("the delivery of notifications", func() { s.deliverBatch(send, batch) })
 		}
 	}
 	for len(s.queue) > 0 {
 		last = append(last, <-s.queue)
 	}
 	if len(last) > 0 {
-		s.deliverBatch(send, last)
+		_ = contain.Do("the delivery of notifications", func() { s.deliverBatch(send, last) })
 	}
 	for _, lane := range s.lanes {
 		close(lane)
@@ -132,7 +133,7 @@ func (s *Service) lane(id int64) chan func() {
 	go func() {
 		defer s.workers.Done()
 		for job := range q {
-			job()
+			_ = contain.Do("the delivery of a notification", job)
 		}
 	}()
 	return q

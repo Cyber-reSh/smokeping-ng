@@ -46,6 +46,8 @@ SETTINGS = {
     "PATH_SPNG": ("/usr/local/bin/spng", ABSOLUTE, "Where the program file spng is installed."),
     "PATH_CONFIG": ("/usr/local/etc/spng/agent.conf", ABSOLUTE, "Configuration of the agent; it holds the token."),
     "PATH_STATUS": ("/var/run/spng-agent/status.json", ABSOLUTE, "Status file the agent writes for the page."),
+    "PATH_BUFFER": ("/var/db/spng-agent/buffer.jsonl", ABSOLUTE,
+                    "File for rounds that wait for the server, so that they survive a restart of the agent."),
     "PATH_CHECK_DIR": ("/var/run/spng-agent/check", ABSOLUTE, "Folder for the short-lived files of Test connection."),
     "PATH_MENU_CACHE": ("/var/lib/php/tmp/opnsense_menu_cache.xml", ABSOLUTE,
                         "Menu cache of OPNsense, removed so that the new menu entry appears."),
@@ -202,8 +204,9 @@ def manifest(values, version, files):
                 "if [ -x %s ]; then %s remove %s > /dev/null; fi" % (register, register, name),
                 caches,
                 # The configuration holds the token; OPNsense keeps the settings in /conf/config.xml.
-                not_upgrade % ("rm -f %s %s %s; rmdir %s 2> /dev/null || true" % (
-                    values["PATH_CONFIG"], rc_conf, values["PATH_STATUS"], os.path.dirname(values["PATH_CONFIG"]))),
+                not_upgrade % ("rm -f %s %s %s %s; rmdir %s %s 2> /dev/null || true" % (
+                    values["PATH_CONFIG"], rc_conf, values["PATH_STATUS"], values["PATH_BUFFER"],
+                    os.path.dirname(values["PATH_CONFIG"]), os.path.dirname(values["PATH_BUFFER"]))),
                 configd,
             ]),
         },

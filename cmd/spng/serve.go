@@ -109,6 +109,8 @@ func serviceStopWait(configFile string) time.Duration {
 }
 
 func serveUntil(ctx context.Context, configFile string, out io.Writer) int {
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
 	privilege.RaiseNetRaw()
 	st, mgr, err := boot(ctx, configFile)
 	if err != nil {
@@ -199,19 +201,19 @@ func serveUntil(ctx context.Context, configFile string, out io.Writer) int {
 		}
 	}()
 
+	code := 0
 	select {
 	case <-ctx.Done():
 	case err := <-errc:
-		if err != nil {
-			slog.Error("Smokeping-ng stopped because of a problem", "problem", err.Error())
-			return 1
-		}
+		slog.Error("Smokeping-ng stops because of a problem", "problem", err.Error())
+		code = 1
+		stop() // the checks and notifications end as after a normal stop, so that nothing finished is lost
 	}
 	shutdown, cancel := context.WithTimeout(context.Background(), vals.Duration("server.shutdown_timeout_seconds"))
 	defer cancel()
 	_ = srv.Shutdown(shutdown)
 	working.Wait()
-	return 0
+	return code
 }
 
 // alarmSink hands every alarm that starts or ends on: first to the trace service, so that a trace begins at

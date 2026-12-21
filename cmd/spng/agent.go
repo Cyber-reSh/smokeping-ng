@@ -26,6 +26,9 @@ const agentRequestTimeout = 30 * time.Second
 // agentStopWait is how long the service manager waits for the agent to hand over its last rounds.
 const agentStopWait = 15 * time.Second
 
+// agentBufferFile is the file in the data folder of an installed satellite for the rounds that wait for the server.
+const agentBufferFile = "buffer.jsonl"
+
 func init() {
 	commands["satellite"] = command{summary: "measure from this machine for a Smokeping-ng server (run, install, uninstall, status, check)", run: agentCommand}
 	// The satellite was called agent: services, scripts and notes that run `spng agent` keep working.
@@ -158,6 +161,9 @@ func runAgent(ctx context.Context, cfg agent.Config, out io.Writer) int {
 	if cfg.Status != "" {
 		runner.SetStatusFile(cfg.Status)
 	}
+	if cfg.Buffer != "" {
+		runner.SetBufferFile(cfg.Buffer)
+	}
 	if !strings.HasPrefix(strings.ToLower(cfg.Server), "https://") {
 		slog.Warn("This satellite reaches the server over plain http. The server keeps checks with credentials from it while its setting satellite.credentials_need_tls is on; use an https address of the server to run them.", "server", cfg.Server)
 	}
@@ -214,6 +220,7 @@ func agentInstall(ctx context.Context, args []string, out io.Writer) int {
 	if goos == "freebsd" && o.User == "" {
 		fmt.Fprintln(out, "On FreeBSD the service runs as root, because only root may send pings there.")
 	}
+	cfg.Buffer = o.InDataDir(agentBufferFile)
 	o.AgentConfig = cfg.Content()
 	steps, err := svc.InstallPlan(*o)
 	if err != nil {

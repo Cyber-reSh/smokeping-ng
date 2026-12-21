@@ -538,7 +538,7 @@ func baseRegistry() []Setting {
 		},
 		{
 			Key: "store.write_retries", Restart: true, Default: "5", Kind: KindInt, Min: bound(0), Max: bound(100),
-			Help: "How often saving finished rounds is tried again while the database is busy. Afterwards the rounds are given up and the log says so.",
+			Help: "How often saving finished rounds is tried again before the overview, the log and /healthz report the problem. The rounds keep waiting in memory, up to store.write_queue_rounds, and are saved as soon as the database takes them. When Smokeping-ng stops, this is the number of last tries.",
 		},
 		{
 			Key: "store.write_retry_wait_ms", Restart: true, Default: "2000", Kind: KindInt, Unit: "ms", Min: bound(10), Max: bound(60000),

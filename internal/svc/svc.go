@@ -183,6 +183,14 @@ func (o Options) InstalledExe() string {
 	return o.BinDir + "/" + name
 }
 
+// InDataDir is the full path of a file in the data folder.
+func (o Options) InDataDir(name string) string {
+	if o.GOOS == "windows" {
+		return o.DataDir + `\` + name
+	}
+	return o.DataDir + "/" + name
+}
+
 func parentDir(goos, p string) string {
 	sep := "/"
 	if goos == "windows" {

@@ -15,6 +15,7 @@ import (
 
 	"github.com/brightcolor/spng/internal/apperr"
 	"github.com/brightcolor/spng/internal/config"
+	"github.com/brightcolor/spng/internal/contain"
 	"github.com/brightcolor/spng/internal/probe"
 	"github.com/brightcolor/spng/internal/store"
 )
@@ -58,6 +59,8 @@ type Scheduler struct {
 	writeQueue chan store.Round
 	writerStop chan struct{}
 	writerWG   sync.WaitGroup
+	// writeProblem is why finished rounds cannot be saved at the moment; empty when all is well. mu guards it.
+	writeProblem string
 }
 
 // runner is the loop of one check. spec is what the loop was started with; a change restarts it.
@@ -213,26 +216,12 @@ func (s *Scheduler) Run(ctx context.Context) error {
 
 // writer saves the finished rounds. It takes everything that has queued up while the previous transaction
 // ran, up to batch rounds, and writes it in one step: a single round is saved at once, and the steps grow
-// by themselves when many checks finish together. A write that fails, for example while the database is busy,
-// is tried again. After stop it saves what is left and ends.
+// by themselves when many checks finish together. While the database refuses them the rounds wait: the writer tries
+// again every wait, and after retries tries the health report names the problem. After stop it saves what is left,
+// with at most retries tries, and ends.
 func (s *Scheduler) writer(queue <-chan store.Round, stop <-chan struct{}, batch, retries int, wait time.Duration) {
 	defer s.writerWG.Done()
 	rounds := make([]store.Round, 0, batch)
-	flush := func() {
-		if len(rounds) == 0 {
-			return
-		}
-		err := s.st.AppendRounds(context.Background(), rounds)
-		for try := 0; err != nil && try < retries; try++ {
-			time.Sleep(wait)
-			err = s.st.AppendRounds(context.Background(), rounds)
-		}
-		if err != nil {
-			s.log.Error("rounds could not be saved and are lost; check the disk space and whether another program holds the database",
-				"rounds", len(rounds), "problem", err.Error())
-		}
-		rounds = rounds[:0]
-	}
 	fill := func() {
 		for len(rounds) < batch {
 			select {
@@ -248,16 +237,80 @@ func (s *Scheduler) writer(queue <-chan store.Round, stop <-chan struct{}, batch
 		case r := <-queue:
 			rounds = append(rounds[:0], r)
 			fill()
-			flush()
+			if !s.save(rounds, stop, retries, wait) {
+				s.giveUp(len(rounds) + len(queue))
+				return
+			}
 		case <-stop:
-			for {
+			for rounds = rounds[:0]; ; rounds = rounds[:0] {
 				fill()
 				if len(rounds) == 0 {
 					return
 				}
-				flush()
+				if !s.save(rounds, stop, retries, wait) {
+					s.giveUp(len(rounds) + len(queue))
+					return
+				}
 			}
 		}
+	}
+}
+
+func (s *Scheduler) giveUp(rounds int) {
+	s.log.Error("Smokeping-ng stops while the database refuses the latest rounds, so they are lost. Check the disk space and whether another program holds the database.",
+		"rounds", rounds)
+}
+
+// save writes the rounds and tries again until the database takes them. It returns false when the scheduler stops and
+// the database still refused them after retries more tries.
+func (s *Scheduler) save(rounds []store.Round, stop <-chan struct{}, retries int, wait time.Duration) bool {
+	stopping := false
+	for try, last := 0, 0; ; try++ {
+		var err error
+		if crash := contain.Do("the saving of rounds", func() { err = s.st.AppendRounds(context.Background(), rounds) }); crash != nil {
+			err = crash
+		}
+		var invalid *apperr.Error
+		if errors.As(err, &invalid) && invalid.Code == "invalid_round" {
+			s.log.Error("A round was left out; the others are saved.", "problem", err.Error()) // no further try can change it
+			err = nil
+		}
+		if err == nil {
+			s.setWriteProblem("")
+			return true
+		}
+		if try == retries {
+			s.setWriteProblem(err.Error())
+		}
+		if stopping {
+			if last++; last > retries {
+				return false
+			}
+			time.Sleep(wait)
+			continue
+		}
+		t := time.NewTimer(wait)
+		select {
+		case <-t.C:
+		case <-stop:
+			t.Stop()
+			stopping = true
+		}
+	}
+}
+
+// setWriteProblem remembers why rounds cannot be saved, for the health report, and logs when that starts and ends.
+func (s *Scheduler) setWriteProblem(problem string) {
+	s.mu.Lock()
+	before := s.writeProblem
+	s.writeProblem = problem
+	s.mu.Unlock()
+	switch {
+	case before == "" && problem != "":
+		s.log.Error("Finished rounds cannot be saved. They wait in memory and are saved as soon as the database takes them. Check the disk space and whether another program holds the database.",
+			"problem", problem)
+	case before != "" && problem == "":
+		s.log.Info("The database takes the finished rounds again.")
 	}
 }
 
@@ -432,7 +485,9 @@ func (s *Scheduler) loop(ctx context.Context, id int64, sp spec) {
 			s.noteSkip(id, sp.step)
 		}
 		previous = slot
-		s.measure(ctx, id, sp, slot)
+		if err := contain.Do(fmt.Sprintf("the check %d (%s)", id, sp.kind), func() { s.measure(ctx, id, sp, slot) }); err != nil {
+			s.setErr(id, err.Error()) // a bug in the check says nothing about the target: leave a gap and say why
+		}
 	}
 }
 
@@ -694,7 +749,8 @@ func (s *Scheduler) measure(ctx context.Context, id int64, sp spec, slot time.Ti
 	}
 	round := store.Round{CheckID: id, At: slot, Sent: res.Sent, RTTs: rtts, Stages: probe.StagesMillis(res.Stages)}
 	if s.obs != nil {
-		s.obs.Observe(round)
+		// The round is saved also when the alarms crash; contain logs the reason.
+		_ = contain.Do("the alarm rules", func() { s.obs.Observe(round) })
 	}
 	s.mu.Lock()
 	queue := s.writeQueue
@@ -717,29 +773,34 @@ func (s *Scheduler) maintenance(ctx context.Context) {
 			return
 		case <-t.C():
 		}
-		v := s.values()
-		levels, err := store.ParseLevels(v.List("retention.rollups"))
-		if err != nil {
-			s.log.Error("condensing skipped", "problem", err.Error())
-			continue
-		}
-		if err := s.st.Consolidate(ctx, s.clock.Now(), levels, v.Int("retention.raw_days"), v.Duration("retention.late_rounds_minutes")); err != nil && ctx.Err() == nil {
-			s.log.Error("condensing failed", "problem", err.Error())
-		}
-		if days := v.Int("trash.keep_days"); days > 0 {
-			if n, err := s.st.PurgeTrash(ctx, s.clock.Now().AddDate(0, 0, -days)); err != nil && ctx.Err() == nil {
-				s.log.Error("emptying the trash failed", "problem", err.Error())
-			} else if n > 0 {
-				s.log.Info("deleted old items in the trash for good", "items", n, "keep_days", days)
-			}
-		}
-		if n, err := s.st.PurgeStages(ctx, s.clock.Now().AddDate(0, 0, -v.Int("retention.stage_days"))); err != nil && ctx.Err() == nil {
-			s.log.Error("deleting old breakdowns failed", "problem", err.Error())
-		} else if n > 0 {
-			s.log.Debug("deleted old breakdowns of the time", "rounds", n)
-		}
+		_ = contain.Do("the tidying of the database", func() { s.tidy(ctx) })
 		if s.obs != nil {
-			s.obs.Maintain(ctx, s.clock.Now())
+			_ = contain.Do("the maintenance of the alarms", func() { s.obs.Maintain(ctx, s.clock.Now()) })
 		}
+	}
+}
+
+// tidy condenses old rounds and deletes expired data.
+func (s *Scheduler) tidy(ctx context.Context) {
+	v := s.values()
+	levels, err := store.ParseLevels(v.List("retention.rollups"))
+	if err != nil {
+		s.log.Error("condensing skipped", "problem", err.Error())
+		return
+	}
+	if err := s.st.Consolidate(ctx, s.clock.Now(), levels, v.Int("retention.raw_days"), v.Duration("retention.late_rounds_minutes")); err != nil && ctx.Err() == nil {
+		s.log.Error("condensing failed", "problem", err.Error())
+	}
+	if days := v.Int("trash.keep_days"); days > 0 {
+		if n, err := s.st.PurgeTrash(ctx, s.clock.Now().AddDate(0, 0, -days)); err != nil && ctx.Err() == nil {
+			s.log.Error("emptying the trash failed", "problem", err.Error())
+		} else if n > 0 {
+			s.log.Info("deleted old items in the trash for good", "items", n, "keep_days", days)
+		}
+	}
+	if n, err := s.st.PurgeStages(ctx, s.clock.Now().AddDate(0, 0, -v.Int("retention.stage_days"))); err != nil && ctx.Err() == nil {
+		s.log.Error("deleting old breakdowns failed", "problem", err.Error())
+	} else if n > 0 {
+		s.log.Debug("deleted old breakdowns of the time", "rounds", n)
 	}
 }

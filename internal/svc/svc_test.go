@@ -386,3 +386,12 @@ func TestValidateRefusesAConfigFolderTheServiceUserCannotEnter(t *testing.T) {
 		t.Errorf("Validate() without a service user = %v", err)
 	}
 }
+
+func TestInDataDirFollowsTheSystem(t *testing.T) {
+	if got := (Options{GOOS: "linux", DataDir: "/var/lib/x"}).InDataDir("a"); got != "/var/lib/x/a" {
+		t.Errorf("linux: %q", got)
+	}
+	if got := (Options{GOOS: "windows", DataDir: `C:\x`}).InDataDir("a"); got != `C:\x\a` {
+		t.Errorf("windows: %q", got)
+	}
+}
