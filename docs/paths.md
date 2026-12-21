@@ -63,7 +63,7 @@ table below the graph has a row per path with a tick:
 - **Details** at the end of a row (also the name of the path) opens that path alone with the usual smoke graph. The
   address of the page keeps the choice (`?path=`), and **All paths** above the graph leads back.
 
-Since version @@VERSION@@ the choice sits in the table; the menu **Path** above the graph is gone.
+Since version 0.34.0 the choice sits in the table; the menu **Path** above the graph is gone.
 
 ## Alarms
 
