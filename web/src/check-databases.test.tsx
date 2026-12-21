@@ -33,6 +33,7 @@ describe('the forms of the database, directory and time checks', () => {
   it('Redis offers TLS from the start or none, and the port of Redis', async () => {
     const form = await open('redis')
     expect(options(form.getByLabelText(/^Encryption/))).toEqual(['Follow the setting', 'TLS from the start (port 6379 or 6380)', 'None (no password is sent)'])
+    await form.findByText('empty: implicit') // the global settings have arrived
     expect(field(/^Port/).placeholder).toBe('6379')
     expect(form.getByLabelText(/User name \(empty: the default user\)/)).toBeTruthy()
     expect(form.queryByLabelText(/^Database/)).toBeNull()
@@ -42,6 +43,7 @@ describe('the forms of the database, directory and time checks', () => {
   it('PostgreSQL names a database, which follows the user name when empty', async () => {
     const form = await open('postgres')
     expect(options(form.getByLabelText(/^Encryption/))).toEqual(['Follow the setting', 'TLS on request (port 5432)', 'None (no password is sent)'])
+    await form.findByText('empty: starttls') // the global settings have arrived
     expect(field(/^Port/).placeholder).toBe('5432')
     expect(field(/^Database/).placeholder).toBe('the user name')
   })
