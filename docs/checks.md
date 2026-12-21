@@ -437,7 +437,7 @@ encrypted by the protocol itself, so there is no TLS mode and no certificate.
 ### Redis, PostgreSQL, MySQL and LDAP
 
 Checks for Redis (`redis`), PostgreSQL (`postgres`), MySQL and MariaDB (`mysql`) and LDAP (`ldap`) exist since version
-@@VERSION@@. They measure how long the server needs for a sign-in and for the refusal of a wrong one. They work like the
+0.40.0. They measure how long the server needs for a sign-in and for the refusal of a wrong one. They work like the
 other sign-in checks: the depths `ready`, `login` and `reject`, the credentials sealed in the database, the time per stage,
 the wrong credentials of `probe.login.*`, the pause after a refusal and the rule that no password goes over a
 connection without encryption. The clients are written for this program, so every stage is measured at the moment it
@@ -485,7 +485,7 @@ ends. They need no library.
 
 ### NTP checks
 
-An NTP check (`ntp`) exists since version @@VERSION@@. It sends the request of an NTP client over UDP (version 4) and
+An NTP check (`ntp`) exists since version 0.40.0. It sends the request of an NTP client over UDP (version 4) and
 measures the time until the answer arrives. It sets no clock and changes nothing on the server.
 
 - The time is the time of the round trip of the request. It does not show how far a clock is off, because the clock of
