@@ -3,6 +3,10 @@
 Every release with the pull request that made it. Longer notes are on the
 [releases page](https://github.com/brightcolor/spng/releases). CI adds the entry when a pull request is merged.
 
+## 0.43.0 (2026-12-21)
+
+- Keep measuring through crashes, database trouble and restarts ([#126](https://github.com/brightcolor/spng/pull/126))
+
 ## 0.42.0 (2026-12-21)
 
 - Hand out checks with credentials to satellites only over TLS ([#125](https://github.com/brightcolor/spng/pull/125))
