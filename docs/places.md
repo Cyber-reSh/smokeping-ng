@@ -1,6 +1,6 @@
 # Places
 
-Places exist since version 0.15.0, under the name path. Since version @@VERSION@@ the interface says **place** or
+Places exist since version 0.15.0, under the name path. Since version 0.35.0 the interface says **place** or
 **Measured from**; the addresses of the API keep the word `path`.
 
 A place is where a check measures its host from. Every check measures from the place **Server** by default: from the

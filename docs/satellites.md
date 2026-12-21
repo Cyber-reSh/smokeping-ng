@@ -1,6 +1,6 @@
 # Satellites
 
-Satellites exist since version 0.17.0, under the name agent. Since version @@VERSION@@ they are called satellites
+Satellites exist since version 0.17.0, under the name agent. Since version 0.35.0 they are called satellites
 everywhere; see [Former names](#former-names) for what keeps working.
 
 A satellite is the same program `spng` on another machine: in an office, at a customer, in a second data centre. It
@@ -184,7 +184,7 @@ Error codes: `agent_unauthorized` (401), `not_an_agent` (409, a token for the pl
 
 ## Former names
 
-Until version @@VERSION@@ a satellite was called agent and a place was called path. The old names keep working:
+Until version 0.35.0 a satellite was called agent and a place was called path. The old names keep working:
 
 | Former name | Now | Note |
 |---|---|---|
