@@ -67,16 +67,6 @@ func loginSettings() []Setting {
 	return out
 }
 
-// isLoginKindOf reports whether kind is one of the kinds in loginKinds.
-func loginKindOf(kind string) (loginKind, bool) {
-	for _, k := range loginKinds {
-		if k.kind == kind {
-			return k, true
-		}
-	}
-	return loginKind{}, false
-}
-
 func ruleHostName(value string) *ruleError {
 	if len(value) <= maxHostLength && hostNamePattern.MatchString(value) {
 		return nil
