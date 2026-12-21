@@ -249,3 +249,156 @@ func TestLabelsOfTheNewKinds(t *testing.T) {
 		t.Error("the lookup setting of each kind must apply to that kind only")
 	}
 }
+
+func TestDatabaseAndDirectoryKindsStartFromTheirUsualWayIn(t *testing.T) {
+	v, err := Load("", noEnv, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for kind, want := range map[string]struct {
+		port  int
+		tls   string
+		modes []string
+	}{
+		"redis":    {6379, "implicit", []string{"implicit", "none"}},
+		"postgres": {5432, "starttls", []string{"starttls", "none"}},
+		"mysql":    {3306, "starttls", []string{"starttls", "none"}},
+		"ldap":     {389, "starttls", []string{"implicit", "starttls", "none"}},
+	} {
+		m := ResolveMail(kind, nil, v)
+		if m.Port != want.port || m.TLS != want.tls || m.Count != 3 || !m.VerifyCertificate || m.Depth != DepthLogin {
+			t.Errorf("%s defaults = %+v, want port %d and %s", kind, m, want.port, want.tls)
+		}
+		for _, mode := range []string{"implicit", "starttls", "none"} {
+			_, err := NormalizeCheckSettings(kind, map[string]any{"tls": mode})
+			has := false
+			for _, w := range want.modes {
+				has = has || w == mode
+			}
+			if has != (err == nil) {
+				t.Errorf("%s with the TLS mode %s: err = %v, want it accepted only for %v", kind, mode, err, want.modes)
+			}
+		}
+		if _, ok := Lookup("probe." + kind + ".tls"); !ok {
+			t.Errorf("probe.%s.tls is missing", kind)
+		}
+		if _, err := NormalizeCheckSettings(kind, map[string]any{"openMailbox": "on", "depth": "login"}); err != nil {
+			t.Errorf("%s: the step after the sign-in must be accepted: %v", kind, err)
+		}
+	}
+	// A global TLS mode the protocol does not have is refused.
+	if _, err := Load("", noEnv, map[string]string{"probe.redis.tls": "starttls"}); err == nil {
+		t.Error("probe.redis.tls=starttls must be refused: Redis has no STARTTLS")
+	}
+	if _, err := Load("", noEnv, map[string]string{"probe.postgres.tls": "implicit"}); err == nil {
+		t.Error("probe.postgres.tls=implicit must be refused")
+	}
+}
+
+func TestDatabaseKinds(t *testing.T) {
+	v, err := Load("", noEnv, map[string]string{"probe.postgres.database": "monitoring"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := ResolveMail("postgres", nil, v); m.Database != "monitoring" {
+		t.Errorf("database = %q, want the global one", m.Database)
+	}
+	if m := ResolveMail("postgres", map[string]any{"database": "app"}, v); m.Database != "app" {
+		t.Errorf("database = %q, want the own one to win", m.Database)
+	}
+	if m := ResolveMail("mysql", nil, v); m.Database != "" {
+		t.Errorf("database = %q, MySQL opens none by default", m.Database)
+	}
+	if m := ResolveMail("ldap", map[string]any{"database": "x"}, v); m.Database != "" {
+		t.Errorf("database = %q, an LDAP check has no database", m.Database)
+	}
+	if _, err := NormalizeCheckSettings("ldap", map[string]any{"database": "x"}); err == nil {
+		t.Error("an LDAP check must refuse the setting database")
+	}
+	for _, bad := range []string{"line\nbreak", strings.Repeat("d", 200)} {
+		if _, err := NormalizeCheckSettings("postgres", map[string]any{"database": bad}); err == nil {
+			t.Errorf("database %q must be refused", bad)
+		}
+	}
+	if _, err := Load("", noEnv, map[string]string{"probe.mysql.database": strings.Repeat("d", 200)}); err == nil {
+		t.Error("a global database name longer than the limit must be refused")
+	}
+}
+
+func TestMySQLRefusesTheDepthReadyWithTheReason(t *testing.T) {
+	_, err := NormalizeCheckSettings("mysql", map[string]any{"depth": "ready"})
+	if err == nil || !strings.Contains(err.Error(), "max_connect_errors") {
+		t.Fatalf("err = %v, want the reason why MySQL has no depth ready", err)
+	}
+	for _, kind := range []string{"postgres", "redis", "ldap"} {
+		if _, err := NormalizeCheckSettings(kind, map[string]any{"depth": "ready"}); err != nil {
+			t.Errorf("%s must offer the depth ready: %v", kind, err)
+		}
+	}
+	for _, depth := range []string{"login", "reject"} {
+		if _, err := NormalizeCheckSettings("mysql", map[string]any{"depth": depth}); err != nil {
+			t.Errorf("mysql with the depth %s: %v", depth, err)
+		}
+	}
+}
+
+func TestNTPCheckSettings(t *testing.T) {
+	v, err := Load("", noEnv, map[string]string{"probe.ntp.max_stratum": "4", "probe.ntp.port": "1123"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := ResolveNTP(nil, v)
+	if c.Port != 1123 || c.MaxStratum != 4 || c.Count != 3 {
+		t.Errorf("ntp = %+v, want the global values", c)
+	}
+	c = ResolveNTP(map[string]any{"port": 124.0, "maxStratum": 2.0, "count": 1.0}, v)
+	if c.Port != 124 || c.MaxStratum != 2 || c.Count != 1 {
+		t.Errorf("ntp = %+v, want the own values to win", c)
+	}
+	if d, _ := Load("", noEnv, nil); ResolveNTP(nil, d).Port != 123 || ResolveNTP(nil, d).MaxStratum != 15 {
+		t.Error("the defaults of an NTP check are port 123 and stratum 15")
+	}
+	for _, bad := range []map[string]any{{"maxStratum": 0}, {"maxStratum": 16}, {"port": 0}, {"port": 70000}, {"count": 0}, {"depth": "ready"}} {
+		if _, err := NormalizeCheckSettings("ntp", bad); err == nil {
+			t.Errorf("%v must be refused", bad)
+		}
+	}
+	for _, bad := range []string{"0", "16", "x"} {
+		if _, err := Load("", noEnv, map[string]string{"probe.ntp.max_stratum": bad}); err == nil {
+			t.Errorf("probe.ntp.max_stratum=%s must be refused", bad)
+		}
+	}
+	v2, _ := Load("", noEnv, map[string]string{"probe.ntp.lookup": "exclude"})
+	if !ExcludesLookup("ntp", nil, v2) || ExcludesLookup("socket", nil, v2) {
+		t.Error("the lookup setting of NTP must apply to NTP checks only")
+	}
+}
+
+func TestLabelsOfTheDatabaseAndDirectoryKinds(t *testing.T) {
+	for _, c := range []struct {
+		kind string
+		own  map[string]any
+		want string
+	}{
+		{"redis", nil, "Redis"},
+		{"redis", map[string]any{"depth": "ready"}, "Redis ready"},
+		{"postgres", map[string]any{"username": "probe"}, "PostgreSQL probe"},
+		{"postgres", map[string]any{"depth": "reject"}, "PostgreSQL wrong sign-in"},
+		{"mysql", map[string]any{"username": "root"}, "MySQL root"},
+		{"ldap", map[string]any{"depth": "ready"}, "LDAP ready"},
+		{"ntp", nil, "NTP"},
+		{"imap", map[string]any{"depth": "ready"}, "IMAP ready"},
+	} {
+		if got := CheckLabel(c.kind, c.own, "192.0.2.1"); got != c.want {
+			t.Errorf("%s %v: label = %q, want %q", c.kind, c.own, got, c.want)
+		}
+	}
+	for _, kind := range []string{"redis", "postgres", "mysql", "ldap"} {
+		if !IsLoginKind(kind) || !ValidCheckKind(kind) {
+			t.Errorf("%s must be a kind that signs in", kind)
+		}
+	}
+	if IsLoginKind("ntp") || !ValidCheckKind("ntp") {
+		t.Error("ntp is a check kind that does not sign in")
+	}
+}

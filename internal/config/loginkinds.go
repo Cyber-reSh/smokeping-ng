@@ -14,6 +14,37 @@ type loginKind struct {
 	ssh   bool   // an SSH based kind: encrypted by the protocol, no TLS mode and no certificate
 	plain bool   // whether the kind may talk without encryption when it sends no secret
 	help  string // what the protocol is, for the help texts of the TLS mode
+	// modes are the TLS modes the protocol has; empty means implicit, starttls and none.
+	modes    []string
+	database bool // the kind opens a database, which a check can name
+}
+
+// tlsModes returns the TLS modes of the kind.
+func (k loginKind) tlsModes() []string {
+	if len(k.modes) > 0 {
+		return k.modes
+	}
+	return []string{"implicit", "starttls", "none"}
+}
+
+// LoginKindLabel is the name of a sign-in kind for people: POP3, PostgreSQL, Redis.
+func LoginKindLabel(kind string) string {
+	for _, k := range loginKinds {
+		if k.kind == kind {
+			return k.label
+		}
+	}
+	return strings.ToUpper(kind)
+}
+
+// kindTLSModes returns the TLS modes of a sign-in kind (SSH based kinds have none).
+func kindTLSModes(kind string) []string {
+	for _, k := range loginKinds {
+		if k.kind == kind {
+			return k.tlsModes()
+		}
+	}
+	return nil
 }
 
 // loginKinds are the kinds that came after IMAP and JMAP. They share one way of working (see probe.MailLogin), so
@@ -27,6 +58,14 @@ var loginKinds = []loginKind{
 		help: "implicit starts TLS right away (FTPS, port 990), starttls upgrades the connection with AUTH TLS (port 21)"},
 	{kind: "ssh", label: "SSH", port: 22, ssh: true},
 	{kind: "sftp", label: "SFTP", port: 22, ssh: true},
+	{kind: "redis", label: "Redis", port: 6379, tls: "implicit", modes: []string{"implicit", "none"}, plain: true,
+		help: "implicit starts TLS right away (the usual way for Redis, port 6379 or 6380); Redis has no STARTTLS"},
+	{kind: "postgres", label: "PostgreSQL", port: 5432, tls: "starttls", modes: []string{"starttls", "none"}, plain: true, database: true,
+		help: "starttls asks the server for TLS with the request of the protocol (the usual way, port 5432)"},
+	{kind: "mysql", label: "MySQL", port: 3306, tls: "starttls", modes: []string{"starttls", "none"}, plain: true, database: true,
+		help: "starttls asks the server for TLS in the handshake (the usual way for MySQL and MariaDB, port 3306)"},
+	{kind: "ldap", label: "LDAP", port: 389, tls: "starttls", plain: true,
+		help: "implicit starts TLS right away (LDAPS, port 636), starttls upgrades the connection with StartTLS (port 389)"},
 }
 
 // loginSettings are the global settings of the kinds above and of the depths of all sign-in checks.
@@ -56,11 +95,15 @@ func loginSettings() []Setting {
 			continue
 		}
 		out = append(out,
-			Setting{Key: p + "tls", Default: k.tls, Kind: KindString, Options: []string{"implicit", "starttls", "none"},
+			Setting{Key: p + "tls", Default: k.tls, Kind: KindString, Options: k.tlsModes(),
 				Help: fmt.Sprintf("How %s checks encrypt: %s. none talks without encryption and is only allowed for checks that send no password (the depth ready, or wrong credentials of an unknown user). Single checks can override this.", k.label, k.help)},
 			Setting{Key: p + "verify_certificate", Default: "on", Kind: KindString, Options: []string{"on", "off"},
 				Help: fmt.Sprintf("Checks the certificate of the %s server. An invalid certificate counts as a lost sign-in with the reason, and the password is not sent. Single checks can override this.", k.label)},
 		)
+		if k.database {
+			out = append(out, Setting{Key: p + "database", Default: "", Kind: KindString, AllowEmpty: true, rule: ruleDatabaseName,
+				Help: fmt.Sprintf("The database a %s check opens when the sign-in works. Empty takes the user name for PostgreSQL and opens none for MySQL. Single checks can override this.", k.label)})
+		}
 	}
 	out = append(out, moreSettings()...)
 	out = append(out,
@@ -85,6 +128,13 @@ func ruleHostName(value string) *ruleError {
 	return &ruleError{fmt.Sprintf("%q is not a valid host name.", value), "Use letters, digits, hyphens and dots, for example smokeping-ng.example.org."}
 }
 
+func ruleDatabaseName(value string) *ruleError {
+	if value == "" || (len(value) <= maxDatabaseLength && strings.IndexFunc(value, func(r rune) bool { return r < ' ' || r == 0x7f }) < 0) {
+		return nil
+	}
+	return &ruleError{"The database name must be one line of text.", fmt.Sprintf("Enter a name without control characters, at most %d characters.", maxDatabaseLength)}
+}
+
 func ruleUserName(value string) *ruleError {
 	if value != "" && len(value) <= maxUserLength && strings.IndexFunc(value, func(r rune) bool { return r < ' ' || r == 0x7f }) < 0 {
 		return nil
@@ -98,6 +148,7 @@ func moreSettings() []Setting {
 	for _, k := range []struct{ kind, label, noun, count, interval, timeout string }{
 		{"tls", "TLS", "handshakes", "3", "500", "5000"},
 		{"socket", "socket", "exchanges", "3", "500", "3000"},
+		{"ntp", "NTP", "requests", "3", "1000", "3000"},
 	} {
 		p := "probe." + k.kind + "."
 		out = append(out,
@@ -122,6 +173,10 @@ func moreSettings() []Setting {
 			Help: "The oldest TLS version a TLS check accepts. A server that speaks only an older version counts as lost with the reason. Single checks can override this."},
 		Setting{Key: "probe.tls.verify_certificate", Default: "on", Kind: KindString, Options: []string{"on", "off"},
 			Help: "Checks the certificate of the server. An invalid certificate counts as a lost handshake with the reason. Single checks can override this."},
+		Setting{Key: "probe.ntp.port", Default: "123", Kind: KindInt, Min: bound(1), Max: bound(65535),
+			Help: "The UDP port an NTP check asks. Single checks can override this."},
+		Setting{Key: "probe.ntp.max_stratum", Default: "15", Kind: KindInt, Min: bound(1), Max: bound(15),
+			Help: "The highest stratum of a server that an NTP check accepts. Stratum 1 is a server with its own clock, every hop to a time source adds one. A server above the limit counts as lost with the reason; a server at stratum 16 has no time source and always does. Single checks can override this."},
 		Setting{Key: "probe.socket.max_read_kb", Default: "64", Kind: KindInt, Unit: "KiB", Min: bound(1), Max: bound(4096),
 			Help: "How many kilobytes of an answer a socket check reads while it looks for the expected text."},
 	)

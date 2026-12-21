@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/brightcolor/spng/internal/apperr"
 )
 
 // The TLS modes of the sign-in checks that talk over a plain connection first.
@@ -246,4 +248,15 @@ func checkLoginSetup(name string, m *MailLogin) error {
 		return invalidTLSError(name)
 	}
 	return nil
+}
+
+// allowTLSModes refuses a check whose TLS mode the protocol does not have, for example STARTTLS for Redis.
+func allowTLSModes(name string, m *MailLogin, modes ...string) error {
+	for _, mode := range modes {
+		if m.TLS == mode {
+			return nil
+		}
+	}
+	return apperr.New("invalid_setting", fmt.Sprintf("The %s check has no valid TLS mode.", name),
+		fmt.Sprintf("%s offers the modes %s. Choose one of them in the check.", name, strings.Join(modes, ", ")))
 }

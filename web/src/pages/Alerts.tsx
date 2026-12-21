@@ -54,6 +54,11 @@ const KINDS: Array<{ id: string; label: string }> = [
   { id: 'ftp', label: 'FTP sign-in' },
   { id: 'ssh', label: 'SSH sign-in' },
   { id: 'sftp', label: 'SFTP sign-in' },
+  { id: 'redis', label: 'Redis sign-in' },
+  { id: 'postgres', label: 'PostgreSQL sign-in' },
+  { id: 'mysql', label: 'MySQL sign-in' },
+  { id: 'ldap', label: 'LDAP sign-in' },
+  { id: 'ntp', label: 'NTP' },
   { id: 'tls', label: 'TLS' },
   { id: 'socket', label: 'Socket' },
 ]
@@ -72,6 +77,11 @@ export function scopeSentence(kind: string): string {
     case 'ftp': return t('It looks at FTP sign-in checks only.')
     case 'ssh': return t('It looks at SSH sign-in checks only.')
     case 'sftp': return t('It looks at SFTP sign-in checks only.')
+    case 'redis': return t('It looks at Redis sign-in checks only.')
+    case 'postgres': return t('It looks at PostgreSQL sign-in checks only.')
+    case 'mysql': return t('It looks at MySQL sign-in checks only.')
+    case 'ldap': return t('It looks at LDAP sign-in checks only.')
+    case 'ntp': return t('It looks at NTP checks only.')
     case 'tls': return t('It looks at TLS checks only.')
     case 'socket': return t('It looks at socket checks only.')
     default: return t('It looks at every kind of check.')

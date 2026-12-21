@@ -525,7 +525,14 @@ func (s *Scheduler) kindOptions(kind, address string, settings map[string]any) (
 			PacketInterval: v.Duration("probe.socket.interval_ms"), Timeout: v.Duration("probe.socket.timeout_ms"),
 			Socket: &probe.SocketExchange{Protocol: c.Protocol, Port: c.Port, Send: c.Send, Expect: c.Expect, MaxReadBytes: c.MaxReadBytes},
 		}
-	case "imap", "jmap", "pop3", "smtp", "ftp", "ssh", "sftp":
+	case "ntp":
+		c := config.ResolveNTP(settings, v)
+		o = probe.Options{
+			Count: c.Count, IPVersion: c.IPVersion, SourceAddress: c.SourceAddress,
+			PacketInterval: v.Duration("probe.ntp.interval_ms"), Timeout: v.Duration("probe.ntp.timeout_ms"),
+			NTP: &probe.NTPQuery{Port: c.Port, MaxStratum: c.MaxStratum},
+		}
+	case "imap", "jmap", "pop3", "smtp", "ftp", "ssh", "sftp", "redis", "postgres", "mysql", "ldap":
 		c := config.ResolveMail(kind, settings, v)
 		password := ""
 		if c.SendsPassword() { // a check that sends none must not fail on a password it cannot open
@@ -550,7 +557,7 @@ func (s *Scheduler) kindOptions(kind, address string, settings map[string]any) (
 				UserAgent:         strings.ReplaceAll(v.String("probe.http.user_agent"), "{version}", version),
 				PauseAfterRefusal: v.Duration("probe.mail.pause_after_refusal_minutes"),
 				Depth:             c.Depth, RejectWith: c.RejectWith, InvalidUsername: c.InvalidUsername, HelloName: c.HelloName,
-				SSHAuth: c.SSHAuth, HostKey: c.HostKey,
+				SSHAuth: c.SSHAuth, HostKey: c.HostKey, Database: c.Database,
 				RejectMinInterval: time.Duration(v.Int("probe.login.reject_min_interval_seconds")) * time.Second,
 			},
 		}

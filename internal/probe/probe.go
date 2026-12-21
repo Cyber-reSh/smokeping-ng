@@ -46,6 +46,8 @@ type Options struct {
 	TLS *TLSHandshake
 	// Socket describes the exchange of a socket check; nil for the other kinds.
 	Socket *SocketExchange
+	// NTP describes the request of an NTP check; nil for the other kinds.
+	NTP *NTPQuery
 	// Preview keeps what the last answer of the round looked like in Result.Answer; a test round sets it.
 	Preview bool `json:"-"`
 	// ExcludeLookup leaves the time of the name lookup out of the measured time; the stages still show it.

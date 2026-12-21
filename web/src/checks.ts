@@ -19,15 +19,36 @@ export const KIND_FIELDS: Record<string, string[]> = {
   ftp: ['depth', 'tls', 'port', 'rejectWith', 'invalidUsername', 'username', 'password', 'openMailbox', 'serverName', 'verifyCertificate', 'lookup', 'count', 'ipVersion', 'sourceAddress'],
   ssh: ['depth', 'auth', 'port', 'hostKey', 'rejectWith', 'invalidUsername', 'username', 'password', 'lookup', 'count', 'ipVersion', 'sourceAddress'],
   sftp: ['depth', 'auth', 'port', 'hostKey', 'rejectWith', 'invalidUsername', 'username', 'password', 'openMailbox', 'lookup', 'count', 'ipVersion', 'sourceAddress'],
+  redis: ['depth', 'tls', 'port', 'rejectWith', 'invalidUsername', 'username', 'password', 'openMailbox', 'serverName', 'verifyCertificate', 'lookup', 'count', 'ipVersion', 'sourceAddress'],
+  postgres: ['depth', 'tls', 'port', 'database', 'rejectWith', 'invalidUsername', 'username', 'password', 'openMailbox', 'serverName', 'verifyCertificate', 'lookup', 'count', 'ipVersion', 'sourceAddress'],
+  mysql: ['depth', 'tls', 'port', 'database', 'rejectWith', 'invalidUsername', 'username', 'password', 'openMailbox', 'serverName', 'verifyCertificate', 'lookup', 'count', 'ipVersion', 'sourceAddress'],
+  ldap: ['depth', 'tls', 'port', 'rejectWith', 'invalidUsername', 'username', 'password', 'openMailbox', 'serverName', 'verifyCertificate', 'lookup', 'count', 'ipVersion', 'sourceAddress'],
+  ntp: ['port', 'maxStratum', 'lookup', 'count', 'ipVersion', 'sourceAddress'],
   tls: ['port', 'starttls', 'serverName', 'minVersion', 'alpn', 'verifyCertificate', 'lookup', 'count', 'ipVersion', 'sourceAddress'],
   socket: ['protocol', 'port', 'send', 'expect', 'lookup', 'count', 'ipVersion', 'sourceAddress'],
 }
 
 /** The kinds that sign in to a service. A check of these kinds goes as far as its depth says. */
-export const LOGIN_KINDS = new Set(['imap', 'jmap', 'pop3', 'smtp', 'ftp', 'ssh', 'sftp'])
+export const LOGIN_KINDS = new Set(['imap', 'jmap', 'pop3', 'smtp', 'ftp', 'ssh', 'sftp', 'redis', 'postgres', 'mysql', 'ldap'])
 
 /** The depths of a sign-in check: how far it goes. The empty one is what every check was before depths existed. */
 export type Depth = '' | 'ready' | 'reject'
+
+/**
+ * The kinds that have no depth ready. A MySQL server counts a connection that ends before the sign-in as a connection
+ * error and blocks the machine after max_connect_errors of them, so the check always goes as far as a sign-in.
+ */
+export const NO_READY_KINDS = new Set(['mysql'])
+
+/** What the depth ready does in a kind: PostgreSQL has to name a user in its start-up message. */
+export function readyHelp(kind: string): string {
+  return kind === 'postgres'
+    ? 'Agrees on TLS and starts the sign-in with a name that is no account, then stops when the server asks for the password. No password is sent.'
+    : 'Encryption, greeting and capabilities. Sends no user name and no password.'
+}
+
+/** The kinds that open a database after the sign-in. */
+export const DATABASE_KINDS = new Set(['postgres', 'mysql'])
 
 /**
  * The fields of a kind that make sense for what the check does. A check that stops at ready sends no credentials, one
@@ -40,17 +61,18 @@ export function visibleFields(kind: string, f: Fields, rejectWith = ''): string[
   const depth = (f.depth ?? '') as Depth
   const way = f.rejectWith || rejectWith || 'unknown_user'
   const drop = new Set<string>()
-  if (depth === 'ready') ['auth', 'username', 'password', 'openMailbox', 'rejectWith', 'invalidUsername'].forEach((k) => drop.add(k))
+  if (depth === 'ready') ['auth', 'username', 'password', 'openMailbox', 'rejectWith', 'invalidUsername', 'database'].forEach((k) => drop.add(k))
   else if (depth === 'reject') {
     drop.add('password')
     drop.add('openMailbox')
+    drop.add('database')
     drop.add(way === 'wrong_password' ? 'invalidUsername' : 'username')
   } else ['rejectWith', 'invalidUsername'].forEach((k) => drop.add(k))
   return all.filter((k) => !drop.has(k))
 }
 
 /** Fields that hold whole numbers. */
-const NUMBERS = new Set(['count', 'packetSize', 'port', 'followRedirects'])
+const NUMBERS = new Set(['count', 'packetSize', 'port', 'followRedirects', 'maxStratum'])
 
 /** Fields that hold one entry per line and are sent as a list. */
 const LINES = new Set(['headers', 'expectJson', 'expectHeader'])
@@ -110,10 +132,10 @@ export function settingsOf(kind: string, f: Fields, only?: string[]): CheckSetti
 export const SECTIONS: Array<{ id: string; title: string; keys: string[] }> = [
   { id: 'question', title: 'The question', keys: ['name', 'type', 'server'] },
   { id: 'where', title: 'Where it connects', keys: ['scheme', 'tls', 'starttls', 'protocol', 'port', 'serverName', 'hostKey', 'minVersion', 'alpn'] },
-  { id: 'signin', title: 'Sign-in', keys: ['depth', 'auth', 'username', 'password', 'rejectWith', 'invalidUsername', 'openMailbox'] },
+  { id: 'signin', title: 'Sign-in', keys: ['depth', 'auth', 'username', 'password', 'database', 'rejectWith', 'invalidUsername', 'openMailbox'] },
   { id: 'request', title: 'Request', keys: ['method', 'path', 'headers', 'bodyType', 'body', 'send'] },
   { id: 'answer', title: 'A good answer', keys: ['okStatus', 'expectText', 'expectRegex', 'expectJson', 'expectHeader', 'expect'] },
-  { id: 'measuring', title: 'Measuring', keys: ['count', 'packetSize', 'lookup', 'ipVersion', 'sourceAddress', 'httpVersion', 'verifyCertificate', 'followRedirects'] },
+  { id: 'measuring', title: 'Measuring', keys: ['maxStratum', 'count', 'packetSize', 'lookup', 'ipVersion', 'sourceAddress', 'httpVersion', 'verifyCertificate', 'followRedirects'] },
 ]
 
 /** The step of a check that goes with one rung of the ladder of a service. */
@@ -133,14 +155,17 @@ export function rungsOf(kind: string): Rung[] {
   const ping: Rung = { id: 'ping', label: 'Ping', help: 'Does the host answer at all?' }
   const port: Rung = { id: 'port', label: 'Port is open', help: 'How long does the connection to the port take?' }
   if (LOGIN_KINDS.has(kind)) {
+    // A MySQL server counts a connection that ends before the sign-in as an error and blocks the machine after a
+    // number of them: its ladder starts the sign-in on every rung that connects.
+    const noReady = NO_READY_KINDS.has(kind)
     return [
       ping,
-      port,
-      { id: 'ready', label: 'Server is ready', help: 'Encryption, greeting and capabilities. Sends no user name and no password.' },
+      ...(noReady ? [] : [port, { id: 'ready' as const, label: 'Server is ready', help: readyHelp(kind) }]),
       { id: 'login', label: 'Sign-in works', help: 'Signs in with the user name and password below.' },
       { id: 'reject', label: 'Wrong sign-in is refused', help: 'Measures how long the server needs to refuse. Every round is a failed sign-in in the log of the server.' },
     ]
   }
+  if (kind === 'ntp') return [ping, { id: 'main', label: 'Time request', help: 'Asks the server for the time and measures the answer; a server without a time source of its own counts as lost.' }]
   if (kind === 'http') return [ping, port, { id: 'main', label: 'The request below', help: 'The request, with the answer it must get.' }]
   if (kind === 'tls') return [ping, port, { id: 'main', label: 'TLS handshake and certificate', help: 'Handshake time and the end of the certificate.' }]
   if (kind === 'socket') return [ping, { id: 'main', label: 'Request and answer on the port', help: 'The text below and the answer it must get.' }]

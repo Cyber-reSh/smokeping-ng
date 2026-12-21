@@ -38,7 +38,7 @@ func (h *harness) openedPassword(check int64) string {
 }
 
 func TestMailCheckPasswordIsSealedAndMasked(t *testing.T) {
-	for _, kind := range []string{"imap", "jmap", "pop3", "smtp", "ftp", "ssh", "sftp"} {
+	for _, kind := range []string{"imap", "jmap", "pop3", "smtp", "ftp", "ssh", "sftp", "redis", "postgres", "mysql", "ldap"} {
 		t.Run(kind, func(t *testing.T) {
 			h := newHarness(t)
 			h.setup()
@@ -219,5 +219,45 @@ func TestChangingAWrongSignInCheckKeepsTheLimit(t *testing.T) {
 	smtp := "/api/v1/checks/" + itoa(num(out["check"].(map[string]any)["id"]))
 	if resp, _ := h.call("PATCH", smtp, map[string]any{"settings": map[string]any{"depth": "reject", "username": "u"}}); resp.StatusCode != 422 {
 		t.Errorf("a short step with a new depth: %d, want a refusal", resp.StatusCode)
+	}
+}
+
+func TestDatabaseDirectoryAndTimeChecksAreAddedThroughTheAPI(t *testing.T) {
+	h := newHarness(t)
+	h.setup()
+	id := h.hostAt("Servers", "192.0.2.26")
+	for kind, settings := range map[string]map[string]any{
+		"redis":    {"tls": "implicit", "depth": "ready"},
+		"postgres": {"database": "app", "username": "probe", "password": "pw", "openMailbox": "on"},
+		"mysql":    {"depth": "reject", "invalidUsername": "nobody"},
+		"ldap":     {"tls": "implicit", "port": 636, "username": "uid=probe,dc=example,dc=org", "password": "pw"},
+		"ntp":      {"maxStratum": 3, "port": 123},
+	} {
+		resp, out := h.call("POST", "/api/v1/targets/"+itoa(id)+"/checks", map[string]any{"kind": kind, "stepSeconds": 600, "settings": settings})
+		if resp.StatusCode != 201 {
+			t.Errorf("add %s: %d %v", kind, resp.StatusCode, out)
+		}
+	}
+	text := h.answerText("GET", "/api/v1/targets", nil)
+	for _, label := range []string{"Redis ready", "PostgreSQL probe", "MySQL wrong sign-in", "LDAP uid=probe", "NTP"} {
+		if !strings.Contains(text, label) {
+			t.Errorf("the list lacks the label %q: %s", label, text)
+		}
+	}
+	// The refusals come with a reason a person can act on.
+	for name, c := range map[string]struct {
+		kind     string
+		settings map[string]any
+		want     string
+	}{
+		"mysql ready":        {"mysql", map[string]any{"depth": "ready"}, "max_connect_errors"},
+		"redis starttls":     {"redis", map[string]any{"tls": "starttls"}, "TLS mode"},
+		"ntp stratum":        {"ntp", map[string]any{"maxStratum": 16}, "highest stratum"},
+		"ldap with database": {"ldap", map[string]any{"database": "x"}, "no setting named"},
+	} {
+		resp, out := h.call("POST", "/api/v1/targets/"+itoa(id)+"/checks", map[string]any{"kind": c.kind, "settings": c.settings})
+		if resp.StatusCode != 422 || !strings.Contains(fmt.Sprint(out), c.want) {
+			t.Errorf("%s: %d %v, want 422 with %q", name, resp.StatusCode, out, c.want)
+		}
 	}
 }

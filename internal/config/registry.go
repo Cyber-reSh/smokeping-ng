@@ -326,7 +326,7 @@ func baseRegistry() []Setting {
 		},
 		{
 			Key: "probe.mail.pause_after_refusal_minutes", Default: "30", Kind: KindInt, Unit: "min", Min: bound(5), Max: bound(1440),
-			Help: "After the server refused a sign-in, IMAP, JMAP, POP3, SMTP and FTP checks that sign in with the credentials of the check stop signing in for this many minutes, so that the server does not block this machine and the check cannot be used to try passwords. Changing the check ends the pause.",
+			Help: "After the server refused a sign-in, sign-in checks (IMAP, JMAP, POP3, SMTP, FTP, SSH, SFTP, Redis, PostgreSQL, MySQL and LDAP) that sign in with the credentials of the check stop signing in for this many minutes, so that the server does not block this machine and the check cannot be used to try passwords. Changing the check ends the pause.",
 		},
 		{
 			Key: "store.write_queue_rounds", Restart: true, Default: "10000", Kind: KindInt, Min: bound(100), Max: bound(1000000),
@@ -346,7 +346,7 @@ func baseRegistry() []Setting {
 		},
 		{
 			Key: "alerts.default_check_kind", Default: "", Kind: KindString, AllowEmpty: true, Options: CheckKinds,
-			Help: "The kind of check that new alert rules apply to: icmp (ping), tcp, http, dns, imap, jmap, pop3, smtp or ftp. Empty makes new rules apply to every kind of check.",
+			Help: "The kind of check that new alert rules apply to: icmp (ping), tcp, http, dns, imap, jmap, pop3, smtp, ftp, ssh, sftp, redis, postgres, mysql, ldap, ntp, tls or socket. Empty makes new rules apply to every kind of check.",
 		},
 		{
 			Key: "alerts.max_rounds", Default: "100", Kind: KindInt, Min: bound(1), Max: bound(1000),

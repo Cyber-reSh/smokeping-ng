@@ -46,6 +46,8 @@ type MailLogin struct {
 	SSHAuth string
 	// HostKey is the fingerprint (SHA256:...) the server of an SSH or SFTP check must have; empty accepts any key.
 	HostKey string
+	// Database is the database a PostgreSQL or MySQL check opens; empty takes the user name (PostgreSQL) or none (MySQL).
+	Database string
 	// InvalidUsername is the user name RejectUnknownUser signs in as.
 	InvalidUsername string
 	// RejectMinInterval is the shortest time between two rounds of a check of the depth reject; zero sets no limit.

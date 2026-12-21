@@ -125,7 +125,7 @@ func serveUntil(ctx context.Context, configFile string, out io.Writer) int {
 	if c, ok := icmp.(io.Closer); ok {
 		defer c.Close()
 	}
-	sched := scheduler.New(st, map[string]probe.Probe{"icmp": icmp, "tcp": probe.NewTCP(), "http": probe.NewHTTP(), "dns": probe.NewDNS(), "imap": probe.NewIMAP(), "jmap": probe.NewJMAP(), "pop3": probe.NewPOP3(), "smtp": probe.NewSMTP(), "ftp": probe.NewFTP(), "ssh": probe.NewSSH(), "sftp": probe.NewSFTP(), "tls": probe.NewTLS(), "socket": probe.NewSocket()}, vals, scheduler.RealClock{})
+	sched := scheduler.New(st, map[string]probe.Probe{"icmp": icmp, "tcp": probe.NewTCP(), "http": probe.NewHTTP(), "dns": probe.NewDNS(), "imap": probe.NewIMAP(), "jmap": probe.NewJMAP(), "pop3": probe.NewPOP3(), "smtp": probe.NewSMTP(), "ftp": probe.NewFTP(), "ssh": probe.NewSSH(), "sftp": probe.NewSFTP(), "redis": probe.NewRedis(), "postgres": probe.NewPostgres(), "mysql": probe.NewMySQL(), "ldap": probe.NewLDAP(), "ntp": probe.NewNTP(), "tls": probe.NewTLS(), "socket": probe.NewSocket()}, vals, scheduler.RealClock{})
 	alarms := alerts.New(st, vals, time.Now)
 	sched.SetObserver(alarms)
 	sealer, err := secret.LoadOrCreateKey(vals.String("security.key_file"), vals.String("data.dir"))
