@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 )
@@ -78,5 +79,25 @@ func TestPurgeStagesDeletesOnlyOldBreakdowns(t *testing.T) {
 	rounds, _ := s.Rounds(ctx, c.ID, roundsStart, roundsStart.Add(72*time.Hour))
 	if len(rounds) != 2 {
 		t.Errorf("rounds = %d, the purge must not touch them", len(rounds))
+	}
+}
+
+// The purge runs every few minutes over millions of rows, so it has to find the old ones through the key.
+func TestPurgeStagesReadsOnlyWhatItDeletes(t *testing.T) {
+	s := openTemp(t)
+	rows, err := s.db.Query("EXPLAIN QUERY PLAN "+purgeStages, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, parent, unused int
+		var detail string
+		if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(detail, "round_stages") && (!strings.HasPrefix(detail, "SEARCH") || !strings.Contains(detail, "at<?")) {
+			t.Errorf("plan = %q, want a search by check and time", detail)
+		}
 	}
 }

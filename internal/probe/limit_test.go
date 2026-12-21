@@ -3,6 +3,7 @@ package probe
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/netip"
 	"strings"
 	"sync"
@@ -126,5 +127,108 @@ func TestFirstAddressResolvesOrPasses(t *testing.T) {
 	}
 	if _, ok := FirstAddress(context.Background(), "name.invalid"); ok {
 		t.Error("a name that does not resolve has no address")
+	}
+}
+
+// nameServer answers every name with ip and counts the questions; while down it knows no name.
+type nameServer struct {
+	mu    sync.Mutex
+	asked int
+	ip    netip.Addr
+	down  bool
+}
+
+func (n *nameServer) look(_ context.Context, _ string) (netip.Addr, bool) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.asked++
+	return n.ip, !n.down
+}
+
+func (n *nameServer) questions() int { n.mu.Lock(); defer n.mu.Unlock(); return n.asked }
+
+func (n *nameServer) set(ip netip.Addr, down bool) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.ip, n.down = ip, down
+}
+
+func namedLimiter(c *limitClock, ns *nameServer, keep time.Duration) *Limiter {
+	l := NewLimiter(c.now)
+	l.lookup = ns.look
+	l.Set(1, 1, 10*time.Second)
+	l.RememberNames(keep)
+	return l
+}
+
+func TestLimiterRemembersTheAddressOfAName(t *testing.T) {
+	c, ns := newLimitClock(), &nameServer{ip: victim}
+	l := namedLimiter(c, ns, 5*time.Minute)
+	for range 10 {
+		if err := l.Charge(context.Background(), "tcp", "host.example.org", Options{Count: 1}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := ns.questions(); n != 1 {
+		t.Errorf("%d questions for 10 rounds, want 1", n)
+	}
+	if err := l.Charge(context.Background(), "tcp", victim.String(), Options{Count: 1}); err == nil {
+		t.Error("the name and its address must share one budget")
+	}
+}
+
+// After the time is up the round goes on with the address it knows, and the new one arrives on the side: a question
+// right before the round would warm up the name server and make the measured lookup look faster than it is.
+func TestLimiterRenewsTheAddressOnTheSide(t *testing.T) {
+	c, ns := newLimitClock(), &nameServer{ip: victim}
+	l := namedLimiter(c, ns, 5*time.Minute)
+	charge := func() { _ = l.Charge(context.Background(), "tcp", "host.example.org", Options{Count: 1}) }
+	charge()
+	other := netip.MustParseAddr("192.0.2.77")
+	ns.set(other, false)
+	c.add(6 * time.Minute)
+	charge()
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(time.Millisecond) {
+		if ip, ok := l.known("host.example.org"); ok && ip == other {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the new address never arrived")
+		}
+	}
+	if n := ns.questions(); n != 2 {
+		t.Errorf("%d questions, want 2", n)
+	}
+}
+
+func TestLimiterAsksForNoNameWithoutLimits(t *testing.T) {
+	c, ns := newLimitClock(), &nameServer{ip: victim}
+	l := namedLimiter(c, ns, 0)
+	l.Set(0, 0, time.Second)
+	_ = l.Charge(context.Background(), "tcp", "host.example.org", Options{Count: 1})
+	if n := ns.questions(); n != 0 {
+		t.Errorf("%d questions although nothing is limited", n)
+	}
+	l.Set(1, 1, 10*time.Second)
+	for range 3 {
+		_ = l.Charge(context.Background(), "tcp", "host.example.org", Options{Count: 1})
+	}
+	if n := ns.questions(); n != 3 {
+		t.Errorf("%d questions for 3 rounds, want one each when nothing is remembered", n)
+	}
+}
+
+func TestLimiterForgetsNamesOfRemovedChecks(t *testing.T) {
+	c, ns := newLimitClock(), &nameServer{ip: victim}
+	l := namedLimiter(c, ns, time.Minute)
+	for i := range 50 {
+		_ = l.Charge(context.Background(), "tcp", fmt.Sprintf("h%d.example.org", i), Options{Count: 1})
+	}
+	c.add(2 * time.Hour)
+	_ = l.Charge(context.Background(), "tcp", "new.example.org", Options{Count: 1})
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if len(l.names) != 1 {
+		t.Errorf("%d names kept, want only the one in use", len(l.names))
 	}
 }

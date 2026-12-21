@@ -99,7 +99,7 @@ func (f *fixture) path() store.Path {
 
 func TestJobsListTheRowsOfTheAgent(t *testing.T) {
 	f := newFixture(t, map[string]string{"satellite.poll_seconds": "20", "target.allowed_networks": "192.0.2.0/24", "target.denied_networks": "192.0.2.128/25, 127.0.0.0/8",
-		"target.max_packets_per_second": "7", "target.max_connections_per_second": "3", "target.rate_window_seconds": "30"})
+		"target.max_packets_per_second": "7", "target.max_connections_per_second": "3", "target.rate_window_seconds": "30", "target.dns_cache_seconds": "77"})
 	_, row := f.check("icmp", nil)
 	jobs, err := f.hub.Jobs(context.Background(), f.path(), "0.16.0", true)
 	if err != nil {
@@ -109,7 +109,7 @@ func TestJobsListTheRowsOfTheAgent(t *testing.T) {
 		t.Errorf("jobs = %+v, want the row of the satellite with the address of the host", jobs.Jobs)
 	}
 	if jobs.PollSeconds != 20 || jobs.PushSeconds != 10 || jobs.BufferHours != 24 || len(jobs.AllowedNetworks) != 1 || len(jobs.DeniedNetworks) != 2 || jobs.DeniedNetworks[0] != "192.0.2.128/25" ||
-		jobs.MaxPacketsPerSecond != 7 || jobs.MaxConnectionsPerSecond != 3 || jobs.RateWindowSeconds != 30 {
+		jobs.MaxPacketsPerSecond != 7 || jobs.MaxConnectionsPerSecond != 3 || jobs.RateWindowSeconds != 30 || jobs.NameCacheSeconds != 77 {
 		t.Errorf("settings in the answer = %+v", jobs)
 	}
 	if p := f.path(); !p.LastSeen.Equal(t0) || p.AgentVersion != "0.16.0" {

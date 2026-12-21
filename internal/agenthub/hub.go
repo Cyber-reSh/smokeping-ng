@@ -57,6 +57,8 @@ type Jobs struct {
 	MaxPacketsPerSecond     int `json:"maxPacketsPerSecond"`
 	MaxConnectionsPerSecond int `json:"maxConnectionsPerSecond"`
 	RateWindowSeconds       int `json:"rateWindowSeconds"`
+	// NameCacheSeconds is the setting target.dns_cache_seconds; an older server sends none, and 0 remembers no name.
+	NameCacheSeconds int `json:"nameCacheSeconds"`
 }
 
 // Round is one round an agent measured. Problem says why a round could not run or why every packet was lost; a
@@ -194,7 +196,7 @@ func (h *Hub) Jobs(ctx context.Context, p store.Path, version string, secure boo
 		PollSeconds: v.Int("satellite.poll_seconds"), PushSeconds: v.Int("satellite.push_seconds"), BufferHours: v.Int("satellite.buffer_hours"), ServerTime: now,
 		MaxBatchBytes: DefaultMaxBatchBytes, MaxClockSkewSeconds: v.Int("satellite.max_clock_skew_seconds"),
 		MaxPacketsPerSecond: v.Int("target.max_packets_per_second"), MaxConnectionsPerSecond: v.Int("target.max_connections_per_second"),
-		RateWindowSeconds: v.Int("target.rate_window_seconds")}
+		RateWindowSeconds: v.Int("target.rate_window_seconds"), NameCacheSeconds: v.Int("target.dns_cache_seconds")}
 	if out.AllowedNetworks == nil {
 		out.AllowedNetworks = []string{}
 	}

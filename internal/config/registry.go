@@ -557,6 +557,10 @@ func baseRegistry() []Setting {
 			Help: "Minutes between two runs that condense old rounds and delete expired data.",
 		},
 		{
+			Key: "target.dns_cache_seconds", Default: "300", Kind: KindInt, Unit: "s", Min: bound(0), Max: bound(86400),
+			Help: "How long the address of a named host is remembered for the limits per address (target.max_packets_per_second and target.max_connections_per_second). The checks themselves still ask the name server, so the lookup time they measure stays true. 0 asks before every round.",
+		},
+		{
 			Key: "target.allowed_networks", Default: "", Kind: KindList, AllowEmpty: true, rule: ruleCIDRs,
 			Help: "Networks that may be monitored, as CIDR list. Empty allows every network that target.denied_networks does not refuse.",
 		},
