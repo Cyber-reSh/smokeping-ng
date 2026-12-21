@@ -367,8 +367,8 @@ func TestCreateHostStoresStepOnlyWhenItDiffersFromTheSetting(t *testing.T) {
 	if resp.StatusCode != 422 || !strings.Contains(errMessage(out), "between 5 and 3600") {
 		t.Errorf("an invalid step must be explained: %d %q", resp.StatusCode, errMessage(out))
 	}
-	resp, out = h.call("POST", "/api/v1/targets", map[string]any{"kind": "host", "address": "d.example.de", "checks": []map[string]any{{"kind": "ftp"}}})
-	if resp.StatusCode != 400 || !strings.Contains(errMessage(out), "ftp") {
+	resp, out = h.call("POST", "/api/v1/targets", map[string]any{"kind": "host", "address": "d.example.de", "checks": []map[string]any{{"kind": "gopher"}}})
+	if resp.StatusCode != 400 || !strings.Contains(errMessage(out), "gopher") {
 		t.Errorf("an unknown check kind must be explained: %d %q", resp.StatusCode, errMessage(out))
 	}
 	_, list = h.call("GET", "/api/v1/targets", nil)

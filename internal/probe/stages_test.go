@@ -20,7 +20,7 @@ func TestTCPShowsLookupAndConnectOfAHostName(t *testing.T) {
 	if _, ok := res.Stages[StageLookup]; !ok {
 		t.Errorf("stages = %v, want a lookup stage for a host name", res.Stages)
 	}
-	if res.Stages[StageConnect] <= 0 {
+	if _, ok := res.Stages[StageConnect]; !ok { // a connection to this machine can be too quick for the clock to see
 		t.Errorf("stages = %v, want a connect stage", res.Stages)
 	}
 	var sum time.Duration

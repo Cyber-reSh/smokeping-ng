@@ -42,6 +42,9 @@ func (s *Scheduler) TestFrom(ctx context.Context, kind, address string, settings
 	if err != nil {
 		return TestResult{}, err
 	}
+	if opts.Mail != nil {
+		opts.Mail.Trial = true
+	}
 	if err := s.charge(ctx, kind, address, opts); err != nil {
 		return TestResult{}, err
 	}

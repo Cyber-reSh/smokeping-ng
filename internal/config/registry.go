@@ -35,6 +35,10 @@ func bound(v float64) *float64 { return &v }
 
 // Registry returns every setting with its default. The order is stable and used by the interface.
 func Registry() []Setting {
+	return append(baseRegistry(), loginSettings()...)
+}
+
+func baseRegistry() []Setting {
 	return []Setting{
 		{
 			Key: "server.listen", Restart: true, Startup: true, Default: ":8080", Kind: KindString, rule: ruleListen,
@@ -318,7 +322,7 @@ func Registry() []Setting {
 		},
 		{
 			Key: "probe.mail.pause_after_refusal_minutes", Default: "30", Kind: KindInt, Unit: "min", Min: bound(5), Max: bound(1440),
-			Help: "After the mail server refused a sign-in, IMAP and JMAP checks stop signing in for this many minutes, so that the server does not block this machine and the check cannot be used to try passwords. Changing the check ends the pause.",
+			Help: "After the server refused a sign-in, IMAP, JMAP, POP3, SMTP and FTP checks that sign in with the credentials of the check stop signing in for this many minutes, so that the server does not block this machine and the check cannot be used to try passwords. Changing the check ends the pause.",
 		},
 		{
 			Key: "store.write_queue_rounds", Restart: true, Default: "10000", Kind: KindInt, Min: bound(100), Max: bound(1000000),
@@ -337,8 +341,8 @@ func Registry() []Setting {
 			Help: "Rounds in a row a value must stay back inside the limit before an alarm ends. New alert rules in the interface begin with this number.",
 		},
 		{
-			Key: "alerts.default_check_kind", Default: "", Kind: KindString, AllowEmpty: true, Options: []string{"icmp", "tcp", "http", "dns", "imap", "jmap"},
-			Help: "The kind of check that new alert rules apply to: icmp (ping), tcp, http, dns, imap or jmap. Empty makes new rules apply to every kind of check.",
+			Key: "alerts.default_check_kind", Default: "", Kind: KindString, AllowEmpty: true, Options: CheckKinds,
+			Help: "The kind of check that new alert rules apply to: icmp (ping), tcp, http, dns, imap, jmap, pop3, smtp or ftp. Empty makes new rules apply to every kind of check.",
 		},
 		{
 			Key: "alerts.max_rounds", Default: "100", Kind: KindInt, Min: bound(1), Max: bound(1000),

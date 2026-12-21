@@ -95,6 +95,12 @@ func scope(kind string) string {
 		return "It looks at IMAP sign-in checks only."
 	case "jmap":
 		return "It looks at JMAP sign-in checks only."
+	case "pop3":
+		return "It looks at POP3 sign-in checks only."
+	case "smtp":
+		return "It looks at SMTP sign-in checks only."
+	case "ftp":
+		return "It looks at FTP sign-in checks only."
 	}
 	return "It looks at every kind of check."
 }

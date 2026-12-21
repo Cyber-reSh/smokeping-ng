@@ -1,0 +1,92 @@
+package config
+
+import (
+	"fmt"
+	"strings"
+)
+
+// loginKind describes a check kind that signs in to a service, and the settings its checks start from.
+type loginKind struct {
+	kind  string // the kind of check, also the middle part of the keys probe.<kind>.*
+	label string // the name for people, in the help texts
+	port  int    // the port of the usual way in (see tls)
+	tls   string // how the checks of this kind encrypt when nothing else is said
+	plain bool   // whether the kind may talk without encryption when it sends no secret
+	help  string // what the protocol is, for the help texts of the TLS mode
+}
+
+// loginKinds are the kinds that came after IMAP and JMAP. They share one way of working (see probe.MailLogin), so
+// their settings are made from one description.
+var loginKinds = []loginKind{
+	{kind: "pop3", label: "POP3", port: 995, tls: "implicit", plain: true,
+		help: "implicit starts TLS right away (port 995), starttls upgrades a plain connection with STLS (port 110)"},
+	{kind: "smtp", label: "SMTP", port: 587, tls: "starttls", plain: true,
+		help: "implicit starts TLS right away (port 465), starttls upgrades a plain connection with STARTTLS (ports 587 and 25)"},
+	{kind: "ftp", label: "FTP", port: 21, tls: "starttls", plain: true,
+		help: "implicit starts TLS right away (FTPS, port 990), starttls upgrades the connection with AUTH TLS (port 21)"},
+}
+
+// loginSettings are the global settings of the kinds above and of the depths of all sign-in checks.
+func loginSettings() []Setting {
+	var out []Setting
+	for _, k := range loginKinds {
+		p := "probe." + k.kind + "."
+		out = append(out,
+			Setting{Key: p + "count", Default: "3", Kind: KindInt, Min: bound(1), Max: bound(10),
+				Help: fmt.Sprintf("Number of sign-ins per round of a %s check. Every sign-in is a real login, so keep this low. A refused sign-in ends the round.", k.label)},
+			Setting{Key: p + "interval_ms", Default: "1000", Kind: KindInt, Unit: "ms", Min: bound(10), Max: bound(60000),
+				Help: fmt.Sprintf("Pause between two sign-ins of one round of a %s check in milliseconds.", k.label)},
+			Setting{Key: p + "timeout_ms", Default: "10000", Kind: KindInt, Unit: "ms", Min: bound(100), Max: bound(60000),
+				Help: fmt.Sprintf("How long one sign-in of a %s check may take in milliseconds, connection and TLS included, before it counts as lost.", k.label)},
+			Setting{Key: p + "port", Default: fmt.Sprint(k.port), Kind: KindInt, Min: bound(1), Max: bound(65535),
+				Help: fmt.Sprintf("The port a %s check connects to. Single checks can override this.", k.label)},
+			Setting{Key: p + "tls", Default: k.tls, Kind: KindString, Options: []string{"implicit", "starttls", "none"},
+				Help: fmt.Sprintf("How %s checks encrypt: %s. none talks without encryption and is only allowed for checks that send no password (the depth ready, or wrong credentials of an unknown user). Single checks can override this.", k.label, k.help)},
+			Setting{Key: p + "verify_certificate", Default: "on", Kind: KindString, Options: []string{"on", "off"},
+				Help: fmt.Sprintf("Checks the certificate of the %s server. An invalid certificate counts as a lost sign-in with the reason, and the password is not sent. Single checks can override this.", k.label)},
+			Setting{Key: p + "ip_version", Default: "auto", Kind: KindString, Options: []string{"auto", "4", "6"},
+				Help: fmt.Sprintf("Which IP version %s checks use. auto takes the first address the name resolves to. Single checks can override this.", k.label)},
+			Setting{Key: p + "source_address", Default: "", Kind: KindString, AllowEmpty: true, rule: ruleIPAddress,
+				Help: fmt.Sprintf("IP address of this machine that %s checks leave from. Empty lets the system choose. Single checks can override this.", k.label)},
+			Setting{Key: p + "lookup", Default: "include", Kind: KindString, Options: []string{"include", "exclude"},
+				Help: fmt.Sprintf("Whether the time of the name lookup counts in the time of %s checks. include counts it. exclude leaves it out, so that a slow name server does not move the graph; the breakdown of the time still shows it. Single checks can override this.", k.label)},
+		)
+	}
+	out = append(out,
+		Setting{Key: "probe.smtp.ehlo_name", Default: "smokeping-ng.invalid", Kind: KindString, rule: ruleHostName,
+			Help: "The name an SMTP check gives the server in its greeting (EHLO). Some servers refuse a greeting without a name that looks like a host name."},
+		Setting{Key: "probe.login.reject_with", Default: "unknown_user", Kind: KindString, Options: []string{"unknown_user", "wrong_password"},
+			Help: "How a check of the depth reject chooses its wrong credentials. unknown_user signs in as a user that does not exist, so that no real account can be locked. wrong_password signs in as the user of the check with a wrong password, which counts as a failed login for that user: a server may lock the account after a few. Single checks can override this."},
+		Setting{Key: "probe.login.invalid_username", Default: "smokeping-ng-probe", Kind: KindString, rule: ruleUserName,
+			Help: "The user name a check of the depth reject signs in as when it uses an unknown user. Choose a name that does not exist at the server. Single checks can override this."},
+		Setting{Key: "probe.login.reject_count", Default: "1", Kind: KindInt, Min: bound(1), Max: bound(5),
+			Help: "Number of wrong sign-ins per round of a check of the depth reject. Every one is a failed login in the log of the server and may count towards a block of this machine, so keep this at 1."},
+		Setting{Key: "probe.login.reject_min_interval_seconds", Default: "300", Kind: KindInt, Unit: "s", Min: bound(0), Max: bound(86400),
+			Help: "The shortest time between two rounds of a check of the depth reject, and so the shortest step such a check accepts. A server or a tool such as fail2ban may block an address that fails to sign in too often. 0 sets no limit."},
+	)
+	return out
+}
+
+// isLoginKindOf reports whether kind is one of the kinds in loginKinds.
+func loginKindOf(kind string) (loginKind, bool) {
+	for _, k := range loginKinds {
+		if k.kind == kind {
+			return k, true
+		}
+	}
+	return loginKind{}, false
+}
+
+func ruleHostName(value string) *ruleError {
+	if len(value) <= maxHostLength && hostNamePattern.MatchString(value) {
+		return nil
+	}
+	return &ruleError{fmt.Sprintf("%q is not a valid host name.", value), "Use letters, digits, hyphens and dots, for example smokeping-ng.example.org."}
+}
+
+func ruleUserName(value string) *ruleError {
+	if value != "" && len(value) <= maxUserLength && strings.IndexFunc(value, func(r rune) bool { return r < ' ' || r == 0x7f }) < 0 {
+		return nil
+	}
+	return &ruleError{"The user name must be one line of text.", fmt.Sprintf("Enter a name without control characters, at most %d characters.", maxUserLength)}
+}

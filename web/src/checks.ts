@@ -11,8 +11,37 @@ export const KIND_FIELDS: Record<string, string[]> = {
   tcp: ['port', 'lookup', 'count', 'ipVersion', 'sourceAddress'],
   http: ['scheme', 'port', 'path', 'method', 'headers', 'body', 'serverName', 'okStatus', 'expectText', 'followRedirects', 'verifyCertificate', 'lookup', 'count', 'ipVersion', 'sourceAddress'],
   dns: ['name', 'type', 'server', 'expect', 'count', 'ipVersion', 'sourceAddress'],
-  imap: ['tls', 'port', 'username', 'password', 'openMailbox', 'serverName', 'verifyCertificate', 'lookup', 'count', 'ipVersion', 'sourceAddress'],
-  jmap: ['auth', 'port', 'path', 'username', 'password', 'openMailbox', 'serverName', 'followRedirects', 'verifyCertificate', 'lookup', 'count', 'ipVersion', 'sourceAddress'],
+  imap: ['depth', 'tls', 'port', 'rejectWith', 'invalidUsername', 'username', 'password', 'openMailbox', 'serverName', 'verifyCertificate', 'lookup', 'count', 'ipVersion', 'sourceAddress'],
+  jmap: ['depth', 'auth', 'port', 'path', 'rejectWith', 'invalidUsername', 'username', 'password', 'openMailbox', 'serverName', 'followRedirects', 'verifyCertificate', 'lookup', 'count', 'ipVersion', 'sourceAddress'],
+  pop3: ['depth', 'tls', 'port', 'rejectWith', 'invalidUsername', 'username', 'password', 'openMailbox', 'serverName', 'verifyCertificate', 'lookup', 'count', 'ipVersion', 'sourceAddress'],
+  smtp: ['depth', 'tls', 'port', 'rejectWith', 'invalidUsername', 'username', 'password', 'serverName', 'verifyCertificate', 'lookup', 'count', 'ipVersion', 'sourceAddress'],
+  ftp: ['depth', 'tls', 'port', 'rejectWith', 'invalidUsername', 'username', 'password', 'openMailbox', 'serverName', 'verifyCertificate', 'lookup', 'count', 'ipVersion', 'sourceAddress'],
+}
+
+/** The kinds that sign in to a service. A check of these kinds goes as far as its depth says. */
+export const LOGIN_KINDS = new Set(['imap', 'jmap', 'pop3', 'smtp', 'ftp'])
+
+/** The depths of a sign-in check: how far it goes. The empty one is what every check was before depths existed. */
+export type Depth = '' | 'ready' | 'reject'
+
+/**
+ * The fields of a kind that make sense for what the check does. A check that stops at ready sends no credentials, one
+ * that signs in with wrong credentials needs no password, and a user name only when the wrong password is the one of
+ * that user. rejectWith is what the check uses when its own field is empty: the global setting.
+ */
+export function visibleFields(kind: string, f: Fields, rejectWith = ''): string[] {
+  const all = KIND_FIELDS[kind] ?? []
+  if (!LOGIN_KINDS.has(kind)) return all
+  const depth = (f.depth ?? '') as Depth
+  const way = f.rejectWith || rejectWith || 'unknown_user'
+  const drop = new Set<string>()
+  if (depth === 'ready') ['username', 'password', 'openMailbox', 'rejectWith', 'invalidUsername'].forEach((k) => drop.add(k))
+  else if (depth === 'reject') {
+    drop.add('password')
+    drop.add('openMailbox')
+    drop.add(way === 'wrong_password' ? 'invalidUsername' : 'username')
+  } else ['rejectWith', 'invalidUsername'].forEach((k) => drop.add(k))
+  return all.filter((k) => !drop.has(k))
 }
 
 /** Fields that hold whole numbers. */

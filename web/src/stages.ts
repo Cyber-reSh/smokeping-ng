@@ -5,7 +5,7 @@ import { t } from './i18n'
 export const STAGE_ORDER = ['lookup', 'connect', 'tls', 'greeting', 'setup', 'login', 'work', 'transfer'] as const
 
 /** The kinds whose time the server breaks down into stages. */
-export const STAGE_KINDS = new Set(['tcp', 'http', 'imap', 'jmap'])
+export const STAGE_KINDS = new Set(['tcp', 'http', 'imap', 'jmap', 'pop3', 'smtp', 'ftp'])
 
 /** The name of a stage as people read it, and a sentence that says what it covers. */
 export function stageInfo(stage: string, kind = ''): { label: string; help: string } {

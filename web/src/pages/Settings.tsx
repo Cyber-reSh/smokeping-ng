@@ -22,6 +22,10 @@ const GROUP_TITLES: Record<string, string> = {
   'probe.dns': 'DNS checks',
   'probe.imap': 'IMAP sign-in checks',
   'probe.jmap': 'JMAP sign-in checks',
+  'probe.pop3': 'POP3 sign-in checks',
+  'probe.smtp': 'SMTP sign-in checks',
+  'probe.ftp': 'FTP sign-in checks',
+  'probe.login': 'Wrong sign-ins',
   'probe.mail': 'Mail sign-in checks',
   store: 'Writing measurements',
   trash: 'Trash',
@@ -46,7 +50,7 @@ const GROUP_TITLES: Record<string, string> = {
 const UNIT_ENDINGS = ['seconds', 'ms', 'kb', 'mb', 'hours', 'days', 'minutes', 'percent']
 
 /** Words that keep their capitals in a readable name. */
-const ACRONYMS = new Set(['ip', 'icmp', 'tcp', 'udp', 'http', 'https', 'dns', 'tls', 'ttl', 'mtu', 'api', 'url', 'mcp', 'ui', 'id', 'imap', 'jmap', 'totp'])
+const ACRONYMS = new Set(['ip', 'icmp', 'tcp', 'udp', 'http', 'https', 'dns', 'tls', 'ttl', 'mtu', 'api', 'url', 'mcp', 'ui', 'id', 'imap', 'jmap', 'pop3', 'smtp', 'ftp', 'ehlo', 'totp'])
 
 export function groupOf(key: string): string {
   const parts = key.split('.')

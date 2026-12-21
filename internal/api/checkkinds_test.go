@@ -78,7 +78,7 @@ func TestAddCheckRejectsBadSettingsReadably(t *testing.T) {
 	if resp.StatusCode != 400 || e["code"] != "invalid_port" {
 		t.Errorf("tcp without a port: %d %v, want 400 invalid_port", resp.StatusCode, out)
 	}
-	resp, out = h.call("POST", url, map[string]any{"kind": "ftp"})
+	resp, out = h.call("POST", url, map[string]any{"kind": "gopher"})
 	if resp.StatusCode != 400 || !strings.Contains(errMessage(out), "icmp, tcp, http, dns") {
 		t.Errorf("unknown kind: %d %q, want the list of kinds", resp.StatusCode, errMessage(out))
 	}
@@ -290,7 +290,7 @@ func TestTestEndpointRefusesAFolderAndBadKinds(t *testing.T) {
 		t.Errorf("folder: %d %v", resp.StatusCode, out)
 	}
 	id := h.hostAt("H", "192.0.2.1")
-	resp, out = h.call("POST", "/api/v1/checks/test", map[string]any{"targetId": id, "kind": "ftp"})
+	resp, out = h.call("POST", "/api/v1/checks/test", map[string]any{"targetId": id, "kind": "gopher"})
 	if resp.StatusCode != 400 || !strings.Contains(errMessage(out), "icmp, tcp, http, dns") {
 		t.Errorf("kind: %d %q", resp.StatusCode, errMessage(out))
 	}

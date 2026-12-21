@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 
 const DEFAULT_CSS_KB = 35
-const DEFAULT_JS_KB = 74
+const DEFAULT_JS_KB = 82
 
 function limit(name, fallback) {
   const raw = process.env[name]

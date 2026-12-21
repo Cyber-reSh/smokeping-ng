@@ -12,7 +12,7 @@ import (
 )
 
 // CheckKinds lists the kinds of checks in the order the interface offers them.
-var CheckKinds = []string{"icmp", "tcp", "http", "dns", "imap", "jmap"}
+var CheckKinds = []string{"icmp", "tcp", "http", "dns", "imap", "jmap", "pop3", "smtp", "ftp"}
 
 // ValidCheckKind reports whether kind is one of CheckKinds.
 func ValidCheckKind(kind string) bool {
@@ -52,13 +52,37 @@ const (
 	CheckPasswordSealed    = "passwordSealed" // set by the server after it sealed the password; never accepted as input
 	CheckOpenMailbox       = "openMailbox"
 	CheckLookup            = "lookup" // "include" or "exclude": whether the name lookup counts in the time
+	CheckDepth             = "depth"  // how far a sign-in check goes: "ready", "login" or "reject"
+	CheckRejectWith        = "rejectWith"
+	CheckInvalidUsername   = "invalidUsername"
 )
 
-// MailKinds are the kinds that sign in to a mailbox. Their password is sealed like the headers of an HTTP check.
-var MailKinds = []string{"imap", "jmap"}
+// The depths of a sign-in check. The depth decides what the check sends and what its time covers.
+const (
+	// DepthReady stops once the server is ready for a sign-in. No credentials are needed or sent.
+	DepthReady = "ready"
+	// DepthLogin signs in with the credentials of the check; the time ends when the server accepts. A check without
+	// a depth is one of these.
+	DepthLogin = "login"
+	// DepthReject signs in with credentials that must fail; the time ends when the server refuses.
+	DepthReject = "reject"
+)
 
-// IsMailKind reports whether kind signs in to a mailbox.
-func IsMailKind(kind string) bool { return kind == "imap" || kind == "jmap" }
+// Depths lists the depths in the order of their reach.
+var Depths = []string{DepthReady, DepthLogin, DepthReject}
+
+// LoginKinds are the kinds that can sign in to a service. Their password is sealed like the headers of an HTTP check.
+var LoginKinds = []string{"imap", "jmap", "pop3", "smtp", "ftp"}
+
+// IsLoginKind reports whether kind can sign in to a service.
+func IsLoginKind(kind string) bool {
+	for _, k := range LoginKinds {
+		if k == kind {
+			return true
+		}
+	}
+	return false
+}
 
 // The limits of free text fields. They keep a request or a stored entry to a sensible size; they are limits of
 // the format, not behaviour a person would tune.
@@ -121,13 +145,25 @@ func buildKindKeys() map[string]map[string]keyDef {
 
 	imap := mailKeys("imap")
 	imap[CheckTLS] = keyDef{label: "The TLS mode", custom: enumValue("The TLS mode", "implicit", "starttls")}
+	imap[CheckOpenMailbox] = keyDef{label: "Open the mailbox", custom: onOffNamed("Open the mailbox")}
 
 	jmap := mailKeys("jmap")
 	jmap[CheckPath] = keyDef{label: "The path", custom: pathValue}
 	jmap[CheckAuth] = keyDef{label: "The sign-in method", custom: enumValue("The sign-in method", "basic", "bearer")}
 	jmap[CheckFollowRedirects] = keyDef{label: "The number of redirects", global: "probe.http.follow_redirects", whole: true}
 
-	return map[string]map[string]keyDef{"icmp": icmp, "tcp": tcp, "http": http, "dns": dns, "imap": imap, "jmap": jmap}
+	jmap[CheckOpenMailbox] = keyDef{label: "Open the mailbox", custom: onOffNamed("Open the mailbox")}
+
+	kinds := map[string]map[string]keyDef{"icmp": icmp, "tcp": tcp, "http": http, "dns": dns, "imap": imap, "jmap": jmap}
+	for _, k := range loginKinds {
+		keys := mailKeys(k.kind)
+		keys[CheckTLS] = keyDef{label: "The TLS mode", custom: enumValue("The TLS mode", "implicit", "starttls", "none")}
+		if k.kind != "smtp" { // an SMTP check has nothing to open after the sign-in
+			keys[CheckOpenMailbox] = keyDef{label: "The step after the sign-in", custom: onOffNamed("The step after the sign-in")}
+		}
+		kinds[k.kind] = keys
+	}
+	return kinds
 }
 
 // lookupKey is the key that says whether the name lookup counts in the time of a kind.
@@ -142,7 +178,9 @@ func mailKeys(kind string) map[string]keyDef {
 	keys[CheckPort] = keyDef{label: "The port", custom: portValue("The port")}
 	keys[CheckUsername] = keyDef{label: "The user name", custom: userValue}
 	keys[CheckPassword] = keyDef{label: "The password", custom: passwordValue}
-	keys[CheckOpenMailbox] = keyDef{label: "Open the mailbox", custom: onOffNamed("Open the mailbox")}
+	keys[CheckDepth] = keyDef{label: "The depth", custom: enumValue("The depth", Depths...)}
+	keys[CheckRejectWith] = keyDef{label: "The wrong credentials", custom: enumValue("The wrong credentials", "unknown_user", "wrong_password")}
+	keys[CheckInvalidUsername] = keyDef{label: "The unknown user name", custom: userValue}
 	keys[CheckVerifyCertificate] = keyDef{label: "The certificate check", custom: onOffValue}
 	keys[CheckServerName] = keyDef{label: "The server name", custom: hostValue("The server name")}
 	return keys
@@ -481,11 +519,11 @@ type DNSCheck struct {
 	SourceAddress string
 }
 
-// MailCheck is what an IMAP or JMAP sign-in check measures with. Password holds the plain password (a test run);
-// PasswordSealed holds the sealed form of a saved check, which the caller opens.
+// MailCheck is what a sign-in check (IMAP, JMAP, POP3, SMTP, FTP) measures with. Password holds the plain password
+// (a test run); PasswordSealed holds the sealed form of a saved check, which the caller opens.
 type MailCheck struct {
 	Port              int
-	TLS               string // IMAP: implicit or starttls
+	TLS               string // IMAP, POP3, SMTP, FTP: implicit or starttls, and for the last three also none
 	Path              string // JMAP: the path of the session resource
 	Auth              string // JMAP: basic or bearer
 	Username          string
@@ -498,9 +536,23 @@ type MailCheck struct {
 	Count             int
 	IPVersion         int
 	SourceAddress     string
+	Depth             string // ready, login or reject
+	RejectWith        string // reject: unknown_user or wrong_password
+	InvalidUsername   string // reject: the user name of unknown_user
+	HelloName         string // SMTP: the name in EHLO
 }
 
-// ResolveMail combines the own settings of an IMAP or JMAP check with the global ones.
+// SendsPassword reports whether the check sends its password to the server: only at the depth login. A check that
+// stops at ready or signs in with wrong credentials has no use for it, so it is not even handed to the probe.
+func (m MailCheck) SendsPassword() bool { return m.Depth == DepthLogin }
+
+// SendsUsername reports whether the check sends its user name: at the depth login and, with the wrong password of
+// the user, at the depth reject.
+func (m MailCheck) SendsUsername() bool {
+	return m.Depth == DepthLogin || (m.Depth == DepthReject && m.RejectWith == "wrong_password")
+}
+
+// ResolveMail combines the own settings of a sign-in check with the global ones.
 func ResolveMail(kind string, own map[string]any, v Values) MailCheck {
 	prefix := "probe." + kind + "."
 	m := MailCheck{
@@ -515,8 +567,15 @@ func ResolveMail(kind string, own map[string]any, v Values) MailCheck {
 		SourceAddress:  firstNonEmpty(ownString(own, CheckSourceAddress), v.String(prefix+"source_address")),
 	}
 	m.VerifyCertificate = firstNonEmpty(ownString(own, CheckVerifyCertificate), v.String(prefix+"verify_certificate")) == "on"
-	if kind == "imap" {
-		m.TLS = firstNonEmpty(ownString(own, CheckTLS), v.String("probe.imap.tls"))
+	m.Depth = firstNonEmpty(ownString(own, CheckDepth), DepthLogin)
+	m.RejectWith = firstNonEmpty(ownString(own, CheckRejectWith), v.String("probe.login.reject_with"))
+	m.InvalidUsername = firstNonEmpty(ownString(own, CheckInvalidUsername), v.String("probe.login.invalid_username"))
+	if m.Depth == DepthReject && ownInt(own, CheckCount) == 0 {
+		m.Count = v.Int("probe.login.reject_count") // a wrong sign-in is a failed login in the log of the server
+	}
+	if kind != "jmap" {
+		m.TLS = firstNonEmpty(ownString(own, CheckTLS), v.String(prefix+"tls"))
+		m.HelloName = v.String("probe.smtp.ehlo_name")
 		return m
 	}
 	m.Path = firstNonEmpty(ownString(own, CheckPath), v.String("probe.jmap.path"))
@@ -532,8 +591,8 @@ func ResolveMail(kind string, own map[string]any, v Values) MailCheck {
 // ExcludesLookup reports whether a check of this kind leaves the time of the name lookup out of its time: its own
 // setting, else probe.<kind>.lookup.
 func ExcludesLookup(kind string, own map[string]any, v Values) bool {
-	switch kind {
-	case "tcp", "http", "imap", "jmap":
+	switch {
+	case kind == "tcp" || kind == "http" || IsLoginKind(kind):
 	default:
 		return false // a ping and a DNS check have no lookup of their own to leave out
 	}
@@ -668,8 +727,14 @@ func CheckLabel(kind string, own map[string]any, address string) string {
 		return label + " " + firstNonEmpty(ownString(own, CheckPath), "/")
 	case "dns":
 		return "DNS " + firstNonEmpty(ownString(own, CheckType), "A") + " " + firstNonEmpty(ownString(own, CheckName), address)
-	case "imap", "jmap":
+	case "imap", "jmap", "pop3", "smtp", "ftp":
 		label := strings.ToUpper(kind)
+		switch ownString(own, CheckDepth) {
+		case DepthReady:
+			return label + " ready"
+		case DepthReject:
+			return label + " wrong sign-in"
+		}
 		if user := ownString(own, CheckUsername); user != "" {
 			label += " " + user
 		}

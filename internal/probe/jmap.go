@@ -17,10 +17,7 @@ import (
 	"github.com/brightcolor/spng/internal/apperr"
 )
 
-type jmapProbe struct {
-	now  func() time.Time
-	book refusalBook
-}
+type jmapProbe struct{ loginState }
 
 // NewJMAP returns the probe of JMAP sign-in checks. Every request of a round opens a new HTTPS connection and asks
 // for the JMAP session resource with the credentials of the check; with OpenMailbox it then asks the API for the
@@ -29,7 +26,7 @@ type jmapProbe struct {
 // The credentials go only to the host of the check: a redirect or an apiUrl on another host is not followed.
 func NewJMAP() Probe { return newJMAP(time.Now) }
 
-func newJMAP(now func() time.Time) *jmapProbe { return &jmapProbe{now: now} }
+func newJMAP(now func() time.Time) *jmapProbe { return &jmapProbe{loginState{now: now}} }
 
 // Run implements Probe.
 func (p *jmapProbe) Run(ctx context.Context, address string, o Options) (Result, error) {
@@ -49,52 +46,10 @@ func (p *jmapProbe) Run(ctx context.Context, address string, o Options) (Result,
 	if m.Auth != "basic" && m.Auth != "bearer" {
 		return Result{}, apperr.New("invalid_setting", "The JMAP check has no valid sign-in method.", "Choose basic or bearer in the check.")
 	}
-	if err := CheckSourceAddress(o.SourceAddress); err != nil {
-		return Result{}, err
-	}
-	dialer, err := GuardedDialer(o.Guard, o.IPVersion, o.SourceAddress, o.Timeout)
-	if err != nil {
-		return Result{}, err
-	}
-	key := mailKey("jmap", address, o)
-	if until := p.book.pausedUntil(key, p.now()); !until.IsZero() {
-		return Result{}, pausedError(until)
-	}
-	s := &jmapSession{address: address, m: m, dialer: dialer, timeout: o.Timeout, excludeLookup: o.ExcludeLookup}
-	res := Result{Sent: o.Count}
-	var seen []Timings
-	for i := 0; i < o.Count; i++ {
-		if i > 0 {
-			if err := sleep(ctx, o.PacketInterval); err != nil {
-				return Result{}, err
-			}
-		}
-		a := s.signIn(ctx)
-		if ctx.Err() != nil {
-			return Result{}, ctx.Err()
-		}
-		if !a.expires.IsZero() {
-			res.CertExpires = a.expires
-		}
-		switch {
-		case a.dialErr != nil && i == 0 && isUnresolvable(a.dialErr):
-			return Result{}, ErrHostUnresolvable
-		case a.refused:
-			res.Sent, res.Note = i+1, a.note
-			if m.PauseAfterRefusal > 0 {
-				now := p.now()
-				p.book.refuse(key, now.Add(m.PauseAfterRefusal), now)
-			}
-			return res, nil
-		case a.note != "":
-			res.Note = a.note
-		default:
-			seen = append(seen, a.stages)
-			res.RTTs = append(res.RTTs, a.took)
-		}
-	}
-	res.Stages = stageMedians(seen)
-	return res, nil
+	return p.run(ctx, "jmap", address, o, func(ctx context.Context, d *net.Dialer) attempt {
+		s := &jmapSession{address: address, m: m, dialer: d, timeout: o.Timeout, excludeLookup: o.ExcludeLookup}
+		return s.signIn(ctx)
+	})
 }
 
 // jmapSession holds what every sign-in of a round shares.
@@ -105,6 +60,10 @@ type jmapSession struct {
 	timeout time.Duration
 	// excludeLookup leaves the name lookup out of the measured time.
 	excludeLookup bool
+	// user, pass and noAuth are the credentials of the sign-in being made: those of the check, wrong ones for a
+	// check of the depth reject, none at all for the depth ready.
+	user, pass string
+	noAuth     bool
 }
 
 // jmapSessionResource is the part of the JMAP session (RFC 8620, section 2) the check looks at.
@@ -117,10 +76,13 @@ type jmapSessionResource struct {
 const jmapMailCapability = "urn:ietf:params:jmap:mail"
 
 func (s *jmapSession) authorization() string {
-	if s.m.Auth == "bearer" {
-		return "Bearer " + s.m.Password
+	switch {
+	case s.noAuth:
+		return ""
+	case s.m.Auth == "bearer":
+		return "Bearer " + s.pass
 	}
-	return "Basic " + base64.StdEncoding.EncodeToString([]byte(s.m.Username+":"+s.m.Password))
+	return "Basic " + base64.StdEncoding.EncodeToString([]byte(s.user+":"+s.pass))
 }
 
 // pin points u at the address of the check and returns the Host header to send. It reports false when u names
@@ -151,6 +113,8 @@ func (s *jmapSession) pin(u *url.URL) (string, bool) {
 
 // signIn runs one sign-in on a new connection.
 func (s *jmapSession) signIn(ctx context.Context) (a attempt) {
+	s.user, s.pass, _ = s.m.credentials()
+	s.noAuth = s.m.depth() == DepthReady
 	rctx, cancel := context.WithTimeout(ctx, s.timeout)
 	defer cancel()
 	rec := newRecorder()
@@ -174,7 +138,9 @@ func (s *jmapSession) signIn(ctx context.Context) (a attempt) {
 		if header != "" {
 			next.Host = header
 		}
-		next.Header.Set("Authorization", s.authorization())
+		if auth := s.authorization(); auth != "" {
+			next.Header.Set("Authorization", auth)
+		}
 		switch {
 		case s.m.FollowRedirects <= 0:
 			return http.ErrUseLastResponse
@@ -197,9 +163,25 @@ func (s *jmapSession) signIn(ctx context.Context) (a attempt) {
 	if resp.TLS != nil && len(resp.TLS.PeerCertificates) > 0 {
 		a.expires = resp.TLS.PeerCertificates[0].NotAfter
 	}
+	denied := resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden
+	if s.noAuth && denied {
+		// A server that wants credentials answers the request without them with 401: it is ready.
+		rec.rest(StageWork, time.Since(start))
+		a.stages = rec.timings()
+		a.took = s.exclude(time.Since(start), a.stages)
+		return a
+	}
 	switch {
-	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
-		a.refused, a.note = true, refusedNote(s.signInName(), fmt.Sprintf("status %d", resp.StatusCode), s.m.Password)
+	case denied && s.m.depth() == DepthReject:
+		rec.rest(StageLogin, time.Since(start))
+		a.stages = rec.timings()
+		a.took = s.exclude(time.Since(start), a.stages)
+		return a
+	case denied:
+		a.refused, a.note = true, refusedNote(s.signInName(), fmt.Sprintf("status %d", resp.StatusCode), s.pass)
+		return a
+	case s.m.depth() == DepthReject:
+		a.note = fmt.Sprintf("The server accepted the sign-in of %s, which should have failed. Check that the server refuses unknown users and wrong passwords.", s.user)
 		return a
 	case resp.StatusCode != http.StatusOK:
 		a.note = fmt.Sprintf("The session resource answered with status %d.", resp.StatusCode)
@@ -222,8 +204,11 @@ func (s *jmapSession) signIn(ctx context.Context) (a attempt) {
 	}
 	took := time.Since(start)
 	rec.rest(StageLogin, took) // after the lookup, the connection and TLS the server answers the sign-in
+	if s.noAuth {
+		rec.rest(StageWork, took)
+	}
 
-	if s.m.OpenMailbox {
+	if s.m.OpenMailbox && !s.noAuth {
 		first := took
 		took, a.note, a.refused = s.mailboxGet(rctx, client, resp.Request.URL, session, start)
 		if a.note != "" {
@@ -263,7 +248,7 @@ func (s *jmapSession) mailboxGet(ctx context.Context, client *http.Client, base 
 	}
 	switch {
 	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
-		return 0, refusedNote(s.signInName(), fmt.Sprintf("status %d from the API", resp.StatusCode), s.m.Password), true
+		return 0, refusedNote(s.signInName(), fmt.Sprintf("status %d from the API", resp.StatusCode), s.pass), true
 	case resp.StatusCode != http.StatusOK:
 		return 0, fmt.Sprintf("The JMAP API answered Mailbox/get with status %d.", resp.StatusCode), false
 	case body == nil:
@@ -304,7 +289,9 @@ func (s *jmapSession) send(ctx context.Context, client *http.Client, method stri
 	if header, _ := s.pin(req.URL); header != "" {
 		req.Host = header
 	}
-	req.Header.Set("Authorization", s.authorization())
+	if auth := s.authorization(); auth != "" {
+		req.Header.Set("Authorization", auth)
+	}
 	req.Header.Set("Accept", "application/json")
 	if s.m.UserAgent != "" {
 		req.Header.Set("User-Agent", s.m.UserAgent)
@@ -334,8 +321,8 @@ func (s *jmapSession) exclude(took time.Duration, t Timings) time.Duration {
 }
 
 func (s *jmapSession) signInName() string {
-	if s.m.Username != "" {
-		return s.m.Username
+	if s.user != "" {
+		return s.user
 	}
 	return "the token of the check"
 }

@@ -242,7 +242,7 @@ describe('the form of a mail sign-in check', () => {
     const form = within(await add())
     const kind = form.getByLabelText('Kind') as HTMLSelectElement
     fireEvent.change(kind, { target: { value: 'imap' } })
-    expect((form.getByLabelText(/^TLS/) as HTMLSelectElement).value).toBe('')
+    expect((form.getByLabelText(/^Encryption/) as HTMLSelectElement).value).toBe('')
     expect(form.getByLabelText(/^User name/)).toBeTruthy()
     expect((form.getByLabelText(/^Password/) as HTMLInputElement).type).toBe('password')
     expect(form.getByLabelText(/Open INBOX/)).toBeTruthy()
@@ -251,7 +251,7 @@ describe('the form of a mail sign-in check', () => {
     fireEvent.change(kind, { target: { value: 'jmap' } })
     expect((form.getByLabelText(/^Sign-in method/) as HTMLSelectElement).value).toBe('basic')
     expect(form.getByLabelText(/^Path/)).toBeTruthy()
-    expect(form.queryByLabelText(/^TLS/)).toBeNull()
+    expect(form.queryByLabelText(/^Encryption/)).toBeNull()
   })
 
   it('saves the password as typed, spaces included', async () => {
@@ -259,7 +259,7 @@ describe('the form of a mail sign-in check', () => {
     render(<App />)
     await add()
     fireEvent.change(screen.getByLabelText('Kind'), { target: { value: 'imap' } })
-    fireEvent.change(screen.getByLabelText(/^TLS/), { target: { value: 'starttls' } })
+    fireEvent.change(screen.getByLabelText(/^Encryption/), { target: { value: 'starttls' } })
     fireEvent.input(field(/^Port/), { target: { value: '143' } })
     fireEvent.input(field(/^User name/), { target: { value: ' probe@example.org ' } })
     fireEvent.input(field(/^Password/), { target: { value: ' pass word ' } })
@@ -277,5 +277,87 @@ describe('the form of a mail sign-in check', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save check' }))
     await waitFor(() => expect(saved(calls)).toHaveLength(1))
     expect((saved(calls)[0] as any).settings.password).toBe('••••••')
+  })
+})
+
+describe('the depth of a sign-in check', () => {
+  const open = async (kind: string) => {
+    render(<App />)
+    const form = within(await add())
+    fireEvent.change(form.getByLabelText('Kind'), { target: { value: kind } })
+    return form
+  }
+
+  it('POP3, SMTP and FTP offer the encryption that fits, with the port of each', async () => {
+    serve({ checks: [plain] })
+    const form = await open('smtp')
+    const options = (name: RegExp) => Array.from((form.getByLabelText(name) as HTMLSelectElement).options).map((o) => o.text)
+    expect(options(/^Encryption/)).toEqual(['Follow the setting', 'TLS from the start (port 465)', 'STARTTLS (ports 587 and 25)', 'None (no password is sent)'])
+    expect(await form.findByText('empty: starttls')).toBeTruthy()
+    expect(field(/^Port/).placeholder).toBe('587')
+    expect(form.queryByLabelText(/Open INBOX|STAT|folder/)).toBeNull() // an SMTP check has no step after the sign-in
+    fireEvent.change(form.getByLabelText('Kind'), { target: { value: 'ftp' } })
+    expect(options(/^Encryption/)[1]).toBe('FTPS from the start (port 990)')
+    expect(form.getByLabelText(/Ask for the folder/)).toBeTruthy()
+    fireEvent.change(form.getByLabelText('Kind'), { target: { value: 'pop3' } })
+    expect(form.getByLabelText(/Read the mailbox size/)).toBeTruthy()
+  })
+
+  it('stopping at ready asks for no credentials', async () => {
+    const calls = serve({ checks: [plain] })
+    const form = await open('pop3')
+    expect(form.getByLabelText(/^User name/)).toBeTruthy()
+    fireEvent.change(form.getByLabelText(/How far the check goes/), { target: { value: 'ready' } })
+    expect(form.queryByLabelText(/^User name/)).toBeNull()
+    expect(form.queryByLabelText(/^Password/)).toBeNull()
+    expect(form.getByLabelText(/Connections per round/)).toBeTruthy()
+    expect(form.getByText(/Sends no user name and no password/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Save check' }))
+    await waitFor(() => expect(saved(calls)).toEqual([{ kind: 'pop3', stepSeconds: 0, settings: { depth: 'ready' } }]))
+  })
+
+  it('a wrong sign-in uses an unknown user and warns about the step', async () => {
+    const calls = serve({ checks: [plain] })
+    const form = await open('ftp')
+    fireEvent.change(form.getByLabelText(/How far the check goes/), { target: { value: 'reject' } })
+    expect(form.queryByLabelText(/^Password/)).toBeNull()
+    expect(form.queryByLabelText(/^User name/)).toBeNull()
+    expect(form.getByLabelText(/Name of the unknown user/)).toBeTruthy()
+    expect(form.getByLabelText(/Wrong sign-ins per round/)).toBeTruthy()
+    expect(await form.findByText('empty: 1')).toBeTruthy()
+    const warning = form.getByRole('note')
+    expect(warning.textContent).toContain('at least 300 seconds')
+    expect(warning.textContent).not.toContain('lock that account')
+    fireEvent.input(form.getByLabelText(/Step in seconds/), { target: { value: '600' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save check' }))
+    await waitFor(() => expect(saved(calls)).toEqual([{ kind: 'ftp', stepSeconds: 600, settings: { depth: 'reject' } }]))
+  })
+
+  it('a wrong password for the real user needs the user name and warns about a lock', async () => {
+    const form = await (async () => { serve({ checks: [plain] }); return open('imap') })()
+    fireEvent.change(form.getByLabelText(/How far the check goes/), { target: { value: 'reject' } })
+    fireEvent.change(form.getByLabelText(/^Wrong credentials/), { target: { value: 'wrong_password' } })
+    expect(form.getByLabelText(/^User name/)).toBeTruthy()
+    expect(form.queryByLabelText(/Name of the unknown user/)).toBeNull()
+    expect(form.getByRole('note').textContent).toContain('lock that account')
+  })
+
+  it('says that a password is never sent without encryption', async () => {
+    serve({ checks: [plain] })
+    const form = await open('smtp')
+    fireEvent.change(form.getByLabelText(/^Encryption/), { target: { value: 'none' } })
+    expect(form.getByRole('alert').textContent).toContain('never sent without encryption')
+    fireEvent.change(form.getByLabelText(/How far the check goes/), { target: { value: 'ready' } })
+    expect(form.queryByText(/never sent without encryption/)).toBeNull()
+  })
+
+  it('an older check without a depth shows the sign-in and keeps its settings on save', async () => {
+    const mail = { id: 9, targetId: 2, kind: 'imap', stepSeconds: 0, enabled: true, label: 'IMAP probe', settings: { username: 'probe', password: '••••••' } }
+    const calls = serve({ checks: [plain, mail] })
+    render(<App />)
+    await edit('IMAP probe')
+    expect((screen.getByLabelText(/How far the check goes/) as HTMLSelectElement).value).toBe('')
+    fireEvent.click(screen.getByRole('button', { name: 'Save check' }))
+    await waitFor(() => expect(saved(calls)).toEqual([{ stepSeconds: 0, settings: { username: 'probe', password: '••••••' } }]))
   })
 })

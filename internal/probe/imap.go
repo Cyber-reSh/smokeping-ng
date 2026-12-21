@@ -23,10 +23,7 @@ const maxIMAPLine = 64 << 10
 
 var errIMAPLineTooLong = errors.New("line too long")
 
-type imapProbe struct {
-	now  func() time.Time
-	book refusalBook
-}
+type imapProbe struct{ loginState }
 
 // NewIMAP returns the probe of IMAP sign-in checks. Every request of a round opens a new connection, starts TLS
 // (at once or with STARTTLS), signs in and, with OpenMailbox, opens INBOX read-only. Its time runs from the start of
@@ -34,7 +31,7 @@ type imapProbe struct {
 // the check for PauseAfterRefusal, so that the server does not lock the mailbox or block this machine.
 func NewIMAP() Probe { return newIMAP(time.Now) }
 
-func newIMAP(now func() time.Time) *imapProbe { return &imapProbe{now: now} }
+func newIMAP(now func() time.Time) *imapProbe { return &imapProbe{loginState{now: now}} }
 
 // attempt is the outcome of one sign-in.
 type attempt struct {
@@ -61,51 +58,7 @@ func (p *imapProbe) Run(ctx context.Context, address string, o Options) (Result,
 	if m.TLS != "implicit" && m.TLS != "starttls" {
 		return Result{}, apperr.New("invalid_setting", "The IMAP check has no valid TLS mode.", "Choose implicit or starttls in the check.")
 	}
-	if err := CheckSourceAddress(o.SourceAddress); err != nil {
-		return Result{}, err
-	}
-	dialer, err := GuardedDialer(o.Guard, o.IPVersion, o.SourceAddress, o.Timeout)
-	if err != nil {
-		return Result{}, err
-	}
-	key := mailKey("imap", address, o)
-	if until := p.book.pausedUntil(key, p.now()); !until.IsZero() {
-		return Result{}, pausedError(until)
-	}
-	res := Result{Sent: o.Count}
-	var seen []Timings
-	for i := 0; i < o.Count; i++ {
-		if i > 0 {
-			if err := sleep(ctx, o.PacketInterval); err != nil {
-				return Result{}, err
-			}
-		}
-		a := imapSignIn(ctx, dialer, address, o)
-		if ctx.Err() != nil {
-			return Result{}, ctx.Err()
-		}
-		if !a.expires.IsZero() {
-			res.CertExpires = a.expires
-		}
-		switch {
-		case a.dialErr != nil && i == 0 && isUnresolvable(a.dialErr):
-			return Result{}, ErrHostUnresolvable
-		case a.refused:
-			res.Sent, res.Note = i+1, a.note
-			if m.PauseAfterRefusal > 0 {
-				now := p.now()
-				p.book.refuse(key, now.Add(m.PauseAfterRefusal), now)
-			}
-			return res, nil
-		case a.note != "":
-			res.Note = a.note
-		default:
-			seen = append(seen, a.stages)
-			res.RTTs = append(res.RTTs, a.took)
-		}
-	}
-	res.Stages = stageMedians(seen)
-	return res, nil
+	return p.run(ctx, "imap", address, o, func(ctx context.Context, d *net.Dialer) attempt { return imapSignIn(ctx, d, address, o) })
 }
 
 // imapSession is one connection to an IMAP server.
@@ -205,11 +158,21 @@ func imapSignIn(ctx context.Context, d *net.Dialer, address string, o Options) (
 	}
 	mark(StageSetup)
 
+	if m.depth() == DepthReady {
+		took := time.Since(start)
+		rec.rest(StageConnect, took)
+		a.stages = rec.timings()
+		a.took = o.total(took, a.stages)
+		s.logout()
+		return a
+	}
+	user, pass, _ := m.credentials()
+	s.password = pass
 	s.phase = "sign-in"
 	var status, text string
 	switch {
 	case caps["AUTH=PLAIN"]:
-		ir := base64.StdEncoding.EncodeToString([]byte("\x00" + m.Username + "\x00" + m.Password))
+		ir := base64.StdEncoding.EncodeToString([]byte("\x00" + user + "\x00" + pass))
 		if caps["SASL-IR"] {
 			status, text, _, err = s.command("AUTHENTICATE PLAIN "+ir, "")
 		} else {
@@ -219,13 +182,13 @@ func imapSignIn(ctx context.Context, d *net.Dialer, address string, o Options) (
 		a.note = "The server offers no sign-in this check knows: neither AUTH=PLAIN nor LOGIN."
 		return a
 	default:
-		user, okUser := quoteIMAP(m.Username)
-		pass, okPass := quoteIMAP(m.Password)
+		quotedUser, okUser := quoteIMAP(user)
+		quotedPass, okPass := quoteIMAP(pass)
 		if !okUser || !okPass {
 			a.note = "This server offers only LOGIN, and the user name or the password holds characters LOGIN cannot carry (only plain ASCII works). Turn on AUTH=PLAIN at the server or choose a password of plain ASCII."
 			return a
 		}
-		status, text, _, err = s.command("LOGIN "+user+" "+pass, "")
+		status, text, _, err = s.command("LOGIN "+quotedUser+" "+quotedPass, "")
 	}
 	if err != nil {
 		a.note = s.describe(err)
@@ -233,20 +196,24 @@ func imapSignIn(ctx context.Context, d *net.Dialer, address string, o Options) (
 	}
 	switch {
 	case status == "OK":
+		if !a.settle(m, user, pass, false, text) {
+			return a
+		}
 	case (status == "NO" || status == "BAD") && responseCode(text) == "UNAVAILABLE":
-		a.note = fmt.Sprintf("The server could not sign in right now (%s).", serverWords(text, m.Password))
+		a.note = fmt.Sprintf("The server could not sign in right now (%s).", serverWords(text, pass))
 		return a
 	case status == "NO" || status == "BAD":
-		a.refused, a.note = true, refusedNote(m.Username, text, m.Password)
-		return a
+		if !a.settle(m, user, pass, true, text) {
+			return a
+		}
 	default:
-		a.note = fmt.Sprintf("The server sent an answer to the sign-in this check does not understand (%s).", serverWords(status+" "+text, m.Password))
+		a.note = fmt.Sprintf("The server sent an answer to the sign-in this check does not understand (%s).", serverWords(status+" "+text, pass))
 		return a
 	}
 	mark(StageLogin)
 	took := time.Since(start)
 
-	if m.OpenMailbox {
+	if m.OpenMailbox && m.depth() == DepthLogin {
 		s.phase = "opening of INBOX"
 		status, text, _, err := s.command("EXAMINE INBOX", "")
 		if err != nil {
@@ -263,9 +230,14 @@ func imapSignIn(ctx context.Context, d *net.Dialer, address string, o Options) (
 	rec.rest(StageConnect, took) // what the stages leave over is the connection itself
 	a.stages = rec.timings()
 	a.took = o.total(took, a.stages)
-	s.tag++
-	_, _ = io.WriteString(s.conn, "a"+strconv.Itoa(s.tag)+" LOGOUT\r\n") // after the clock; the answer is not needed
+	s.logout()
 	return a
+}
+
+// logout ends the session politely. It comes after the clock stopped and its answer is not needed.
+func (s *imapSession) logout() {
+	s.tag++
+	_, _ = io.WriteString(s.conn, "a"+strconv.Itoa(s.tag)+" LOGOUT\r\n")
 }
 
 // startTLS turns the connection into a TLS connection and returns the end of the server certificate.

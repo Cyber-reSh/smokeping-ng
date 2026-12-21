@@ -38,7 +38,7 @@ func (h *harness) openedPassword(check int64) string {
 }
 
 func TestMailCheckPasswordIsSealedAndMasked(t *testing.T) {
-	for _, kind := range []string{"imap", "jmap"} {
+	for _, kind := range []string{"imap", "jmap", "pop3", "smtp", "ftp"} {
 		t.Run(kind, func(t *testing.T) {
 			h := newHarness(t)
 			h.setup()
@@ -146,5 +146,78 @@ func TestUnreadablePasswordIsExplained(t *testing.T) {
 	}
 	if strings.Contains(fmt.Sprint(c["settings"]), "not-a-sealed-value") {
 		t.Errorf("the sealed form must not be shown: %v", c["settings"])
+	}
+}
+
+func TestAWrongSignInNeedsALongEnoughStep(t *testing.T) {
+	h := newHarness(t)
+	h.setup()
+	id := h.hostAt("Mail", "192.0.2.25")
+	reject := map[string]any{"depth": "reject", "username": "probe", "password": "pw"}
+	add := func(kind string, settings map[string]any, step int) (int, string) {
+		resp, out := h.call("POST", "/api/v1/targets/"+itoa(id)+"/checks", map[string]any{"kind": kind, "stepSeconds": step, "settings": settings})
+		return resp.StatusCode, errMessage(out)
+	}
+	// The step of the setting check.step_seconds is 30 in this harness, which is below the 300 seconds of the limit.
+	if code, msg := add("pop3", reject, 0); code != 422 || !strings.Contains(msg, "at least 300 seconds") || !strings.Contains(msg, "has 30") {
+		t.Errorf("a step of the setting: %d %q, want a refusal that names both numbers", code, msg)
+	}
+	if code, _ := add("pop3", reject, 120); code != 422 {
+		t.Errorf("a step of 120 seconds: %d, want a refusal", code)
+	}
+	if code, msg := add("pop3", reject, 300); code != 201 {
+		t.Errorf("a step of 300 seconds: %d %q, want it accepted", code, msg)
+	}
+	// Other depths and kinds are not limited.
+	if code, msg := add("smtp", map[string]any{"depth": "ready"}, 10); code != 201 {
+		t.Errorf("depth ready: %d %q", code, msg)
+	}
+	if code, msg := add("imap", map[string]any{"username": "u", "password": "p"}, 30); code != 201 {
+		t.Errorf("depth login: %d %q", code, msg)
+	}
+	// The limit is a setting.
+	if resp, out := h.call("PUT", "/api/v1/settings/probe.login.reject_min_interval_seconds", map[string]string{"value": "30"}); resp.StatusCode != 200 {
+		t.Fatalf("set the limit: %d %v", resp.StatusCode, out)
+	}
+	if code, msg := add("ftp", reject, 30); code != 201 {
+		t.Errorf("a step of 30 seconds with a limit of 30: %d %q", code, msg)
+	}
+	if code, _ := add("ftp", reject, 10); code != 422 {
+		t.Errorf("a step of 10 seconds with a limit of 30: %d, want a refusal", code)
+	}
+	if resp, out := h.call("PUT", "/api/v1/settings/probe.login.reject_min_interval_seconds", map[string]string{"value": "0"}); resp.StatusCode != 200 {
+		t.Fatalf("remove the limit: %d %v", resp.StatusCode, out)
+	}
+	if code, msg := add("ftp", reject, 10); code != 201 {
+		t.Errorf("a step of 10 seconds without a limit: %d %q", code, msg)
+	}
+}
+
+func TestChangingAWrongSignInCheckKeepsTheLimit(t *testing.T) {
+	h := newHarness(t)
+	h.setup()
+	id := h.hostAt("Mail", "192.0.2.25")
+	resp, out := h.call("POST", "/api/v1/targets/"+itoa(id)+"/checks", map[string]any{
+		"kind": "imap", "stepSeconds": 600, "settings": map[string]any{"depth": "reject"},
+	})
+	if resp.StatusCode != 201 {
+		t.Fatalf("add: %d %v", resp.StatusCode, out)
+	}
+	check := num(out["check"].(map[string]any)["id"])
+	path := "/api/v1/checks/" + itoa(check)
+	if resp, out := h.call("PATCH", path, map[string]any{"stepSeconds": 30}); resp.StatusCode != 422 || !strings.Contains(errMessage(out), "at least 300 seconds") {
+		t.Errorf("a shorter step: %d %q", resp.StatusCode, errMessage(out))
+	}
+	if resp, _ := h.call("PATCH", path, map[string]any{"stepSeconds": 400}); resp.StatusCode != 200 {
+		t.Errorf("a step of 400 seconds: %d", resp.StatusCode)
+	}
+	// Turning a depth that signs in into a wrong sign-in with a short step is refused as well.
+	resp, out = h.call("POST", "/api/v1/targets/"+itoa(id)+"/checks", map[string]any{"kind": "smtp", "stepSeconds": 30, "settings": map[string]any{"depth": "login", "username": "u"}})
+	if resp.StatusCode != 201 {
+		t.Fatalf("add smtp: %d %v", resp.StatusCode, out)
+	}
+	smtp := "/api/v1/checks/" + itoa(num(out["check"].(map[string]any)["id"]))
+	if resp, _ := h.call("PATCH", smtp, map[string]any{"settings": map[string]any{"depth": "reject", "username": "u"}}); resp.StatusCode != 422 {
+		t.Errorf("a short step with a new depth: %d, want a refusal", resp.StatusCode)
 	}
 }

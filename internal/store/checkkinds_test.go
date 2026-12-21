@@ -29,12 +29,12 @@ func TestCreateCheckAcceptsEveryKind(t *testing.T) {
 func TestCreateCheckRejectsAnUnknownKindWithTheList(t *testing.T) {
 	s := openTemp(t)
 	host := mustTarget(t, s, 0, "host", "H", "192.0.2.1")
-	_, err := s.CreateCheck(context.Background(), Check{TargetID: host.ID, Kind: "ftp", Enabled: true})
+	_, err := s.CreateCheck(context.Background(), Check{TargetID: host.ID, Kind: "gopher", Enabled: true})
 	var ae *apperr.Error
 	if !errors.As(err, &ae) || ae.Code != "invalid_kind" {
 		t.Fatalf("err = %v, want invalid_kind", err)
 	}
-	if ae.Message != `The check kind "ftp" is not available.` || ae.Hint != "Use one of: icmp, tcp, http, dns, imap, jmap." {
+	if ae.Message != `The check kind "gopher" is not available.` || ae.Hint != "Use one of: icmp, tcp, http, dns, imap, jmap, pop3, smtp, ftp." {
 		t.Errorf("message = %q, hint = %q", ae.Message, ae.Hint)
 	}
 }

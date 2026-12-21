@@ -17,7 +17,7 @@ below it. A host with several checks or places gets a choice for each in the too
 
 ## Where the time goes
 
-Under the graph of a TCP, HTTP, IMAP or JMAP check the panel **Where the time goes** breaks the time down into name
+Under the graph of a TCP, HTTP or sign-in check the panel **Where the time goes** breaks the time down into name
 lookup, connection, TLS and the other stages: one bar with the median of every stage in the range and a chart with
 one column per moment. See [checks.md](checks.md#where-the-time-goes).
 

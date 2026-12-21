@@ -4,7 +4,7 @@ import { Dialog } from '../ui/Dialog'
 import { inputClass } from '../ui/Feedback'
 import { api, type Check, type CheckTestResult, type Path, type PathGroup, type PathSelection, type SettingItem, type Target } from '../api'
 import { CHECK_KINDS, CHECK_PRESETS, DNS_TYPES } from '../defaults'
-import { fieldsOf, KIND_FIELDS, labelOf, resultText, settingsOf, type Fields } from '../checks'
+import { fieldsOf, LOGIN_KINDS, labelOf, resultText, settingsOf, visibleFields, type Fields } from '../checks'
 import { fmtMs } from '../graph/legend'
 import { t } from '../i18n'
 import { pathOf, useApp } from '../state'
@@ -20,13 +20,43 @@ const VERSIONS: Array<{ id: string; label: string }> = [
   { id: '6', label: 'IPv6 only' },
 ]
 const METHODS = ['GET', 'HEAD', 'POST']
-const MAIL_KINDS = new Set(['imap', 'jmap'])
 const SCHEMES = ['https', 'http']
 
+/** How far a sign-in check goes. The empty one is what every check did before depths existed. */
+const DEPTHS: Array<{ id: string; label: string; help: string }> = [
+  { id: '', label: 'Sign in with the credentials below', help: 'Measures the time until the server accepts the sign-in.' },
+  { id: 'ready', label: 'Stop when the server is ready', help: 'Connects, starts encryption and reads the greeting. Sends no user name and no password.' },
+  { id: 'reject', label: 'Sign in with wrong credentials', help: 'Measures how long the server needs to refuse. A refusal is the expected result; a server that accepts makes the round lost.' },
+]
+
+/** The encryption choices of each sign-in kind, with the port that goes with each. The words go through t(). */
+const TLS_CHOICES: Record<string, Array<{ id: string; label: string }>> = {
+  imap: [{ id: 'implicit', label: 'TLS from the start (port 993)' }, { id: 'starttls', label: 'STARTTLS (port 143)' }],
+  pop3: [{ id: 'implicit', label: 'TLS from the start (port 995)' }, { id: 'starttls', label: 'STLS (port 110)' }, { id: 'none', label: 'None (no password is sent)' }],
+  smtp: [{ id: 'implicit', label: 'TLS from the start (port 465)' }, { id: 'starttls', label: 'STARTTLS (ports 587 and 25)' }, { id: 'none', label: 'None (no password is sent)' }],
+  ftp: [{ id: 'implicit', label: 'FTPS from the start (port 990)' }, { id: 'starttls', label: 'AUTH TLS (port 21)' }, { id: 'none', label: 'None (no password is sent)' }],
+}
+
+/** The port each encryption mode usually uses, shown as the placeholder of the port field. */
+const PORTS: Record<string, Record<string, string>> = {
+  imap: { implicit: '993', starttls: '143' },
+  pop3: { implicit: '995', starttls: '110', none: '110' },
+  smtp: { implicit: '465', starttls: '587', none: '25' },
+  ftp: { implicit: '990', starttls: '21', none: '21' },
+}
+
+/** What the step after the sign-in is, per kind. */
+const AFTER_LOGIN: Record<string, { label: string; on: string }> = {
+  imap: { label: 'Open INBOX after the sign-in', on: 'On: also measure opening INBOX' },
+  jmap: { label: 'Open INBOX after the sign-in', on: 'On: also measure opening INBOX' },
+  pop3: { label: 'Read the mailbox size after the sign-in', on: 'On: also measure the answer to STAT' },
+  ftp: { label: 'Ask for the folder after the sign-in', on: 'On: also measure the answer to PWD' },
+}
+
 /** The global setting a field follows when it stays empty. */
-function followed(kind: string, key: string): string {
+function followed(kind: string, key: string, depth = ''): string {
   switch (key) {
-    case 'count': return `probe.${kind}.count`
+    case 'count': return depth === 'reject' ? 'probe.login.reject_count' : `probe.${kind}.count`
     case 'packetSize': return 'probe.icmp.packet_size'
     case 'ipVersion': return `probe.${kind}.ip_version`
     case 'sourceAddress': return `probe.${kind}.source_address`
@@ -34,8 +64,10 @@ function followed(kind: string, key: string): string {
     case 'followRedirects': return 'probe.http.follow_redirects'
     case 'verifyCertificate': return `probe.${kind}.verify_certificate`
     case 'lookup': return `probe.${kind}.lookup`
-    case 'tls': return 'probe.imap.tls'
-    case 'port': return kind === 'imap' || kind === 'jmap' ? `probe.${kind}.port` : ''
+    case 'tls': return `probe.${kind}.tls`
+    case 'rejectWith': return 'probe.login.reject_with'
+    case 'invalidUsername': return 'probe.login.invalid_username'
+    case 'port': return LOGIN_KINDS.has(kind) ? `probe.${kind}.port` : ''
     case 'path': return kind === 'jmap' ? 'probe.jmap.path' : ''
     case 'server': return 'probe.dns.resolver'
     default: return ''
@@ -76,7 +108,7 @@ export function CheckForm({ target, check, source, globals, onClose }: Props) {
 
   const global = (key: string) => globals.find((i) => i.key === key)?.value ?? ''
   const hint = (key: string, unit = '') => {
-    const source = followed(kind, key)
+    const source = followed(kind, key, f.depth)
     if (!source) return null
     const v = global(source)
     return <span class="text-xs font-normal text-muted-foreground">{v === '' ? t('empty: let the system choose') : t('empty: {value}{unit}', { value: v, unit })}</span>
@@ -138,7 +170,8 @@ export function CheckForm({ target, check, source, globals, onClose }: Props) {
     onClose()
   })
 
-  const has = (key: string) => (KIND_FIELDS[kind] ?? []).includes(key)
+  const shown = visibleFields(kind, f, global('probe.login.reject_with'))
+  const has = (key: string) => shown.includes(key)
   const text = (key: string, label: string, props: Record<string, unknown> = {}) => has(key) && (
     <label class="grid content-start gap-1.5 text-sm font-medium">{label}
       <input class={inputClass} type="text" value={f[key] ?? ''} spellcheck={false} onInput={input(key)} {...props} />
@@ -171,9 +204,15 @@ export function CheckForm({ target, check, source, globals, onClose }: Props) {
       <span class="text-xs font-normal text-muted-foreground">{note}</span>
     </label>
   )
-  const countLabel = { icmp: t('Pings per round'), tcp: t('Connections per round'), http: t('Requests per round'), dns: t('Queries per round'), imap: t('Sign-ins per round'), jmap: t('Sign-ins per round') }[kind] ?? t('Attempts per round')
-  const mail = MAIL_KINDS.has(kind)
-  const portHint = kind === 'http' ? (f.scheme === 'http' ? '80' : '443') : kind === 'imap' ? (f.tls === 'starttls' ? '143' : '993') : kind === 'jmap' ? '443' : '22'
+  const login = LOGIN_KINDS.has(kind)
+  const depth = f.depth ?? ''
+  const countLabel = login
+    ? (depth === 'reject' ? t('Wrong sign-ins per round') : depth === 'ready' ? t('Connections per round') : t('Sign-ins per round'))
+    : ({ icmp: t('Pings per round'), tcp: t('Connections per round'), http: t('Requests per round'), dns: t('Queries per round') }[kind] ?? t('Attempts per round'))
+  const tlsOptions = TLS_CHOICES[kind] ?? []
+  const tlsMode = f.tls || global(`probe.${kind}.tls`)
+  const portHint = kind === 'http' ? (f.scheme === 'http' ? '80' : '443') : (PORTS[kind]?.[tlsMode] ?? (kind === 'jmap' ? '443' : '22'))
+  const rejectMin = Number(global('probe.login.reject_min_interval_seconds')) || 0
   const plain = (list: string[]) => list.map((x) => ({ id: x, label: x }))
 
   const title = check ? t('Edit {label}', { label: check.label || labelOf(check) }) : source ? t('Copy of {label}', { label: source.label }) : t('Add check')
@@ -206,13 +245,25 @@ export function CheckForm({ target, check, source, globals, onClose }: Props) {
           <span class="text-xs font-normal text-muted-foreground">{t('empty: {value}{unit}', { value: global('check.step_seconds'), unit: ' s' })}</span>
         </label>
         {choice('scheme', t('Scheme'), plain(SCHEMES))}
-        {choice('tls', t('TLS'), [{ id: '', label: t('Follow the setting') }, { id: 'implicit', label: t('TLS from the start (port 993)') }, { id: 'starttls', label: t('STARTTLS (port 143)') }])}
+        {has('depth') && (
+          <div class="sm:col-span-2">
+            <label class="grid content-start gap-1.5 text-sm font-medium">{t('How far the check goes')}
+              <select class={inputClass} value={depth} onChange={input('depth')}>
+                {DEPTHS.map((d) => <option key={d.id} value={d.id}>{t(d.label)}</option>)}
+              </select>
+            </label>
+            <p class="mt-1.5 text-xs text-muted-foreground">{t(DEPTHS.find((d) => d.id === depth)?.help ?? '')}</p>
+          </div>
+        )}
+        {choice('tls', t('Encryption'), [{ id: '', label: t('Follow the setting') }, ...tlsOptions.map((o) => ({ id: o.id, label: t(o.label) }))])}
         {choice('auth', t('Sign-in method'), [{ id: 'basic', label: t('User name and password') }, { id: 'bearer', label: t('Token (Bearer)') }])}
         {number('port', t('Port'), { min: 1, max: 65535, placeholder: portHint })}
         {text('path', t('Path'), { placeholder: kind === 'jmap' ? '/.well-known/jmap' : '/' })}
+        {choice('rejectWith', t('Wrong credentials'), [{ id: '', label: t('Follow the setting') }, { id: 'unknown_user', label: t('A user that does not exist') }, { id: 'wrong_password', label: t('The user of this check, with a wrong password') }])}
+        {text('invalidUsername', t('Name of the unknown user'), { placeholder: 'smokeping-ng-probe' })}
         {text('username', t('User name'), { autocomplete: 'username', placeholder: 'probe@example.org' })}
         {secret('password', kind === 'jmap' && f.auth === 'bearer' ? t('Password or token') : t('Password'), t('A saved password is shown as •••••• and stays as it is until you type a new one.'))}
-        {choice('openMailbox', t('Open INBOX after the sign-in'), [{ id: '', label: t('Off: measure the sign-in only') }, { id: 'on', label: t('On: also measure opening INBOX') }])}
+        {choice('openMailbox', AFTER_LOGIN[kind]?.label ?? t('After the sign-in'), [{ id: '', label: t('Off: measure the sign-in only') }, { id: 'on', label: t(AFTER_LOGIN[kind]?.on ?? 'On: also measure the next step') }])}
         {choice('method', t('Method'), plain(METHODS))}
         {text('name', t('Name'), { placeholder: onHost.address })}
         {choice('type', t('Record type'), plain(DNS_TYPES))}
@@ -224,7 +275,7 @@ export function CheckForm({ target, check, source, globals, onClose }: Props) {
         {number('followRedirects', t('Redirects to follow'), { min: 0, max: 20 })}
         {choice('verifyCertificate', t('Certificate check'), [{ id: '', label: t('Follow the setting') }, { id: 'on', label: t('On') }, { id: 'off', label: t('Off') }])}
         {choice('lookup', t('Name lookup in the time'), [{ id: '', label: t('Follow the setting') }, { id: 'include', label: t('Counts in the time') }, { id: 'exclude', label: t('Left out of the time') }])}
-        {number('count', countLabel, { min: 1, max: mail ? 10 : 100 })}
+        {number('count', countLabel, { min: 1, max: login ? (depth === 'reject' ? 5 : 10) : 100 })}
         {number('packetSize', t('Packet size in bytes'), { min: 16, max: 1400 })}
         {choice('ipVersion', t('IP version'), VERSIONS.map((v) => ({ id: v.id, label: t(v.label) })))}
         {text('sourceAddress', t('Source address'), { placeholder: '192.0.2.10' })}
@@ -241,6 +292,13 @@ export function CheckForm({ target, check, source, globals, onClose }: Props) {
       )}
       {area('headers', t('Headers'), 3, t('One header per line, written Name: value. A saved value is shown as •••••• and stays as it is until you type a new one.'))}
       {area('body', t('Body'), 4, t('Sent with the request. Use it with the method POST.'))}
+      {depth === 'reject' && has('rejectWith') && (
+        <p class="rounded-lg border border-warn/25 bg-warn-soft px-3 py-2 text-[13px] text-warn" role="note">
+          {t('Every round is a failed sign-in in the log of the server, and a server or a tool such as fail2ban may block this machine after a few. The step of this check must be at least {seconds} seconds.', { seconds: rejectMin })}{' '}
+          {(f.rejectWith || global('probe.login.reject_with')) === 'wrong_password' ? t('With the user of this check, the server may also lock that account.') : ''}
+        </p>
+      )}
+      {login && f.tls === 'none' && depth === '' && <p class="text-xs text-bad" role="alert">{t('A password is never sent without encryption. Choose TLS from the start or STARTTLS, or set the depth to ready.')}</p>}
       {onFolder && <p class="text-xs text-muted-foreground">{t('Test it on a host of the folder.')}</p>}
       {result && <p class={cn('rounded-lg border px-3 py-2 text-[13px]', result.rtts.length ? 'border-ok/25 bg-ok-soft text-ok' : 'border-bad/25 bg-bad-soft text-bad')} role="status">{resultText(result, fmtMs)}</p>}
       {result?.stages && Object.keys(result.stages).length > 0 && <StageBar stages={result.stages} kind={kind} label={t('Time per stage of the test')} />}

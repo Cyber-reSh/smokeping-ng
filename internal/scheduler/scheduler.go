@@ -507,11 +507,17 @@ func (s *Scheduler) kindOptions(kind, address string, settings map[string]any) (
 				UserAgent: strings.ReplaceAll(v.String("probe.http.user_agent"), "{version}", version),
 			},
 		}
-	case "imap", "jmap":
+	case "imap", "jmap", "pop3", "smtp", "ftp":
 		c := config.ResolveMail(kind, settings, v)
-		password, err := s.openPassword(c)
-		if err != nil {
-			return probe.Options{}, err
+		password := ""
+		if c.SendsPassword() { // a check that sends none must not fail on a password it cannot open
+			var err error
+			if password, err = s.openPassword(c); err != nil {
+				return probe.Options{}, err
+			}
+		}
+		if !c.SendsUsername() {
+			c.Username = ""
 		}
 		s.mu.Lock()
 		version := s.version
@@ -525,6 +531,8 @@ func (s *Scheduler) kindOptions(kind, address string, settings map[string]any) (
 				FollowRedirects: c.FollowRedirects, MaxBodyBytes: v.Int("probe.http.max_body_kb") * 1024,
 				UserAgent:         strings.ReplaceAll(v.String("probe.http.user_agent"), "{version}", version),
 				PauseAfterRefusal: v.Duration("probe.mail.pause_after_refusal_minutes"),
+				Depth:             c.Depth, RejectWith: c.RejectWith, InvalidUsername: c.InvalidUsername, HelloName: c.HelloName,
+				RejectMinInterval: time.Duration(v.Int("probe.login.reject_min_interval_seconds")) * time.Second,
 			},
 		}
 	case "dns":

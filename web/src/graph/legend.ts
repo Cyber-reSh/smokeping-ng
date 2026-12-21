@@ -1,4 +1,5 @@
 // The numbers under a graph, as plain data: the HTML legend and the exported image show the same text.
+import { LOGIN_KINDS } from '../checks'
 import type { Stats } from './math'
 
 export interface Probe {
@@ -10,6 +11,8 @@ export interface Probe {
   packetSize?: number
   ipVersion?: string
   sourceAddress?: string
+  /** A sign-in check: how far it goes (ready, login or reject). */
+  depth?: string
 }
 
 export interface LegendRow {
@@ -61,7 +64,11 @@ export function probeText(p: Probe | undefined, t: (text: string, vars?: Record<
     if (p.kind === 'tcp') return t('{label}: {count} connections every {seconds} s', v)
     if (p.kind === 'http') return t('{label}: {count} requests every {seconds} s', v)
     if (p.kind === 'dns') return t('{label}: {count} queries every {seconds} s', v)
-    if (p.kind === 'imap' || p.kind === 'jmap') return t('{label}: {count} sign-ins every {seconds} s', v)
+    if (LOGIN_KINDS.has(p.kind ?? '')) {
+      if (p.depth === 'ready') return t('{label}: {count} connections every {seconds} s', v)
+      if (p.depth === 'reject') return t('{label}: {count} wrong sign-ins every {seconds} s', v)
+      return t('{label}: {count} sign-ins every {seconds} s', v)
+    }
   }
   return t('{kind} check every {seconds} s', { kind: p.kind, seconds: p.stepSeconds })
 }

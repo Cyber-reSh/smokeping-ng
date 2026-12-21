@@ -232,7 +232,7 @@ func TestNewRulesTakeTheDefaultKindFromTheSetting(t *testing.T) {
 func TestRuleRejectsAnUnknownKind(t *testing.T) {
 	h := newHarness(t)
 	h.setup()
-	resp, out := h.call("POST", "/api/v1/alert-rules", map[string]any{"metric": "loss", "raiseAbove": 20, "checkKind": "ftp"})
+	resp, out := h.call("POST", "/api/v1/alert-rules", map[string]any{"metric": "loss", "raiseAbove": 20, "checkKind": "gopher"})
 	if resp.StatusCode != 422 || !strings.Contains(errMessage(out), "icmp, tcp, http, dns") {
 		t.Errorf("%d %q, want a refusal that lists the kinds", resp.StatusCode, errMessage(out))
 	}
