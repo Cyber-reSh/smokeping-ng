@@ -18,6 +18,7 @@ var version = "dev"
 type command struct {
 	summary string
 	run     func(ctx context.Context, args []string, out io.Writer) int
+	hidden  bool // runs, but the usage does not list it: a former name of another command
 }
 
 // commands lists every subcommand. Later stages register more entries.
@@ -53,8 +54,10 @@ func run(ctx context.Context, args []string, out io.Writer) int {
 func usage(out io.Writer) {
 	fmt.Fprintln(out, "Usage: spng <command>")
 	names := make([]string, 0, len(commands))
-	for name := range commands {
-		names = append(names, name)
+	for name, c := range commands {
+		if !c.hidden {
+			names = append(names, name)
+		}
 	}
 	sort.Strings(names)
 	for _, name := range names {

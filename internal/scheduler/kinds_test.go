@@ -90,7 +90,7 @@ func TestHTTPOptionsCarryTheRequest(t *testing.T) {
 		t.Errorf("accepted statuses = %v, want exactly 200", h.OKStatus)
 	}
 	if h.UserAgent != "Smokeping-ng/1.2.3" || h.MaxBodyBytes != 32*1024 || h.FollowRedirects != 5 || h.VerifyCertificate || o.Count != 2 {
-		t.Errorf("request = %+v count %d, want agent Smokeping-ng/1.2.3, 32 KiB, 5 redirects, no certificate check, count 2", h, o.Count)
+		t.Errorf("request = %+v count %d, want satellite Smokeping-ng/1.2.3, 32 KiB, 5 redirects, no certificate check, count 2", h, o.Count)
 	}
 }
 

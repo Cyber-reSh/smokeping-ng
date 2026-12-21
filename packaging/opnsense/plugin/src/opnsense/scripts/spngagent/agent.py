@@ -1,8 +1,8 @@
 #!/usr/local/bin/python3
-"""Smokeping-ng agent on OPNsense: the actions configd runs as root.
+"""Smokeping-ng satellite on OPNsense: the actions configd runs as root.
 
     agent.py start|stop|restart|status   control the service @@SERVICE_NAME@@
-    agent.py info                        state of the service and of the agent, as JSON
+    agent.py info                        state of the service and of the satellite, as JSON
     agent.py log                         latest lines of the log, as JSON
     agent.py check PATH                  connection test with a temporary configuration, as JSON; PATH is deleted
 
@@ -42,7 +42,7 @@ def emit(data):
 
 def service(action):
     """Runs the rc script and returns (exit code, output). The output goes to a file: daemon(8) keeps running with
-    the output of its caller, and reading a pipe would wait until the agent stops."""
+    the output of its caller, and reading a pipe would wait until the satellite stops."""
     try:
         with tempfile.TemporaryFile(mode="w+") as out:
             result = subprocess.run(SERVICE_COMMAND + [SERVICE_NAME, action], stdin=subprocess.DEVNULL, stdout=out,
@@ -88,28 +88,28 @@ def info():
         status = None
     except (ValueError, KeyError, TypeError, AttributeError, OSError):
         status = None
-        message = ("The status file %s cannot be read. Restart the agent; if this stays, look at its log."
+        message = ("The status file %s cannot be read. Restart the satellite; if this stays, look at its log."
                    % PATH_STATUS)
     if not running:
-        message = ("The agent is not running. Switch it on, press Apply, and look at the log below if it stops "
+        message = ("The satellite is not running. Switch it on, press Apply, and look at the log below if it stops "
                    "again.")
     elif message:
         pass
     elif status is None:
-        message = "The agent runs and has written no status yet. Wait a moment; the page refreshes itself."
+        message = "The satellite runs and has written no status yet. Wait a moment; the page refreshes itself."
     elif stale:
-        message = ("The agent runs but has not reported for more than %d s. Look at the log below; restart the "
-                   "agent if it hangs." % STATUS_STALE_SECONDS)
+        message = ("The satellite runs but has not reported for more than %d s. Look at the log below; restart the "
+                   "satellite if it hangs." % STATUS_STALE_SECONDS)
     elif status.get("connected"):
-        message = "The agent runs and reports to the server."
+        message = "The satellite runs and reports to the server."
     else:
-        message = "The agent runs and reports, but cannot reach or use the server: %s" % (
+        message = "The satellite runs and reports, but cannot reach or use the server: %s" % (
             status.get("problem") or "no reason given.")
     return {"running": running, "status": status, "stale": stale, "message": message}
 
 
 def log_files():
-    """The log files of the agent, oldest first. OPNsense writes one file a day (<name>_YYYYMMDD.log); a
+    """The log files of the satellite, oldest first. OPNsense writes one file a day (<name>_YYYYMMDD.log); a
     latest.log pointing to the newest one is read only once."""
     folder = Path(PATH_LOG_DIR)
     files, seen = [], set()
@@ -134,12 +134,12 @@ def log():
     except OSError as problem:
         return {"lines": [], "message": "The log in %s cannot be read: %s." % (PATH_LOG_DIR, problem)}
     if not files:
-        return {"lines": [], "message": "There is no log yet. The agent writes one once it runs."}
+        return {"lines": [], "message": "There is no log yet. The satellite writes one once it runs."}
     return {"lines": [CONTROL.sub("", SYSLOG_HEADER.sub("", line)) for line in lines[-LOG_LINES:]], "message": ""}
 
 
 def spng_command(conf):
-    return [PATH_SPNG, "agent", "check", "--json", "--config", conf]
+    return [PATH_SPNG, "satellite", "check", "--json", "--config", conf]
 
 
 def failed(message, hint):
@@ -193,8 +193,8 @@ def main(argv):
         print(output)
         return code
     if action == "stop" and not service_running():
-        # Apply stops a switched-off agent; a stopped agent counts as stopped.
-        print("The agent %s is not running." % SERVICE_NAME)
+        # Apply stops a switched-off satellite; a stopped satellite counts as stopped.
+        print("The satellite %s is not running." % SERVICE_NAME)
         return 0
     if action in ("stop", "status"):
         code, output = service(action)

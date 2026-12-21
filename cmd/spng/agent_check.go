@@ -47,9 +47,9 @@ func skipped(name, why string) checkResult {
 // agentCheck runs the checks an agent needs to work, in a fixed order: configuration, server, token, clock, ping.
 // It changes nothing. Server checks after a failed configuration or an unreachable server are skipped.
 func agentCheck(ctx context.Context, args []string, out io.Writer) int {
-	fs := flag.NewFlagSet("agent check", flag.ContinueOnError)
+	fs := flag.NewFlagSet("satellite check", flag.ContinueOnError)
 	fs.SetOutput(out)
-	configFile := fs.String("config", "", "configuration file of the agent; settings from the environment and the command line win")
+	configFile := fs.String("config", "", "configuration file of the satellite; settings from the environment and the command line win")
 	asJSON := fs.Bool("json", false, "print the result as JSON, for other programs such as the OPNsense plugin")
 	flags, allow := agentFlags(fs)
 	if err := fs.Parse(args); err != nil {
@@ -116,7 +116,7 @@ func serverChecks(ctx context.Context, cfg agent.Config) []checkResult {
 	}
 	results := []checkResult{
 		passed("server", fmt.Sprintf("The server %s answers.", cfg.Server)),
-		passed("token", fmt.Sprintf("The server accepts the token and gives this agent %d checks.", len(jobs.Jobs))),
+		passed("token", fmt.Sprintf("The server accepts the token and gives this satellite %d checks.", len(jobs.Jobs))),
 	}
 	if jobs.MaxClockSkewSeconds <= 0 || jobs.ServerTime.IsZero() {
 		return append(results, skipped("clock", "The server does not tell its clock limit; update the server."))
@@ -126,7 +126,7 @@ func serverChecks(ctx context.Context, cfg agent.Config) []checkResult {
 	if time.Duration(math.Abs(float64(off))) > limit {
 		return append(results, checkResult{Name: "clock",
 			Message: fmt.Sprintf("The clock of this machine is %d s off the clock of the server; the server takes up to %d s.", int(off.Seconds()), jobs.MaxClockSkewSeconds),
-			Hint:    "Set up time synchronisation (NTP) on this machine, or raise the setting agent.max_clock_skew_seconds on the server."})
+			Hint:    "Set up time synchronisation (NTP) on this machine, or raise the setting satellite.max_clock_skew_seconds on the server."})
 	}
 	return append(results, passed("clock", fmt.Sprintf("The clock of this machine is %d s off the server, within %d s.", int(off.Seconds()), jobs.MaxClockSkewSeconds)))
 }
@@ -134,10 +134,10 @@ func serverChecks(ctx context.Context, cfg agent.Config) []checkResult {
 func pingResult(ctx context.Context) checkResult {
 	switch err := pingCheck(ctx); {
 	case err == nil:
-		return passed("ping", "This machine allows the agent to send pings.")
+		return passed("ping", "This machine allows the satellite to send pings.")
 	case errors.Is(err, probe.ErrNoPermission):
 		return checkResult{Name: "ping", Message: "This account may not send pings, so ping checks would leave gaps.",
-			Hint: "Run the agent as root on FreeBSD and OPNsense; on Linux set net.ipv4.ping_group_range or give the program the capability CAP_NET_RAW."}
+			Hint: "Run the satellite as root on FreeBSD and OPNsense; on Linux set net.ipv4.ping_group_range or give the program the capability CAP_NET_RAW."}
 	default:
 		return checkResult{Name: "ping", Message: fmt.Sprintf("The test ping to this machine failed: %v.", err),
 			Hint: "Check that the loopback interface is up and that no firewall rule blocks ICMP on it."}

@@ -441,7 +441,7 @@ func parseSelectionField(raw json.RawMessage) (bool, *store.PathSelection, error
 	}
 	var sel store.PathSelection
 	if err := json.Unmarshal(raw, &sel); err != nil {
-		return false, nil, apperr.New("invalid_selection", "The paths could not be read.", `Send "selection" as {"paths": [1, 2], "groups": [3]}, or null to follow the host and its folders.`)
+		return false, nil, apperr.New("invalid_selection", "The places of the check could not be read.", `Send "selection" as {"paths": [1, 2], "groups": [3]}, or null to follow the host and its folders.`)
 	}
 	return true, &sel, nil
 }

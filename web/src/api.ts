@@ -596,7 +596,7 @@ export const api = {
   purge: (kind: TrashEntry['kind'], id: number) => request<void>('DELETE', `${base}/trash/${kind === 'check' ? 'checks' : 'targets'}/${id}`),
   emptyTrash: () => request<{ removed: number }>('DELETE', `${base}/trash`),
   deletePath: (id: number, confirm = false) => request<void>('DELETE', `${base}/paths/${id}${confirm ? '?confirm=true' : ''}`),
-  /** Measures one ping round from a source address; without an address the server uses the setting paths.test_address. */
+  /** Measures one ping round from a source address; without an address the server uses the setting uplink.test_address. */
   testPath: async (body: { sourceAddress: string; address?: string }) => {
     const r = await request<{ result: CheckTestResult & { address: string } }>('POST', `${base}/paths/test`, body)
     return { ...r.result, rtts: r.result.rtts ?? [] }

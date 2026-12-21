@@ -27,14 +27,16 @@ const agentRequestTimeout = 30 * time.Second
 const agentStopWait = 15 * time.Second
 
 func init() {
-	commands["agent"] = command{summary: "measure from this machine for a Smokeping-ng server (run, install, uninstall, status)", run: agentCommand}
+	commands["satellite"] = command{summary: "measure from this machine for a Smokeping-ng server (run, install, uninstall, status, check)", run: agentCommand}
+	// The satellite was called agent: services, scripts and notes that run `spng agent` keep working.
+	commands["agent"] = command{run: agentCommand, hidden: true}
 }
 
 var agentCommands = map[string]command{
-	"run":       {summary: "run the agent in the foreground (or as the service)", run: agentRun},
-	"install":   {summary: "install the agent as a service of this machine", run: agentInstall},
-	"uninstall": {summary: "remove the service of the agent (program file and configuration stay)", run: agentUninstall},
-	"status":    {summary: "show whether the service of the agent is installed and running", run: agentStatus},
+	"run":       {summary: "run the satellite in the foreground (or as the service)", run: agentRun},
+	"install":   {summary: "install the satellite as a service of this machine", run: agentInstall},
+	"uninstall": {summary: "remove the service of the satellite (program file and configuration stay)", run: agentUninstall},
+	"status":    {summary: "show whether the service of the satellite is installed and running", run: agentStatus},
 	"check":     {summary: "check the server, the token, the clock and pings, without changing anything", run: agentCheck},
 }
 
@@ -45,7 +47,7 @@ func agentCommand(ctx context.Context, args []string, out io.Writer) int {
 	}
 	cmd, ok := agentCommands[args[0]]
 	if !ok {
-		fmt.Fprintf(out, "Unknown command %q. Run one of the commands below.\n", "agent "+args[0])
+		fmt.Fprintf(out, "Unknown command %q. Run one of the commands below.\n", "satellite "+args[0])
 		agentUsage(out)
 		return 2
 	}
@@ -53,7 +55,7 @@ func agentCommand(ctx context.Context, args []string, out io.Writer) int {
 }
 
 func agentUsage(out io.Writer) {
-	fmt.Fprintln(out, "Usage: spng agent <command>")
+	fmt.Fprintln(out, "Usage: spng satellite <command>")
 	names := make([]string, 0, len(agentCommands))
 	for name := range agentCommands {
 		names = append(names, name)
@@ -82,8 +84,8 @@ func agentFlags(fs *flag.FlagSet) (*agent.Config, *string) {
 	var c agent.Config
 	var allow string
 	fs.StringVar(&c.Server, "server", "", "address of the Smokeping-ng server, for example https://spng.example.org")
-	fs.StringVar(&c.Token, "token", "", "token of the agent from the page Agents & paths of the server")
-	fs.StringVar(&allow, "allow", "", "networks this agent may measure, in CIDR notation and separated by commas; empty allows what the server allows")
+	fs.StringVar(&c.Token, "token", "", "token of the satellite from the page Satellites of the server")
+	fs.StringVar(&allow, "allow", "", "networks this satellite may measure, in CIDR notation and separated by commas; empty allows what the server allows")
 	return &c, &allow
 }
 
@@ -107,16 +109,16 @@ func readAgentConfig(path string) (string, error) {
 		return "", nil
 	}
 	if err != nil {
-		return "", fmt.Errorf("The agent configuration %s cannot be read: %v. Check the path and the rights of the file.", path, err)
+		return "", fmt.Errorf("The satellite configuration %s cannot be read: %v. Check the path and the rights of the file.", path, err)
 	}
 	return string(b), nil
 }
 
 func agentRun(ctx context.Context, args []string, out io.Writer) int {
-	fs := flag.NewFlagSet("agent run", flag.ContinueOnError)
+	fs := flag.NewFlagSet("satellite run", flag.ContinueOnError)
 	fs.SetOutput(out)
-	configFile := fs.String("config", "", "configuration file of the agent; settings from the environment and the command line win")
-	serviceName := fs.String("service-name", svc.DefaultAgentName, "name the service manager knows this program by; set by spng agent install")
+	configFile := fs.String("config", "", "configuration file of the satellite; settings from the environment and the command line win")
+	serviceName := fs.String("service-name", svc.DefaultAgentName, "name the service manager knows this program by; set by spng satellite install")
 	flags, allow := agentFlags(fs)
 	if err := fs.Parse(args); err != nil {
 		return 2
@@ -128,7 +130,7 @@ func agentRun(ctx context.Context, args []string, out io.Writer) int {
 	}
 	cfg, err := agent.Parse(text, os.Getenv, withAllow(*flags, *allow))
 	if err != nil {
-		fmt.Fprintln(out, "The agent could not start:", err)
+		fmt.Fprintln(out, "The satellite could not start:", err)
 		return 1
 	}
 	if svc.UnderServiceManager() {
@@ -140,11 +142,11 @@ func agentRun(ctx context.Context, args []string, out io.Writer) int {
 func runAgent(ctx context.Context, cfg agent.Config, out io.Writer) int {
 	local, err := agent.LocalGuard(cfg.Allow)
 	if err != nil {
-		fmt.Fprintln(out, "The agent could not start:", err)
+		fmt.Fprintln(out, "The satellite could not start:", err)
 		return 1
 	}
 	if err := pingCheck(ctx); errors.Is(err, probe.ErrNoPermission) {
-		slog.Warn("This agent may not send pings, so its ping checks leave gaps.", "problem", err.Error())
+		slog.Warn("This satellite may not send pings, so its ping checks leave gaps.", "problem", err.Error())
 	}
 	icmp := probe.NewICMP()
 	if c, ok := icmp.(io.Closer); ok {
@@ -156,9 +158,9 @@ func runAgent(ctx context.Context, cfg agent.Config, out io.Writer) int {
 	if cfg.Status != "" {
 		runner.SetStatusFile(cfg.Status)
 	}
-	slog.Info("The Smokeping-ng agent is running", "version", version, "server", cfg.Server)
+	slog.Info("The Smokeping-ng satellite is running", "version", version, "server", cfg.Server)
 	if err := runner.Run(ctx); err != nil {
-		slog.Error("The agent stopped because of a problem", "problem", err.Error())
+		slog.Error("The satellite stopped because of a problem", "problem", err.Error())
 		return 1
 	}
 	return 0
@@ -170,13 +172,13 @@ func agentOptionFlags(fs *flag.FlagSet) *svc.Options {
 	o := svc.DefaultAgentOptions(goos, exe, "")
 	fs.StringVar(&o.Name, "name", o.Name, "name of the service")
 	fs.StringVar(&o.BinDir, "bin-dir", o.BinDir, "folder the program file is copied to")
-	fs.StringVar(&o.ConfigPath, "config", o.ConfigPath, "configuration file of the agent (holds the token)")
+	fs.StringVar(&o.ConfigPath, "config", o.ConfigPath, "configuration file of the satellite (holds the token)")
 	fs.StringVar(&o.User, "user", o.User, "account the service runs as; empty uses the system account")
 	return &o
 }
 
 func agentInstall(ctx context.Context, args []string, out io.Writer) int {
-	fs := flag.NewFlagSet("agent install", flag.ContinueOnError)
+	fs := flag.NewFlagSet("satellite install", flag.ContinueOnError)
 	fs.SetOutput(out)
 	yes := fs.Bool("yes", false, "do not ask for confirmation")
 	dry := fs.Bool("dry-run", false, "only show what would be done")
@@ -191,10 +193,10 @@ func agentInstall(ctx context.Context, args []string, out io.Writer) int {
 		return 1
 	}
 	if _, err := agent.NewClient(cfg, version, agentRequestTimeout).Jobs(ctx); err != nil {
-		fmt.Fprintln(out, "The agent was not installed:", err)
+		fmt.Fprintln(out, "The satellite was not installed:", err)
 		return 1
 	}
-	fmt.Fprintf(out, "The server accepts the token of this agent (%s).\n", cfg.Server)
+	fmt.Fprintf(out, "The server accepts the token of this satellite (%s).\n", cfg.Server)
 	switch err := pingCheck(ctx); {
 	case err == nil:
 		fmt.Fprintln(out, "Pings: this machine allows them.")
@@ -233,12 +235,12 @@ func agentInstall(ctx context.Context, args []string, out io.Writer) int {
 		fmt.Fprintln(out, err)
 		return 1
 	}
-	fmt.Fprintln(out, "\nThe agent is installed and running. Its path on the page Agents & paths of the server shows its last contact.")
+	fmt.Fprintln(out, "\nThe satellite is installed and running. Its card on the page Satellites of the server shows its last contact.")
 	return 0
 }
 
 func agentUninstall(_ context.Context, args []string, out io.Writer) int {
-	fs := flag.NewFlagSet("agent uninstall", flag.ContinueOnError)
+	fs := flag.NewFlagSet("satellite uninstall", flag.ContinueOnError)
 	fs.SetOutput(out)
 	yes := fs.Bool("yes", false, "do not ask for confirmation")
 	dry := fs.Bool("dry-run", false, "only show what would be done")
@@ -270,7 +272,7 @@ func agentUninstall(_ context.Context, args []string, out io.Writer) int {
 }
 
 func agentStatus(_ context.Context, args []string, out io.Writer) int {
-	fs := flag.NewFlagSet("agent status", flag.ContinueOnError)
+	fs := flag.NewFlagSet("satellite status", flag.ContinueOnError)
 	fs.SetOutput(out)
 	o := agentOptionFlags(fs)
 	if err := fs.Parse(args); err != nil {

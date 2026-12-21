@@ -56,7 +56,7 @@ nav:
       - Ping settings: ping-settings.md
       - Folders: folders.md
       - Trash: trash.md
-      - Paths: paths.md
+      - Places: places.md
       - Path trace: traceroute.md
   - Read:
       - The smoke graph: graph.md
@@ -64,9 +64,9 @@ nav:
   - Alerts:
       - Alarms: alerts.md
       - Notifications: notifications.md
-  - Agents:
-      - Agents: agents.md
-      - Agent on OPNsense: opnsense.md
+  - Satellites:
+      - Satellites: satellites.md
+      - Satellite on OPNsense: opnsense.md
   - Interfaces:
       - REST API: api.md
   - Coming from SmokePing:

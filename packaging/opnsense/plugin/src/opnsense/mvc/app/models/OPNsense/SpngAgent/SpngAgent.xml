@@ -1,7 +1,7 @@
 <model>
     <mount>//OPNsense/SpngAgent</mount>
     <version>1.0.0</version>
-    <description>Smokeping-ng agent: measures from this firewall for a Smokeping-ng server</description>
+    <description>Smokeping-ng satellite: measures from this firewall for a Smokeping-ng server</description>
     <items>
         <general>
             <enabled type="BooleanField">
@@ -15,7 +15,7 @@
             <token type="TextField">
                 <Required>N</Required>
                 <Mask>/^(spng_[A-Za-z0-9_-]{16,})?$/</Mask>
-                <ValidationMessage>The token starts with spng_. Copy it from the page Agents &amp; paths of your server.</ValidationMessage>
+                <ValidationMessage>The token starts with spng_. Copy it from the page Satellites of your server.</ValidationMessage>
             </token>
             <allow type="NetworkField">
                 <Required>N</Required>

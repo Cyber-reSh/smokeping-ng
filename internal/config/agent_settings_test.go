@@ -10,11 +10,11 @@ func TestAgentSettingsHaveBounds(t *testing.T) {
 		key, low, high, ok string
 		max                string
 	}{
-		{"agent.offline_after_seconds", "59", "3601", "60", "3600"},
-		{"agent.poll_seconds", "4", "301", "5", "300"},
-		{"agent.push_seconds", "0", "301", "1", "300"},
-		{"agent.buffer_hours", "-1", "169", "0", "168"},
-		{"agent.max_clock_skew_seconds", "4", "601", "5", "600"},
+		{"satellite.offline_after_seconds", "59", "3601", "60", "3600"},
+		{"satellite.poll_seconds", "4", "301", "5", "300"},
+		{"satellite.push_seconds", "0", "301", "1", "300"},
+		{"satellite.buffer_hours", "-1", "169", "0", "168"},
+		{"satellite.max_clock_skew_seconds", "4", "601", "5", "600"},
 	}
 	for _, c := range cases {
 		if err := Validate(c.key, c.high); err == nil || !strings.Contains(err.Error(), c.max) {
@@ -27,7 +27,7 @@ func TestAgentSettingsHaveBounds(t *testing.T) {
 			t.Errorf("%s=%s: %v, want accepted", c.key, c.ok, err)
 		}
 	}
-	for key, def := range map[string]string{"agent.offline_after_seconds": "180", "agent.poll_seconds": "15", "agent.push_seconds": "10", "agent.buffer_hours": "24", "agent.max_clock_skew_seconds": "30"} {
+	for key, def := range map[string]string{"satellite.offline_after_seconds": "180", "satellite.poll_seconds": "15", "satellite.push_seconds": "10", "satellite.buffer_hours": "24", "satellite.max_clock_skew_seconds": "30"} {
 		if s, ok := Lookup(key); !ok || s.Default != def || s.Help == "" {
 			t.Errorf("%s: %+v, want default %s with help", key, s, def)
 		}
@@ -36,8 +36,8 @@ func TestAgentSettingsHaveBounds(t *testing.T) {
 
 func TestAgentSetupSettingsStayOneShellWord(t *testing.T) {
 	for key, bad := range map[string][]string{
-		"agent.download_url": {"", "ftp://example.org/spng", "https://example.org/a b", "https://example.org/$(id)", "https://example.org/a;rm"},
-		"agent.image":        {"", "ghcr.io/x/spng:1.0", "ghcr.io/x/spng image", "img`id`"},
+		"satellite.download_url": {"", "ftp://example.org/spng", "https://example.org/a b", "https://example.org/$(id)", "https://example.org/a;rm"},
+		"satellite.image":        {"", "ghcr.io/x/spng:1.0", "ghcr.io/x/spng image", "img`id`"},
 	} {
 		for _, value := range bad {
 			if err := Validate(key, value); err == nil {
@@ -46,8 +46,8 @@ func TestAgentSetupSettingsStayOneShellWord(t *testing.T) {
 		}
 	}
 	for key, good := range map[string]string{
-		"agent.download_url": "http://mirror.example.org:8000/spng/{version}/spng_{os}_{arch}.{format}",
-		"agent.image":        "registry.example.org:5000/tools/spng",
+		"satellite.download_url": "http://mirror.example.org:8000/spng/{version}/spng_{os}_{arch}.{format}",
+		"satellite.image":        "registry.example.org:5000/tools/spng",
 	} {
 		if err := Validate(key, good); err != nil {
 			t.Errorf("%s=%q: %v, want accepted", key, good, err)

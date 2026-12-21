@@ -29,7 +29,7 @@ func fakeAgentServerAt(t *testing.T, skew time.Duration) *httptest.Server {
 		w.Header().Set("Content-Type", "application/json")
 		if r.Header.Get("Authorization") != "Bearer spng_good" {
 			w.WriteHeader(http.StatusUnauthorized)
-			_, _ = w.Write([]byte(`{"error":{"code":"agent_unauthorized","message":"The token of this agent is not valid.","hint":"Issue a new token."}}`))
+			_, _ = w.Write([]byte(`{"error":{"code":"agent_unauthorized","message":"The token of this satellite is not valid.","hint":"Issue a new token."}}`))
 			return
 		}
 		_, _ = fmt.Fprintf(w, `{"jobs":[],"traces":[],"allowedNetworks":[],"pollSeconds":15,"pushSeconds":10,"bufferHours":24,"serverTime":%q,"maxClockSkewSeconds":30}`,
@@ -70,7 +70,7 @@ func TestAgentInstallWritesTheConfigurationAndStartsTheService(t *testing.T) {
 		t.Fatalf("exit %d: %s", code, out.String())
 	}
 	joined := strings.Join(rec.calls, "|")
-	for _, want := range []string{"write " + conf, "chown " + conf, "service install spng-agent", "service start spng-agent"} {
+	for _, want := range []string{"write " + conf, "chown " + conf, "service install spng-satellite", "service start spng-satellite"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("calls %v, want %q", rec.calls, want)
 		}

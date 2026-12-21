@@ -120,7 +120,7 @@ export function CompareGraph({ series, from, to, logScale, rangeText, onToggle, 
           <caption class="sr-only">{t('Hosts in this comparison')}</caption>
           <thead class="bg-muted/60 text-xs text-muted-foreground">
             <tr>
-              <th scope="col" class="px-4 py-2 text-left font-medium">{paths ? t('Path') : t('Host')}</th>
+              <th scope="col" class="px-4 py-2 text-left font-medium">{paths ? t('Measured from') : t('Host')}</th>
               <th scope="col" class="px-3 py-2 text-right font-medium">{t('average')}</th>
               <th scope="col" class="px-3 py-2 text-right font-medium">{t('highest')}</th>
               <th scope="col" class="px-3 py-2 text-right font-medium">{t('lowest')}</th>
@@ -163,7 +163,7 @@ export function CompareGraph({ series, from, to, logScale, rangeText, onToggle, 
     <p class="mt-3 flex flex-wrap items-start gap-x-3 gap-y-1 text-xs text-muted-foreground">
       <span class="max-w-prose">
         {paths
-          ? (alone ? t('The grey smoke around the line shows how widely the rounds of this path scatter. Switch another path on in the table to compare again.') : t('The lines show the median round trip time of every path. A short mark in the lowest lane of the graph is a round with lost packets, a hollow ring on a line the same.') + ' ' + t('Switch all paths but one off in the table to see its smoke.'))
+          ? (alone ? t('The grey smoke around the line shows how widely the rounds of this place scatter. Switch another place on in the table to compare again.') : t('The lines show the median round trip time of every place. A short mark in the lowest lane of the graph is a round with lost packets, a hollow ring on a line the same.') + ' ' + t('Switch all places but one off in the table to see its smoke.'))
           : t('The lines show the median round trip time of every host. A short mark in the lowest lane of the graph is a round with lost packets, a hollow ring on a line the same.')}
         {onZoom ? ' ' + t('Drag across the graph to zoom in. Ctrl and the mouse wheel zoom around the pointer; with the graph selected the arrow keys move it, plus and minus zoom, 0 resets.') : ''}
       </span>

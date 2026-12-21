@@ -198,7 +198,7 @@ func (s *OSSystem) ServiceStatus(o Options) (string, error) {
 
 func displayName(o Options) string {
 	if o.Agent {
-		return "Smokeping-ng agent"
+		return "Smokeping-ng satellite"
 	}
 	return "Smokeping-ng"
 }

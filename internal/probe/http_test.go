@@ -104,7 +104,7 @@ func TestHTTPPostSendsBodyAndHeaders(t *testing.T) {
 		t.Fatalf("result = %+v", res)
 	}
 	if gotMethod != "POST" || gotBody != `{"a":1}` || gotToken != "abc" || gotAgent != "spng-test" {
-		t.Errorf("server saw method %q body %q token %q agent %q", gotMethod, gotBody, gotToken, gotAgent)
+		t.Errorf("server saw method %q body %q token %q satellite %q", gotMethod, gotBody, gotToken, gotAgent)
 	}
 }
 

@@ -78,7 +78,7 @@ func Registry() []Setting {
 		},
 		{
 			Key: "check.max_checks", Default: "10000", Kind: KindInt, Min: bound(0), Max: bound(1000000),
-			Help: "Most checks that can be added in all, on hosts and folders. Rows for paths and the copies a folder hands to its hosts do not count. 0 switches the limit off.",
+			Help: "Most checks that can be added in all, on hosts and folders. Rows for places and the copies a folder hands to its hosts do not count. 0 switches the limit off.",
 		},
 		{
 			Key: "check.max_checks_per_address", Default: "50", Kind: KindInt, Min: bound(0), Max: bound(100000),
@@ -337,44 +337,44 @@ func Registry() []Setting {
 			Help: "How many entries of the alarm history the alarms page and the API show at once.",
 		},
 		{
-			Key: "alerts.path_settle_seconds", Default: "60", Kind: KindInt, Unit: "s", Min: bound(0), Max: bound(600),
-			Help: "How long a started or ended alarm waits for the other paths of its check, so that one message names every path.",
+			Key: "alerts.place_settle_seconds", Default: "60", Kind: KindInt, Unit: "s", Min: bound(0), Max: bound(600),
+			Help: "How long a started or ended alarm waits for the other places of its check, so that one message names every place.",
 		},
 		{
-			Key: "agent.offline_after_seconds", Default: "180", Kind: KindInt, Unit: "s", Min: bound(60), Max: bound(3600),
-			Help: "How long an agent may stay silent before Smokeping-ng sends one message that its path is offline.",
+			Key: "satellite.offline_after_seconds", Default: "180", Kind: KindInt, Unit: "s", Min: bound(60), Max: bound(3600),
+			Help: "How long a satellite may stay silent before Smokeping-ng sends one message that it is offline.",
 		},
 		{
-			Key: "agent.poll_seconds", Default: "15", Kind: KindInt, Unit: "s", Min: bound(5), Max: bound(300),
-			Help: "How often an agent asks the server for its checks. Changes reach the agent at its next question.",
+			Key: "satellite.poll_seconds", Default: "15", Kind: KindInt, Unit: "s", Min: bound(5), Max: bound(300),
+			Help: "How often a satellite asks the server for its checks. Changes reach the satellite at its next question.",
 		},
 		{
-			Key: "agent.push_seconds", Default: "10", Kind: KindInt, Unit: "s", Min: bound(1), Max: bound(300),
-			Help: "How often an agent delivers the rounds it measured.",
+			Key: "satellite.push_seconds", Default: "10", Kind: KindInt, Unit: "s", Min: bound(1), Max: bound(300),
+			Help: "How often a satellite delivers the rounds it measured.",
 		},
 		{
-			Key: "agent.buffer_hours", Default: "24", Kind: KindInt, Unit: "h", Min: bound(0), Max: bound(168),
-			Help: "How long an agent keeps rounds it could not deliver, for example while the server is down. Older rounds are dropped; 0 keeps none.",
+			Key: "satellite.buffer_hours", Default: "24", Kind: KindInt, Unit: "h", Min: bound(0), Max: bound(168),
+			Help: "How long a satellite keeps rounds it could not deliver, for example while the server is down. Older rounds are dropped; 0 keeps none.",
 		},
 		{
-			Key: "agent.max_clock_skew_seconds", Default: "30", Kind: KindInt, Unit: "s", Min: bound(5), Max: bound(600),
-			Help: "How far the clock of an agent may differ from the server. Rounds of an agent beyond it are refused, and its path shows why.",
+			Key: "satellite.max_clock_skew_seconds", Default: "30", Kind: KindInt, Unit: "s", Min: bound(5), Max: bound(600),
+			Help: "How far the clock of a satellite may differ from the server. Rounds of a satellite beyond it are refused, and the page Satellites shows why.",
 		},
 		{
-			Key: "agent.max_problem_characters", Default: "500", Kind: KindInt, Min: bound(100), Max: bound(4000),
-			Help: "Characters the server keeps of the reason an agent gives for a lost or missing round; the rest is cut off.",
+			Key: "satellite.max_problem_characters", Default: "500", Kind: KindInt, Min: bound(100), Max: bound(4000),
+			Help: "Characters the server keeps of the reason a satellite gives for a lost or missing round; the rest is cut off.",
 		},
 		{
-			Key: "agent.download_url", Default: "https://github.com/brightcolor/spng/releases/download/v{version}/spng_{version}_{os}_{arch}.{format}", Kind: KindString, rule: ruleDownloadURL,
-			Help: "Where the setup commands of an agent download the program from. {version}, {os}, {arch} and {format} are filled in. Change it to serve the files from your own mirror.",
+			Key: "satellite.download_url", Default: "https://github.com/brightcolor/spng/releases/download/v{version}/spng_{version}_{os}_{arch}.{format}", Kind: KindString, rule: ruleDownloadURL,
+			Help: "Where the setup commands of a satellite download the program from. {version}, {os}, {arch} and {format} are filled in. Change it to serve the files from your own mirror.",
 		},
 		{
-			Key: "agent.image", Default: "ghcr.io/brightcolor/spng", Kind: KindString, rule: ruleImageName,
-			Help: "The container image the setup command of an agent names, without the version tag.",
+			Key: "satellite.image", Default: "ghcr.io/brightcolor/spng", Kind: KindString, rule: ruleImageName,
+			Help: "The container image the setup command of a satellite names, without the version tag.",
 		},
 		{
-			Key: "paths.test_address", Default: "1.1.1.1", Kind: KindString, rule: ruleHostOrIP,
-			Help: "The address the test button of a path measures when no other is given.",
+			Key: "uplink.test_address", Default: "1.1.1.1", Kind: KindString, rule: ruleHostOrIP,
+			Help: "The address the test button of an uplink measures when no other is given.",
 		},
 		{
 			Key: "trace.enabled", Default: "on", Kind: KindString, Options: []string{"on", "off"},
@@ -498,7 +498,7 @@ func Registry() []Setting {
 		},
 		{
 			Key: "retention.late_rounds_minutes", Default: "60", Kind: KindInt, Unit: "min", Min: bound(0), Max: bound(10080),
-			Help: "Rounds that arrive up to this long after their time are still counted in the condensed values, for example from an agent that was cut off. 0 condenses every bucket once.",
+			Help: "Rounds that arrive up to this long after their time are still counted in the condensed values, for example from a satellite that was cut off. 0 condenses every bucket once.",
 		},
 		{
 			Key: "trash.keep_days", Default: "0", Kind: KindInt, Unit: "d", Min: bound(0), Max: bound(3650),
@@ -638,7 +638,7 @@ func Registry() []Setting {
 		},
 		{
 			Key: "api.max_tests_per_minute", Default: "30", Kind: KindInt, Min: bound(0), Max: bound(10000),
-			Help: "Most test rounds, traces, port searches, path tests and test notifications one account may start per minute. They send traffic at once, so the limit keeps a stolen session from using this machine against others. 0 switches the limit off.",
+			Help: "Most test rounds, traces, port searches, uplink tests and test notifications one account may start per minute. They send traffic at once, so the limit keeps a stolen session from using this machine against others. 0 switches the limit off.",
 		},
 		{
 			Key: "session.cookie_name", Default: "spng_session", Kind: KindString, rule: ruleCookieName,

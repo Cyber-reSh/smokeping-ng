@@ -22,7 +22,7 @@ import { Menu } from '../ui/Menu'
 import { Page, PageHeader, SectionTitle } from '../ui/Page'
 import { linkClick, navigate } from '../router'
 import { CloneHost } from '../components/CloneHost'
-import { TargetPaths } from '../components/TargetPaths'
+import { TargetPlaces } from '../components/TargetPlaces'
 import { FolderCard, HostTiles, folderSummary } from '../components/Overview'
 import { FolderGlyph, StateBadge, toneOf } from '../components/Tree'
 import { detailOf, hostLabel, summarize } from '../status'
@@ -152,7 +152,7 @@ function FolderView({ target }: { target: Target }) {
         <h2 class="font-semibold">{t('Checks for every host in this folder')}</h2>
         <p class="mt-1 text-muted-foreground">{t('Every host in this folder and its subfolders measures these checks with its own address. A host keeps its own check of the same kind and name.')}</p>
         <div class="mt-4"><Checks target={target} selectedId={undefined} from={0} to={0} onSelect={() => undefined} /></div>
-        <TargetPaths target={target} />
+        <TargetPlaces target={target} />
       </section>
     </Page>
   )
@@ -253,7 +253,9 @@ function HostView({ target }: { target: Target }) {
   }, [target.id, bounds, rowKey])
 
   // A link to one trace, as in a notification, opens the traces.
-  const tab = HOST_TABS.find((x) => x === gv.params.get('tab')) ?? (gv.params.get('trace') ? 'traces' : 'graph')
+  // the tab was called paths before it was named Measured from; old links keep working
+  const tabParam = gv.params.get('tab') === 'paths' ? 'places' : gv.params.get('tab')
+  const tab = HOST_TABS.find((x) => x === tabParam) ?? (gv.params.get('trace') ? 'traces' : 'graph')
   // A tab other than the graph sits in the address with the view, so a link opens the same tab.
   const openTab = (id: string) => {
     const q = new URLSearchParams(location.search)
@@ -289,14 +291,14 @@ function HostView({ target }: { target: Target }) {
         </label>
       )}
       {measured.length > 1 && picked && (
-        <a class={buttonClass('outline', 'sm')} href={`${here}?check=${check?.id ?? ''}`} onClick={linkClick}>{t('All paths')}</a>
+        <a class={buttonClass('outline', 'sm')} href={`${here}?check=${check?.id ?? ''}`} onClick={linkClick}>{t('All places')}</a>
       )}
     </GraphToolbar>
   )
   const tabs = [
     { id: 'graph', label: t('Graph') },
     { id: 'checks', label: t('Checks'), count: hostChecks.length },
-    { id: 'paths', label: t('Paths') },
+    { id: 'places', label: t('Measured from') },
     { id: 'traces', label: t('Traces') },
   ]
   return (
@@ -322,7 +324,7 @@ function HostView({ target }: { target: Target }) {
               onZoom={(from, to) => show({ from, to })} onZoomBy={gv.zoomBy} onPan={gv.pan} onReset={gv.reset} />
           ) : <SmokeGraph
             toolbar={toolbar}
-            title={[target.name, check && check.kind !== 'icmp' ? labelOf(check) : '', measured.length > 1 && picked ? t('via {path}', { path: picked.name }) : ''].filter(Boolean).join(' ')}
+            title={[target.name, check && check.kind !== 'icmp' ? labelOf(check) : '', measured.length > 1 && picked ? t('via {place}', { place: picked.name }) : ''].filter(Boolean).join(' ')}
             rangeText={heading}
             points={data?.points ?? []}
             from={bounds.from}
@@ -339,10 +341,10 @@ function HostView({ target }: { target: Target }) {
           />}
         </>}
         {tab === 'checks' && <Checks target={target} selectedId={check?.id} from={bounds.from} to={bounds.to} onSelect={(id) => gv.show(gv.view, { extra: { check: String(id) } })} />}
-        {tab === 'paths' && <TargetPaths framed target={target} empty={
+        {tab === 'places' && <TargetPlaces framed target={target} empty={
           <Empty title={t('This host is measured from the server only.')}
-            body={t('Add an agent or another path on the page Agents & paths to measure it from a second place as well.')}
-            action={<a class={buttonClass('outline')} href="/agents" onClick={linkClick}>{t('Open agents & paths')}</a>} />
+            body={t('Add a satellite or an uplink on the page Satellites to measure it from a second place as well.')}
+            action={<a class={buttonClass('outline')} href="/satellites" onClick={linkClick}>{t('Open satellites')}</a>} />
         } />}
         {tab === 'traces' && <Traces targetId={target.id} />}
       </div>
@@ -350,4 +352,4 @@ function HostView({ target }: { target: Target }) {
   )
 }
 
-const HOST_TABS = ['graph', 'checks', 'paths', 'traces'] as const
+const HOST_TABS = ['graph', 'checks', 'places', 'traces'] as const

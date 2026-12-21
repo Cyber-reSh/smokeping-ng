@@ -19,4 +19,4 @@ With two-step sign-in the first request answers `totp_required`; send it again w
 - `POST`, `PUT` and `PATCH` need `Content-Type: application/json`, also without a body. The upload of an RRD file
   uses `application/octet-stream`.
 - An error carries `error.code`, `error.message` and `error.hint`: what happened and what to do.
-- Agents sign in with their own token (`Authorization: Bearer ...`) and use only the `/api/v1/agent/` paths.
+- Satellites sign in with their own token (`Authorization: Bearer ...`) and use only the `/api/v1/agent/` paths.

@@ -11,7 +11,7 @@ const office = { id: 3, name: 'Office', kind: 'agent', sourceAddress: '', usage:
 const setup = {
   server: 'https://spng.example.org',
   install: 'sudo spng agent install --server https://spng.example.org --token spng_secret',
-  docker: 'docker run … -e SPNG_AGENT_TOKEN=spng_secret … agent run',
+  docker: 'docker run … -e SPNG_AGENT_TOKEN=spng_secret … satellite run',
   downloads: [
     { os: 'linux', arch: 'amd64', command: 'curl -fLO https://example.org/linux_amd64.tar.gz … --token spng_secret' },
     { os: 'linux', arch: 'arm64', command: 'curl -fLO https://example.org/linux_arm64.tar.gz … --token spng_secret' },
@@ -35,7 +35,7 @@ function serveAgents(paths: Array<Record<string, unknown>>, answer?: (c: Call) =
   })
 }
 
-beforeEach(() => prepare('/agents'))
+beforeEach(() => prepare('/satellites'))
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
@@ -43,19 +43,19 @@ afterEach(() => {
   history.pushState(null, '', '/')
 })
 
-describe('agents on the page Agents & paths', () => {
-  it('adds an agent and shows the commands for the system of the other machine', async () => {
+describe('satellites on the page Satellites', () => {
+  it('adds a satellite and shows the commands for the system of the other machine', async () => {
     const paths: Array<Record<string, unknown>> = [server]
     const calls = serveAgents(paths, (c) => {
       if (c.method === 'POST' && /\/api\/v1\/paths$/.test(c.url)) paths.push({ id: 4, kind: 'agent', name: 'Office', sourceAddress: '', usage: 0, hasToken: true })
       return undefined
     })
     render(<App />)
-    fireEvent.click((await screen.findAllByRole('button', { name: 'Add agent' }))[0]!)
-    const form = await screen.findByRole('form', { name: 'Add agent' })
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Add satellite' }))[0]!)
+    const form = await screen.findByRole('form', { name: 'Add satellite' })
     fireEvent.input(within(form).getByLabelText('Name'), { target: { value: 'Office' } })
-    fireEvent.click(within(form).getByRole('button', { name: 'Add agent' }))
-    const panel = await screen.findByRole('region', { name: 'Set up the agent Office' })
+    fireEvent.click(within(form).getByRole('button', { name: 'Add satellite' }))
+    const panel = await screen.findByRole('region', { name: 'Set up the satellite Office' })
     expect(calls.find((c) => c.method === 'POST' && c.url.endsWith('/api/v1/paths'))?.body).toEqual({ name: 'Office', kind: 'agent' })
     expect(panel.textContent).toContain('shown only now')
     expect(panel.textContent).toContain(setup.downloads[0]!.command)
@@ -83,7 +83,7 @@ describe('agents on the page Agents & paths', () => {
     expect(card.textContent).toContain('Waiting for the first contact.')
   })
 
-  it('ticks a folder or host for a connected agent that measures nothing yet', async () => {
+  it('ticks a folder or host for a connected satellite that measures nothing yet', async () => {
     const calls = serveAgents([server, { ...office, usage: 0 }], (c) => (c.method === 'PATCH' && /\/api\/v1\/targets\/2$/.test(c.url) ? json({ target: {} }) : undefined))
     render(<App />)
     const card = await screen.findByRole('listitem', { name: 'Office' })
@@ -96,34 +96,34 @@ describe('agents on the page Agents & paths', () => {
     expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ selection: { paths: [1, 3], groups: [] } })
   })
 
-  it('keeps /paths working as the old address of the page', async () => {
+  it('keeps /paths and /agents working as the old addresses of the page', async () => {
     history.pushState(null, '', '/paths')
     serveAgents([server, office])
     render(<App />)
     await screen.findByRole('listitem', { name: 'Office' })
-    await waitFor(() => expect(location.pathname).toBe('/agents'))
+    await waitFor(() => expect(location.pathname).toBe('/satellites'))
   })
 
-  it('shows the contact, version and problem of an agent', async () => {
-    serveAgents([server, { ...office, offline: true, agentProblem: 'The clock of the agent Office is off by 40s.' }])
+  it('shows the contact, version and problem of a satellite', async () => {
+    serveAgents([server, { ...office, offline: true, agentProblem: 'The clock of the satellite Office is off by 40s.' }])
     render(<App />)
     const row = await screen.findByRole('listitem', { name: 'Office' })
     expect(row.textContent).toContain('Offline')
     expect(row.textContent).toContain('Version 0.16.0')
-    expect(row.textContent).toContain('The clock of the agent Office is off by 40s.')
+    expect(row.textContent).toContain('The clock of the satellite Office is off by 40s.')
     expect(row.textContent).toContain(`Last contact ${new Date(seen).toLocaleString()}`)
   })
 
-  it('says when an agent has no token or never called in', async () => {
+  it('says when a satellite has no token or never called in', async () => {
     serveAgents([server, { ...office, hasToken: false, lastSeen: undefined }, { ...office, id: 5, name: 'Lab', lastSeen: undefined }])
     render(<App />)
-    expect((await screen.findByRole('listitem', { name: 'Office' })).textContent).toContain('No token: no agent can measure this path.')
+    expect((await screen.findByRole('listitem', { name: 'Office' })).textContent).toContain('No token: no satellite can measure this place.')
     const lab = screen.getByRole('listitem', { name: 'Lab' })
     expect(lab.textContent).toContain('Not connected yet')
-    expect(lab.textContent).toContain('spng agent check')
+    expect(lab.textContent).toContain('spng satellite check')
   })
 
-  it('switches checks with credentials on for an agent', async () => {
+  it('switches checks with credentials on for a satellite', async () => {
     const calls = serveAgents([server, office])
     render(<App />)
     const row = await screen.findByRole('listitem', { name: 'Office' })
@@ -139,7 +139,7 @@ describe('agents on the page Agents & paths', () => {
     await pick('More actions for Office', 'Issue a new token')
     expect((await screen.findByRole('dialog')).textContent).toContain('stops working')
     await answer(true)
-    expect((await screen.findByRole('region', { name: 'Set up the agent Office' })).textContent).toContain('spng_secret')
+    expect((await screen.findByRole('region', { name: 'Set up the satellite Office' })).textContent).toContain('spng_secret')
     await pick('More actions for Office', 'Revoke token')
     await answer(true)
     await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.url.endsWith('/paths/3/token'))).toBe(true))

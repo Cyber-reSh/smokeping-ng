@@ -1,7 +1,7 @@
 <?php
 
 /*
- * Smokeping-ng agent: control the service, read its state and its log, test the connection.
+ * Smokeping-ng satellite: control the service, read its state and its log, test the connection.
  * The work as root is done by scripts/spngagent/agent.py through configd.
  * SPDX-License-Identifier: AGPL-3.0-only
  */
@@ -32,7 +32,7 @@ class ServiceController extends ApiMutableServiceControllerBase
     {
         return $this->fromScript(
             (new Backend())->configdRun('spngagent info'),
-            'The state of the Smokeping-ng agent cannot be read.'
+            'The state of the Smokeping-ng satellite cannot be read.'
         );
     }
 
@@ -40,7 +40,7 @@ class ServiceController extends ApiMutableServiceControllerBase
     {
         return $this->fromScript(
             (new Backend())->configdRun('spngagent log'),
-            'The log of the Smokeping-ng agent cannot be read.'
+            'The log of the Smokeping-ng satellite cannot be read.'
         );
     }
 

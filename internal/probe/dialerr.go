@@ -44,7 +44,7 @@ func CheckSourceAddress(source string) error {
 		}
 	}
 	return apperr.New("source_address_unusable", fmt.Sprintf("The source address %s does not belong to this machine.", source),
-		"Clear the source address of the path, the check or the setting, or enter an address of this machine. A Docker container with bridge networking does not own the address of its host.")
+		"Clear the source address of the place, the check or the setting, or enter an address of this machine. A Docker container with bridge networking does not own the address of its host.")
 }
 
 // describeDialError says in words why a connection was not made.

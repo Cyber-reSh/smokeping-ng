@@ -43,9 +43,9 @@ func stayWithServer(next *http.Request, via []*http.Request) error {
 	from := via[0].URL
 	if !probe.SameOrigin(from, next.URL) || len(via) >= maxRedirects {
 		return apperr.New("server_redirected",
-			fmt.Sprintf("The server %s://%s sends the agent on with a redirect to %s://%s. The agent does not follow, so its token stays with the configured server.",
+			fmt.Sprintf("The server %s://%s sends the satellite on with a redirect to %s://%s. The satellite does not follow, so its token stays with the configured server.",
 				from.Scheme, from.Host, next.URL.Scheme, next.URL.Host),
-			"Enter the final address as the server of the agent (--server or "+EnvServer+"), or correct the reverse proxy in front of Smokeping-ng.")
+			"Enter the final address as the server of the satellite (--server or "+EnvServer+"), or correct the reverse proxy in front of Smokeping-ng.")
 	}
 	return nil
 }
@@ -79,7 +79,7 @@ func (c *Client) do(ctx context.Context, method, path string, body, out any) err
 			return refused
 		}
 		return apperr.New("server_unreachable", fmt.Sprintf("The server %s cannot be reached: %v.", c.base, err),
-			"Check the address, the network and the firewall of this machine; the agent keeps trying.")
+			"Check the address, the network and the firewall of this machine; the satellite keeps trying.")
 	}
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
@@ -91,12 +91,12 @@ func (c *Client) do(ctx context.Context, method, path string, body, out any) err
 			return e.Error
 		}
 		return apperr.New("server_error", fmt.Sprintf("The server %s answered with status %d and no readable reason.", c.base, resp.StatusCode),
-			"Check that the address leads to Smokeping-ng and not to another site; the agent keeps trying.")
+			"Check that the address leads to Smokeping-ng and not to another site; the satellite keeps trying.")
 	}
 	if out != nil {
 		if err := json.Unmarshal(raw, out); err != nil {
 			return apperr.New("server_error", fmt.Sprintf("The answer of the server %s cannot be read.", c.base),
-				"Check that the address leads to Smokeping-ng and that the server and the agent have the same version.")
+				"Check that the address leads to Smokeping-ng and that the server and the satellite have the same version.")
 		}
 	}
 	return nil

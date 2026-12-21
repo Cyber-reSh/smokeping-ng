@@ -255,10 +255,10 @@ func TestSystemdScriptCarriesHardeningAndTheDataDir(t *testing.T) {
 
 func TestInstallPlanForAgent(t *testing.T) {
 	o := DefaultAgentOptions("linux", "/tmp/spng", "server = https://spng.example.org\ntoken = spng_x\n")
-	if o.Name != "spng-agent" || o.ConfigPath != "/etc/spng/agent.conf" || o.DataDir != "/var/lib/spng-agent" || o.User != "spng" {
+	if o.Name != "spng-satellite" || o.ConfigPath != "/etc/spng/satellite.conf" || o.DataDir != "/var/lib/spng-satellite" || o.User != "spng" {
 		t.Fatalf("defaults = %+v", o)
 	}
-	if got := strings.Join(o.Arguments(), " "); got != "agent run --config /etc/spng/agent.conf --service-name spng-agent" {
+	if got := strings.Join(o.Arguments(), " "); got != "satellite run --config /etc/spng/satellite.conf --service-name spng-satellite" {
 		t.Errorf("arguments = %q", got)
 	}
 	steps, err := InstallPlan(o)
@@ -282,8 +282,23 @@ func TestInstallPlanForAgent(t *testing.T) {
 		t.Errorf("server arguments = %q", got)
 	}
 	w := DefaultAgentOptions("windows", `C:\dl\spng.exe`, "")
-	if !strings.HasSuffix(w.ConfigPath, `\Smokeping-ng\agent.conf`) || w.Name != "spng-agent" {
+	if !strings.HasSuffix(w.ConfigPath, `\Smokeping-ng\satellite.conf`) || w.Name != "spng-satellite" {
 		t.Errorf("windows = %+v", w)
+	}
+}
+
+// A machine with a satellite from the time it was called agent keeps its service, so a second installation replaces
+// that one and does not start a second service beside it.
+func TestInstallPlanForAgentKeepsTheFormerLayout(t *testing.T) {
+	was := fileExists
+	t.Cleanup(func() { fileExists = was })
+	fileExists = func(path string) bool { return path == "/etc/spng/agent.conf" }
+	o := DefaultAgentOptions("linux", "/tmp/spng", "")
+	if o.Name != "spng-agent" || o.ConfigPath != "/etc/spng/agent.conf" || o.DataDir != "/var/lib/spng-agent" {
+		t.Fatalf("former layout = %+v", o)
+	}
+	if got := strings.Join(o.Arguments(), " "); got != "satellite run --config /etc/spng/agent.conf --service-name spng-agent" {
+		t.Errorf("arguments = %q", got)
 	}
 }
 

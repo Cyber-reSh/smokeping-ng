@@ -33,9 +33,9 @@ class StructureTest(unittest.TestCase):
         self.assertIn("spng_", general.findtext("token/Mask"))
         text = ET.tostring(model, encoding="unicode") + source(MODEL + "SpngAgent.php")
         for message in ("Enter the address of your Smokeping-ng server",
-                        "The token starts with spng_. Copy it from the page Agents &amp; paths of your server.",
+                        "The token starts with spng_. Copy it from the page Satellites of your server.",
                         "Write networks like 10.0.0.0/8, separated by commas.",
-                        "Paste the token of the agent; the server shows it once when you add the agent."):
+                        "Paste the token of the satellite; the server shows it once when you add the satellite."):
             self.assertIn(message, text)
 
     def test_acl_and_menu_point_to_the_page(self):
@@ -44,7 +44,7 @@ class StructureTest(unittest.TestCase):
         self.assertIn("<pattern>api/spngagent/*</pattern>", acl)
         menu = ET.fromstring(source(MODEL + "Menu/Menu.xml"))
         entry = menu.find("Services/SpngAgent")
-        self.assertEqual(entry.get("VisibleName"), "Smokeping-ng Agent")
+        self.assertEqual(entry.get("VisibleName"), "Smokeping-ng Satellite")
         self.assertEqual(entry.find("Settings").get("url"), "/ui/spngagent/")
 
     def test_configd_actions_never_take_the_token(self):
@@ -64,7 +64,7 @@ class StructureTest(unittest.TestCase):
 
     def test_rc_script_is_posix_sh(self):
         script = source("etc/rc.d/@@SERVICE_NAME@@")
-        for part in ("/usr/sbin/daemon", '"-r -R ', " -S -T " + defaults()["SYSLOG_TAG"], "agent run --config",
+        for part in ("/usr/sbin/daemon", '"-r -R ', " -S -T " + defaults()["SYSLOG_TAG"], "satellite run --config",
                      "run_rc_command"):
             self.assertIn(part, script)
         if shutil.which("sh"):
@@ -115,7 +115,7 @@ class TemplateTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "agent.conf"
             path.write_text(conf, newline="\n")
-            result = subprocess.run(["go", "run", "./cmd/spng", "agent", "check", "--json", "--config", str(path)],
+            result = subprocess.run(["go", "run", "./cmd/spng", "satellite", "check", "--json", "--config", str(path)],
                                     cwd=REPO, capture_output=True, text=True, timeout=300)
         self.assertIn('"name": "config"', result.stdout, result.stderr)
         import json

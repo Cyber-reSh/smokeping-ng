@@ -115,7 +115,7 @@ All settings can be changed under **Settings**, in the configuration file or wit
 | `target.rate_window_seconds` | 10 | Seconds over which the limits per address are averaged. |
 | `check.max_checks` | 10000 | Checks that can be added in all; 0 switches the limit off. |
 | `check.max_checks_per_address` | 50 | Checks that can be added for one address; 0 switches the limit off. |
-| `api.max_tests_per_minute` | 30 | Tests, traces, port searches, path tests and test notifications per account and minute; 0 switches it off. |
+| `api.max_tests_per_minute` | 30 | Tests, traces, port searches, uplink tests and test notifications per account and minute; 0 switches it off. |
 | `detect.ports` | `22, 80, 443` | Ports tried when an endpoint is added. |
 | `detect.https_ports` | `443, 8443` | Open ports proposed as HTTPS checks. |
 | `detect.http_ports` | `80, 8080` | Open ports proposed as HTTP checks. |
@@ -231,17 +231,17 @@ defaults; the limits come into play when many checks point at the same address.
 
 **Number of checks.** `check.max_checks` (default 10000) limits the checks that can be added in all,
 `check.max_checks_per_address` (default 50) those for one address over all hosts that share it. Adding a check or a
-host, cloning and the import answer with a readable message when a limit is reached. The rows for paths and the
+host, cloning and the import answer with a readable message when a limit is reached. The rows for places and the
 copies a folder hands to its hosts do not count.
 
-**Tests on demand.** Test rounds, traces, the search for open ports, path tests and test notifications share a budget
+**Tests on demand.** Test rounds, traces, the search for open ports, uplink tests and test notifications share a budget
 of `api.max_tests_per_minute` per account (default 30). Beyond it the server answers with status 429, the time to wait
 and the name of the setting.
 
 **Mail sign-ins.** After a refused sign-in a mail check pauses for `probe.mail.pause_after_refusal_minutes`, at least
 5 minutes, so that a check cannot be used to try passwords against a mail server.
 
-Every limit is a setting with a value of 0 to switch it off, except the pause of mail checks. Agents receive the
+Every limit is a setting with a value of 0 to switch it off, except the pause of mail checks. Satellites receive the
 networks and the limits per address from the server and apply them to their own rounds.
 
 ## Alarms

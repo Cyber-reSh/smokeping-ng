@@ -91,7 +91,7 @@ func (r *Runner) writeStatus() {
 	r.statusErr = msg
 	r.mu.Unlock()
 	if changed && msg != "" {
-		r.log.Error("The agent cannot write its status file.", "path", path, "problem", msg)
+		r.log.Error("The satellite cannot write its status file.", "path", path, "problem", msg)
 	}
 }
 

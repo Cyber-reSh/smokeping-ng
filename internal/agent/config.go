@@ -22,11 +22,27 @@ type Config struct {
 
 // The keys of the configuration file and the environment variables that override them.
 const (
-	EnvServer = "SPNG_AGENT_SERVER"
-	EnvToken  = "SPNG_AGENT_TOKEN"
-	EnvAllow  = "SPNG_AGENT_ALLOW"
-	EnvStatus = "SPNG_AGENT_STATUS"
+	EnvServer = "SPNG_SATELLITE_SERVER"
+	EnvToken  = "SPNG_SATELLITE_TOKEN"
+	EnvAllow  = "SPNG_SATELLITE_ALLOW"
+	EnvStatus = "SPNG_SATELLITE_STATUS"
 )
+
+// legacyEnv names the variables of the time the satellite was called agent; they keep working.
+var legacyEnv = map[string]string{
+	EnvServer: "SPNG_AGENT_SERVER",
+	EnvToken:  "SPNG_AGENT_TOKEN",
+	EnvAllow:  "SPNG_AGENT_ALLOW",
+	EnvStatus: "SPNG_AGENT_STATUS",
+}
+
+// env reads an environment variable of the satellite, also under its former name.
+func env(getenv func(string) string, name string) string {
+	if v := getenv(name); v != "" {
+		return v
+	}
+	return getenv(legacyEnv[name])
+}
 
 func invalid(msg, hint string) error { return apperr.New("invalid_agent_config", msg, hint) }
 
@@ -51,7 +67,7 @@ func Parse(file string, getenv func(string) string, flags Config) (Config, error
 		}
 		key, value, ok := strings.Cut(line, "=")
 		if !ok {
-			return Config{}, invalid(fmt.Sprintf("Line %d of the agent configuration has no \"=\".", n+1), "Write one setting per line as key = value.")
+			return Config{}, invalid(fmt.Sprintf("Line %d of the satellite configuration has no \"=\".", n+1), "Write one setting per line as key = value.")
 		}
 		key, value = strings.TrimSpace(key), strings.TrimSpace(value)
 		switch key {
@@ -64,19 +80,19 @@ func Parse(file string, getenv func(string) string, flags Config) (Config, error
 		case "status":
 			c.Status = value
 		default:
-			return Config{}, invalid(fmt.Sprintf("The agent configuration names the unknown setting %q in line %d.", key, n+1), "Use server, token, allow and status.")
+			return Config{}, invalid(fmt.Sprintf("The satellite configuration names the unknown setting %q in line %d.", key, n+1), "Use server, token, allow and status.")
 		}
 	}
-	if v := getenv(EnvServer); v != "" {
+	if v := env(getenv, EnvServer); v != "" {
 		c.Server = v
 	}
-	if v := getenv(EnvToken); v != "" {
+	if v := env(getenv, EnvToken); v != "" {
 		c.Token = v
 	}
-	if v := getenv(EnvAllow); v != "" {
+	if v := env(getenv, EnvAllow); v != "" {
 		c.Allow = splitList(v)
 	}
-	if v := getenv(EnvStatus); v != "" {
+	if v := env(getenv, EnvStatus); v != "" {
 		c.Status = v
 	}
 	if flags.Server != "" {
@@ -96,15 +112,15 @@ func Parse(file string, getenv func(string) string, flags Config) (Config, error
 // Validate checks the configuration.
 func (c Config) Validate() error {
 	if c.Server == "" {
-		return invalid("The agent does not know its server.", "Give it with --server https://… or the environment variable "+EnvServer+".")
+		return invalid("The satellite does not know its server.", "Give it with --server https://… or the environment variable "+EnvServer+".")
 	}
 	u, err := url.Parse(c.Server)
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
 		return invalid(fmt.Sprintf("The server address %q is not an http or https address.", c.Server), "Use the address of the web interface, for example https://spng.example.org.")
 	}
 	if !strings.HasPrefix(c.Token, "spng_") {
-		return invalid("The token of the agent is missing or not a Smokeping-ng token.",
-			"Copy the token from the page Agents & paths of the server; it starts with spng_. Give it with --token or "+EnvToken+".")
+		return invalid("The token of the satellite is missing or not a Smokeping-ng token.",
+			"Copy the token from the page Satellites of the server; it starts with spng_. Give it with --token or "+EnvToken+".")
 	}
 	for _, n := range c.Allow {
 		if _, err := netip.ParsePrefix(n); err != nil {
@@ -117,8 +133,8 @@ func (c Config) Validate() error {
 // Content is the configuration file that spng agent install writes.
 func (c Config) Content() string {
 	var b strings.Builder
-	b.WriteString("# Smokeping-ng agent. One setting per line as key = value.\n")
-	b.WriteString("# The token is secret: keep this file readable for the agent only.\n")
+	b.WriteString("# Smokeping-ng satellite. One setting per line as key = value.\n")
+	b.WriteString("# The token is secret: keep this file readable for the satellite only.\n")
 	fmt.Fprintf(&b, "server = %s\ntoken = %s\n", c.Server, c.Token)
 	if len(c.Allow) > 0 {
 		fmt.Fprintf(&b, "allow = %s\n", strings.Join(c.Allow, ", "))
@@ -150,7 +166,7 @@ func LocalGuard(networks []string) (probe.Guard, error) {
 			}
 		}
 		return apperr.New("network_not_allowed",
-			fmt.Sprintf("The address %s lies outside the networks this agent may measure (--allow).", plain),
-			"Widen the list allow in the configuration of the agent, or take this path off the check.")
+			fmt.Sprintf("The address %s lies outside the networks this satellite may measure (--allow).", plain),
+			"Widen the list allow in the configuration of the satellite, or take this place off the check.")
 	}, nil
 }

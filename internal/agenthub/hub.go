@@ -49,7 +49,7 @@ type Jobs struct {
 	BufferHours     int        `json:"bufferHours"`
 	ServerTime      time.Time  `json:"serverTime"`
 	MaxBatchBytes   int        `json:"maxBatchBytes"`
-	// MaxClockSkewSeconds is the setting agent.max_clock_skew_seconds, so that an agent can check its clock.
+	// MaxClockSkewSeconds is the setting satellite.max_clock_skew_seconds, so that an agent can check its clock.
 	MaxClockSkewSeconds int `json:"maxClockSkewSeconds"`
 	// The limits per address (target.max_packets_per_second, target.max_connections_per_second and
 	// target.rate_window_seconds) apply to the rounds of an agent too. A window of 0 comes from an older server.
@@ -186,8 +186,8 @@ func (h *Hub) Jobs(ctx context.Context, p store.Path, version string) (Jobs, err
 		byID[c.ID] = c
 	}
 	out := Jobs{Jobs: []Job{}, Traces: h.traces.take(p.ID), AllowedNetworks: v.List("target.allowed_networks"),
-		PollSeconds: v.Int("agent.poll_seconds"), PushSeconds: v.Int("agent.push_seconds"), BufferHours: v.Int("agent.buffer_hours"), ServerTime: now,
-		MaxBatchBytes: DefaultMaxBatchBytes, MaxClockSkewSeconds: v.Int("agent.max_clock_skew_seconds"),
+		PollSeconds: v.Int("satellite.poll_seconds"), PushSeconds: v.Int("satellite.push_seconds"), BufferHours: v.Int("satellite.buffer_hours"), ServerTime: now,
+		MaxBatchBytes: DefaultMaxBatchBytes, MaxClockSkewSeconds: v.Int("satellite.max_clock_skew_seconds"),
 		MaxPacketsPerSecond: v.Int("target.max_packets_per_second"), MaxConnectionsPerSecond: v.Int("target.max_connections_per_second"),
 		RateWindowSeconds: v.Int("target.rate_window_seconds")}
 	if out.AllowedNetworks == nil {
@@ -206,7 +206,7 @@ func (h *Hub) Jobs(ctx context.Context, p store.Path, version string) (Jobs, err
 			continue
 		}
 		if sendsCredentials(parent, v) && !p.AllowCredentials {
-			h.setNote(row.ID, fmt.Sprintf("The agent %s skips this check because it sends headers or a body, which can hold credentials. Allow it with the switch May run checks with credentials on the page Agents & paths.", p.Name))
+			h.setNote(row.ID, fmt.Sprintf("The satellite %s skips this check because it sends headers or a body, which can hold credentials. Allow it with the switch May run checks with credentials on the page Satellites.", p.Name))
 			continue
 		}
 		opts, err := h.opts.JobOptions(parent.Kind, address, parent.Settings)
@@ -226,8 +226,8 @@ func (h *Hub) Jobs(ctx context.Context, p store.Path, version string) (Jobs, err
 // ClockSkew is the error for a batch from an agent whose clock is off.
 func clockSkew(name string, off, limit time.Duration) error {
 	return apperr.New("clock_skew",
-		fmt.Sprintf("The clock of the agent %s is off by %s, more than the %s Smokeping-ng accepts, so its rounds were refused.", name, off.Round(time.Second), limit),
-		"Set up time synchronisation (NTP) on the machine of the agent, or raise the setting agent.max_clock_skew_seconds.")
+		fmt.Sprintf("The clock of the satellite %s is off by %s, more than the %s Smokeping-ng accepts, so its rounds were refused.", name, off.Round(time.Second), limit),
+		"Set up time synchronisation (NTP) on the machine of the satellite, or raise the setting satellite.max_clock_skew_seconds.")
 }
 
 // MaxVersionLength is the number of characters kept of the version an agent reports.
@@ -252,7 +252,7 @@ func Clip(s string, n int) string {
 func (h *Hub) Accept(ctx context.Context, p store.Path, b Batch) (Accepted, error) {
 	now := h.now().UTC()
 	v := h.values()
-	limit := v.Duration("agent.max_clock_skew_seconds")
+	limit := v.Duration("satellite.max_clock_skew_seconds")
 	if off := b.SentAt.Sub(now); off > limit || -off > limit {
 		err := clockSkew(p.Name, max(off, -off), limit)
 		if noteErr := h.st.NoteAgentProblem(ctx, p.ID, err.Error()); noteErr != nil {
@@ -269,9 +269,9 @@ func (h *Hub) Accept(ctx context.Context, p store.Path, b Batch) (Accepted, erro
 	}
 	// A round waits at most for the next push and the silence after which an agent counts as offline before it is
 	// late, and at most as long as the buffer holds before it is too old to be true.
-	lateAfter := v.Duration("agent.push_seconds") + v.Duration("agent.offline_after_seconds") + limit
-	oldest := now.Add(-v.Duration("agent.buffer_hours") - lateAfter)
-	longest := v.Int("agent.max_problem_characters")
+	lateAfter := v.Duration("satellite.push_seconds") + v.Duration("satellite.offline_after_seconds") + limit
+	oldest := now.Add(-v.Duration("satellite.buffer_hours") - lateAfter)
+	longest := v.Int("satellite.max_problem_characters")
 	var res Accepted
 	var keep []store.Round
 	var live []store.Round
@@ -293,7 +293,7 @@ func (h *Hub) Accept(ctx context.Context, p store.Path, b Batch) (Accepted, erro
 		}
 	}
 	if res.Dropped > 0 {
-		h.log.Warn("An agent delivered rounds of checks it does not measure, or rounds that cannot be true; they were dropped.", "path", p.Name, "dropped", res.Dropped)
+		h.log.Warn("A satellite delivered rounds of checks it does not measure, or rounds that cannot be true; they were dropped.", "path", p.Name, "dropped", res.Dropped)
 	}
 	if len(keep) > 0 {
 		if err := h.st.AppendRounds(ctx, keep); err != nil {
@@ -311,16 +311,16 @@ func (h *Hub) Accept(ctx context.Context, p store.Path, b Batch) (Accepted, erro
 	return res, nil
 }
 
-// CheckOffline sends one message for every agent that stayed silent longer than agent.offline_after_seconds and one
+// CheckOffline sends one message for every agent that stayed silent longer than satellite.offline_after_seconds and one
 // when it is back. An agent that never called in is not counted as offline.
 func (h *Hub) CheckOffline(ctx context.Context) {
 	paths, err := h.st.ListPaths(ctx)
 	if err != nil {
-		h.log.Error("The agents could not be read, so their contact was not checked.", "problem", err.Error())
+		h.log.Error("The satellites could not be read, so their contact was not checked.", "problem", err.Error())
 		return
 	}
 	now := h.now().UTC()
-	after := h.values().Duration("agent.offline_after_seconds")
+	after := h.values().Duration("satellite.offline_after_seconds")
 	for _, p := range paths {
 		if p.Kind != store.PathAgent || p.LastSeen.IsZero() {
 			continue
@@ -329,17 +329,17 @@ func (h *Hub) CheckOffline(ctx context.Context) {
 		if silent == p.Offline {
 			continue
 		}
-		ev := store.AlertEvent{At: now, RuleName: "Agent offline", TargetName: "Path " + p.Name}
+		ev := store.AlertEvent{At: now, RuleName: "Satellite offline", TargetName: "Satellite " + p.Name}
 		if silent {
 			ev.Kind = store.EventRaised
-			ev.Message = fmt.Sprintf("Path %s is offline: its agent was last heard of at %s. Its graphs show a gap until it is back.", p.Name, p.LastSeen.Format(time.RFC3339))
+			ev.Message = fmt.Sprintf("Satellite %s is offline: it was last heard of at %s. Its graphs show a gap until it is back.", p.Name, p.LastSeen.Format(time.RFC3339))
 		} else {
 			ev.Kind = store.EventCleared
-			ev.Message = fmt.Sprintf("Path %s is back online.", p.Name)
+			ev.Message = fmt.Sprintf("Satellite %s is back online.", p.Name)
 		}
 		id, err := h.st.RecordAgentEvent(ctx, p.ID, silent, ev)
 		if err != nil {
-			h.log.Error("The change of an agent could not be saved.", "path", p.Name, "problem", err.Error())
+			h.log.Error("The change of a satellite could not be saved.", "path", p.Name, "problem", err.Error())
 			continue
 		}
 		ev.ID = id
@@ -352,10 +352,10 @@ func (h *Hub) CheckOffline(ctx context.Context) {
 	}
 }
 
-// Watch checks the contact of the agents until ctx ends, several times within agent.offline_after_seconds.
+// Watch checks the contact of the agents until ctx ends, several times within satellite.offline_after_seconds.
 func (h *Hub) Watch(ctx context.Context) {
 	for {
-		every := max(5*time.Second, h.values().Duration("agent.offline_after_seconds")/6)
+		every := max(5*time.Second, h.values().Duration("satellite.offline_after_seconds")/6)
 		select {
 		case <-ctx.Done():
 			return

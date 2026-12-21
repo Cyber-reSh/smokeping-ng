@@ -182,8 +182,8 @@ type pathRequest struct {
 	AllowCredentials *bool   `json:"allowCredentials"`
 }
 
-var errAgentSource = apperr.New("invalid_source_address", "A path of an agent leaves from the address of the agent and takes no source address.",
-	"Leave the source address empty, or add a path of the kind server for another uplink of this server.")
+var errAgentSource = apperr.New("invalid_source_address", "A satellite leaves from its own address and takes no source address.",
+	"Leave the source address empty, or add an uplink for another connection of this server.")
 
 func (s *server) createPath(w http.ResponseWriter, r *http.Request, _ auth.User) {
 	var req pathRequest
@@ -300,7 +300,7 @@ func (s *server) deletePath(w http.ResponseWriter, r *http.Request, _ auth.User)
 			return
 		}
 		if n > 0 {
-			writeError(w, r, apperr.New("path_in_use", fmt.Sprintf("The path %s measures %d checks.", p.Name, n),
+			writeError(w, r, apperr.New("path_in_use", fmt.Sprintf("The place %s measures %d checks.", p.Name, n),
 				"Delete it again with ?confirm=true to delete these measurements too."))
 			return
 		}
@@ -319,7 +319,7 @@ type pathTestRequest struct {
 }
 
 // testPath measures one ping round from the source address of a path, so a new uplink can be tried before it is
-// saved. Without an address it measures the address of the setting paths.test_address.
+// saved. Without an address it measures the address of the setting uplink.test_address.
 func (s *server) testPath(w http.ResponseWriter, r *http.Request, _ auth.User) {
 	var req pathTestRequest
 	if err := decode(w, r, &req); err != nil {
@@ -333,7 +333,7 @@ func (s *server) testPath(w http.ResponseWriter, r *http.Request, _ auth.User) {
 	}
 	address := strings.TrimSpace(req.Address)
 	if address == "" {
-		address = s.Settings.Current().String("paths.test_address")
+		address = s.Settings.Current().String("uplink.test_address")
 	}
 	if address, err = detect.Normalize(address); err != nil {
 		writeError(w, r, err)
@@ -415,7 +415,7 @@ func (s *server) patchPathGroup(w http.ResponseWriter, r *http.Request, _ auth.U
 		}
 	}
 	if g == nil {
-		writeError(w, r, apperr.New("path_group_not_found", fmt.Sprintf("There is no path group with the number %d.", id), "Reload the page; the group may have been deleted."))
+		writeError(w, r, apperr.New("path_group_not_found", fmt.Sprintf("There is no group with the number %d.", id), "Reload the page; the group may have been deleted."))
 		return
 	}
 	if req.Name != nil {
@@ -448,5 +448,5 @@ func (s *server) deletePathGroup(w http.ResponseWriter, r *http.Request, _ auth.
 
 // pathRowError refuses a change of a path row: it follows its check.
 func pathRowError() error {
-	return apperr.New("path_check_readonly", "This row belongs to a path of another check.", "Change the check it belongs to.")
+	return apperr.New("path_check_readonly", "This row belongs to a place of another check.", "Change the check it belongs to.")
 }

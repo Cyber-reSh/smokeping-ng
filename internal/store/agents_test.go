@@ -60,8 +60,8 @@ func TestRevokedOrReplacedTokenIsRefused(t *testing.T) {
 
 func TestServerPathGetsNoToken(t *testing.T) {
 	s := openTemp(t)
-	if _, err := s.IssueAgentToken(context.Background(), ServerPathID); err == nil || !strings.Contains(err.Error(), "agent") {
-		t.Errorf("token for the path Server = %v, want refused", err)
+	if _, err := s.IssueAgentToken(context.Background(), ServerPathID); err == nil || !strings.Contains(err.Error(), "satellite") {
+		t.Errorf("token for the place Server = %v, want refused", err)
 	}
 }
 
@@ -81,7 +81,7 @@ func TestContactAndSwitchesAreNoted(t *testing.T) {
 	}
 	got, _ := s.GetPath(ctx, p.ID)
 	if !got.LastSeen.Equal(at) || got.AgentVersion != "0.16.0" || got.AgentProblem != "clock off" || !got.AllowCredentials || !got.Offline {
-		t.Errorf("path = %+v", got)
+		t.Errorf("place = %+v", got)
 	}
 	list, _ := s.ListPaths(ctx)
 	if len(list) != 2 || list[1].AgentVersion != "0.16.0" {

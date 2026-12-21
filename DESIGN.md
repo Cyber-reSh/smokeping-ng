@@ -221,8 +221,8 @@ State chips filter the hosts (`?state=`), the segmented range sets the graph spa
 ### Trash
 Deleted folders, hosts and checks share one list: symbol, name, what comes back with it and where it was. "Restore" is the plain button, "Delete for good" the quiet red one behind a confirmation. Deleting something that lands here needs no typed name.
 
-### Agents & paths
-An agent is a card that says how far its setup is in three numbered steps (install, connected, choose what it measures); finished steps turn into ticks, and a working agent keeps only its state line and controls. The commands appear inside step 1, one system at a time, wrapped so they can be read before running. A small picture explains who connects to whom; it is open while there is no agent.
+### Satellites
+A satellite is a card that says how far its setup is in three numbered steps (install, connected, choose what it measures); finished steps turn into ticks, and a working satellite keeps only its state line and controls. The commands appear inside step 1, one system at a time, wrapped so they can be read before running. A small picture explains who connects to whom; it is open while there is no satellite.
 
 ### Command palette
 A dialog with a combobox: hosts with their state and numbers, folders, pages and actions, ranked by word starts. Ctrl K or `/` opens it, `?` shows the keyboard shortcuts.

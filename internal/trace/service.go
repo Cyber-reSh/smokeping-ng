@@ -302,7 +302,7 @@ func (s *Service) measure(ctx context.Context, targetID int64, path store.Path, 
 			return Record{}, ErrDisabled
 		}
 		// The agent picks the trace up with its next question, so the wait grows by that interval.
-		tracer, limit = agents(path.ID), limit+s.values().Duration("agent.poll_seconds")+s.values().Duration("agent.push_seconds")
+		tracer, limit = agents(path.ID), limit+s.values().Duration("satellite.poll_seconds")+s.values().Duration("satellite.push_seconds")
 	}
 	tctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()

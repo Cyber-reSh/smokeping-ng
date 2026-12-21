@@ -37,14 +37,14 @@ func TestMigrationAddsTheServerPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(paths) != 1 || paths[0].ID != ServerPathID || paths[0].Name != "Server" || paths[0].Kind != PathServer || paths[0].SourceAddress != "" {
-		t.Fatalf("paths = %+v, want the path Server only", paths)
+		t.Fatalf("places = %+v, want the place Server only", paths)
 	}
 	c, err := s.GetCheck(context.Background(), newCheck(t, s))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if c.PathID != ServerPathID || c.ParentID != 0 || c.Selection != nil {
-		t.Errorf("a check = %+v, want path 1, no parent, no selection", c)
+		t.Errorf("a check = %+v, want place 1, no parent, no selection", c)
 	}
 }
 
@@ -68,7 +68,7 @@ func TestSelectionCreatesOnePathRowPerPath(t *testing.T) {
 	for _, id := range []int64{l1.ID, l2.ID} {
 		r := rows[id]
 		if r.ID == 0 || r.Kind != parent.Kind || r.TargetID != parent.TargetID || !r.Enabled {
-			t.Errorf("row of path %d = %+v", id, r)
+			t.Errorf("row of place %d = %+v", id, r)
 		}
 	}
 	groups, _ := s.ListPathGroups(ctx)
@@ -250,6 +250,6 @@ func TestCloneHostCopiesTheSelection(t *testing.T) {
 		t.Errorf("the copy has no row for L1: %+v", r)
 	}
 	if all, _ := s.ListChecks(ctx); len(all) != 4 {
-		t.Errorf("checks = %d, want 4 (two checks, two path rows)", len(all))
+		t.Errorf("checks = %d, want 4 (two checks, two place rows)", len(all))
 	}
 }

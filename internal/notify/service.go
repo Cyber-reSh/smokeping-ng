@@ -139,7 +139,7 @@ func (s *Service) lane(id int64) chan func() {
 }
 
 // collect gathers the alarms that follow first within the grouping window. An alarm of a check that measures
-// several paths also waits alerts.path_settle_seconds for the alarms of the other paths, counted from the first
+// several paths also waits alerts.place_settle_seconds for the alarms of the other paths, counted from the first
 // such alarm. With both at 0 it returns first alone.
 func (s *Service) collect(ctx context.Context, first store.AlertEvent) []store.AlertEvent {
 	batch := []store.AlertEvent{first}
@@ -148,7 +148,7 @@ func (s *Service) collect(ctx context.Context, first store.AlertEvent) []store.A
 	if window := vals.Duration("notify.group_window_seconds"); window > 0 {
 		windowC = s.after(window)
 	}
-	settle, settled := vals.Duration("alerts.path_settle_seconds"), false
+	settle, settled := vals.Duration("alerts.place_settle_seconds"), false
 	waitForPaths := func(ev store.AlertEvent) {
 		if ev.PathGroup != 0 && settle > 0 && settleC == nil && !settled {
 			settleC = s.after(settle)
@@ -216,11 +216,11 @@ func joinedEvent(evs []store.AlertEvent) store.AlertEvent {
 	var head string
 	switch {
 	case len(names) >= first.PathCount:
-		head = "On every path."
+		head = "On every place."
 	case len(names) == 1:
-		head = "Only on path " + names[0] + "."
+		head = "Only on place " + names[0] + "."
 	default:
-		head = "Only on paths " + strings.Join(names, ", ") + "."
+		head = "Only on places " + strings.Join(names, ", ") + "."
 	}
 	joined := first
 	joined.TargetName = strings.TrimSuffix(first.TargetName, " via "+first.PathName)

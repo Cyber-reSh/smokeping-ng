@@ -5,10 +5,10 @@ import { selectionFrom } from '../selection'
 import { useApp } from '../state'
 import { Button, cn } from '../ui/Button'
 import { Alert } from './Alert'
-import { PathPicker } from './PathPicker'
+import { PlacePicker } from './PlacePicker'
 
 /** The paths every check of a host, or of every host in a folder, measures over unless the check chooses its own. */
-export function TargetPaths({ target, empty = null, framed = false }: { target: Target; /** Shown while there is no second path to choose. */ empty?: preact.ComponentChildren; /** Draws its own card, for a page where it stands alone. */ framed?: boolean }) {
+export function TargetPlaces({ target, empty = null, framed = false }: { target: Target; /** Shown while there is no second path to choose. */ empty?: preact.ComponentChildren; /** Draws its own card, for a page where it stands alone. */ framed?: boolean }) {
   const app = useApp()
   const [choices, setChoices] = useState<{ paths: Path[]; groups: PathGroup[] }>({ paths: [], groups: [] })
   const [value, setValue] = useState<PathSelection | null>(target.selection ?? null)
@@ -24,7 +24,7 @@ export function TargetPaths({ target, empty = null, framed = false }: { target: 
     setError(null)
     setSaved(false)
     if (value && value.paths.length === 0 && value.groups.length === 0) {
-      setError(t('Tick at least one path, or the checks here measure nothing.'))
+      setError(t('Tick at least one place, or the checks here measure nothing.'))
       return
     }
     setBusy(true)
@@ -36,18 +36,18 @@ export function TargetPaths({ target, empty = null, framed = false }: { target: 
   }
   return (
     <section class={cn('max-w-3xl space-y-4', framed ? 'rounded-xl border bg-card p-5' : 'mt-6 border-t pt-5')}>
-      <PathPicker
+      <PlacePicker
         value={value}
         onChange={(next) => { setValue(next); setSaved(false) }}
         paths={choices.paths}
         groups={choices.groups}
-        legend={target.kind === 'folder' ? t('Paths of the hosts in this folder') : t('Paths of this host')}
-        followLabel={target.parentId ? t('Use the paths of the folder above') : t('Use the path Server')}
+        legend={target.kind === 'folder' ? t('Where the hosts in this folder are measured from') : t('Where this host is measured from')}
+        followLabel={target.parentId ? t('Use the places of the folder above') : t('Use the Server only')}
         inherited={selectionFrom(app.targets, target.parentId)}
       />
       <div class="flex flex-wrap items-center gap-3">
-        <Button variant="default" disabled={busy} onClick={() => void save()}>{t('Save paths')}</Button>
-        {saved && <span class="text-xs text-ok" role="status">{t('Saved. Checks with their own paths keep them.')}</span>}
+        <Button variant="default" disabled={busy} onClick={() => void save()}>{t('Save places')}</Button>
+        {saved && <span class="text-xs text-ok" role="status">{t('Saved. Checks with their own places keep them.')}</span>}
       </div>
       <Alert error={error} />
     </section>

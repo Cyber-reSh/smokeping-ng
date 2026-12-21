@@ -42,8 +42,8 @@ sudo ./spng install             # asks once, then installs and starts the servic
 | Windows | `C:\Program Files\Smokeping-ng` | `C:\ProgramData\Smokeping-ng\spng.conf` | `C:\ProgramData\Smokeping-ng\data` | system account |
 
 On Windows the installation lets only the system account and the administrators read the configuration and data
-folders, because they hold the database, the key file and the token of an agent. An installation made before version
-0.29.0 gets these permissions when you run `spng install` (or `spng agent install`) again. A folder of your own
+folders, because they hold the database, the key file and the token of a satellite. An installation made before version
+0.29.0 gets these permissions when you run `spng install` (or `spng satellite install`) again. A folder of your own
 choice that existed before the installation keeps its permissions; restrict it yourself.
 
 Every path, the listen address, the service name and the user can be changed with flags (`spng install --help`).
@@ -129,7 +129,7 @@ replaced as they age. An older version cannot read the new rows, so take a copy 
 
 ## Several uplinks
 
-A server with two or more uplinks can measure each host over every uplink at once with [paths](paths.md). Each path
+A server with two or more uplinks can measure each host over every uplink at once with [places](places.md). Each place
 sends from an address of its uplink, so the server needs those addresses and a routing rule per address:
 
 ```sh
@@ -147,17 +147,17 @@ the host, because its own network has none of these addresses. Replace `ports:` 
 
 The interface then listens on port 8080 of the host (setting `server.listen`).
 
-## Agents at other places
+## Satellites at other places
 
-An agent is the same program on another machine and measures from there for this server. Add it on the page
-**Agents & paths**, which shows the commands for the system of that machine; they end with the install command:
+A satellite is the same program on another machine and measures from there for this server. Add it on the page
+**Satellites**, which shows the commands for the system of that machine; they end with the install command:
 
 ```sh
-sudo spng agent install --server https://spng.example.org --token spng_…
+sudo spng satellite install --server https://spng.example.org --token spng_…
 ```
 
-The agent only connects out to the server over HTTPS, so behind a reverse proxy the paths under `/api/v1/agent/` must
-reach the server like the rest of `/api`. See [agents](agents.md).
+The satellite only connects out to the server over HTTPS, so behind a reverse proxy the paths under `/api/v1/agent/` must
+reach the server like the rest of `/api`. See [satellites](satellites.md).
 
 ## Reverse proxy
 
@@ -207,7 +207,7 @@ This keeps forms on other sites, neighbouring subdomains included, from changing
 ## Saving measurements
 
 While the database is busy, saving finished rounds is tried again (`store.write_retries`, default 5, with
-`store.write_retry_wait_ms`, default 2000). Rounds that arrive late, for example from an agent that was cut off,
+`store.write_retry_wait_ms`, default 2000). Rounds that arrive late, for example from a satellite that was cut off,
 are counted in the condensed values for `retention.late_rounds_minutes` (default 60).
 
 ## Checking where a download comes from

@@ -3,7 +3,7 @@
         <id>spngagent.general.enabled</id>
         <label>Enabled</label>
         <type>checkbox</type>
-        <help>Switches the agent on. It then starts with the firewall. Press Apply below to take over a change.</help>
+        <help>Switches the satellite on. It then starts with the firewall. Press Apply below to take over a change.</help>
     </field>
     <field>
         <id>spngagent.general.server</id>
@@ -15,7 +15,7 @@
         <id>spngagent.general.token</id>
         <label>Token</label>
         <type>password</type>
-        <help>The server shows the token once when you add a path of the kind "Agent at another place" on its page Agents &amp; paths. Leave the field empty to keep the saved token.</help>
+        <help>The server shows the token once when you add a satellite on its page Satellites. Leave the field empty to keep the saved token.</help>
     </field>
     <field>
         <id>spngagent.general.allow</id>
@@ -23,6 +23,6 @@
         <type>select_multiple</type>
         <style>tokenize</style>
         <allownew>true</allownew>
-        <help>Optional. Networks this agent may measure, in CIDR notation, one per entry, for example 10.0.0.0/8 and 1.1.1.1/32. Empty allows what the server allows.</help>
+        <help>Optional. Networks this satellite may measure, in CIDR notation, one per entry, for example 10.0.0.0/8 and 1.1.1.1/32. Empty allows what the server allows.</help>
     </field>
 </form>

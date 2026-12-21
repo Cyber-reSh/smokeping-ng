@@ -51,7 +51,7 @@ were not measured at all (the machine slept, the server was stopped) are gaps an
 | `alerts.max_rounds` | 100 | The most rounds in a row a rule may ask for. |
 | `alerts.history_days` | 90 | How long the history is kept. |
 | `alerts.history_page_size` | 100 | How many history entries the page and the API show. |
-| `alerts.path_settle_seconds` | 60 | How long an alarm of a check over several paths waits for the other paths, so that one message names them all. |
+| `alerts.place_settle_seconds` | 60 | How long an alarm of a check over several places waits for the other places, so that one message names them all. |
 
 ## API
 
@@ -68,13 +68,13 @@ All paths need a signed-in session.
 Errors answer with a readable message and the next step, for example when the ending limit is higher than the
 starting limit.
 
-## Paths
+## Places
 
-A check that measures over several [paths](paths.md) has an alarm per path, named `"router via Uplink B"`. The alarms
-of one check that start or end close together are sent as one message: it starts with `On every path.` or
-`Only on path Uplink B.` and lists the single messages. The first alarm waits `alerts.path_settle_seconds`
+A check that measures from several [places](places.md) has an alarm per place, named `"router via Uplink B"`. The alarms
+of one check that start or end close together are sent as one message: it starts with `On every place.` or
+`Only on place Uplink B.` and lists the single messages. The first alarm waits `alerts.place_settle_seconds`
 (default 60, 0 to 600) for the others; alarms that arrive within `notify.group_window_seconds` are joined as well.
-The history keeps one entry per path.
+The history keeps one entry per place.
 
 ## Notifications
 

@@ -34,7 +34,7 @@ func TestPathsCanBeCreatedListedAndRenamed(t *testing.T) {
 	before := h.sched.reloads.Load()
 	id := h.createPath("Uplink B", "192.0.2.7")
 	if h.sched.reloads.Load() == before {
-		t.Error("a new path reloads the scheduler")
+		t.Error("a new place reloads the scheduler")
 	}
 	resp, out := h.call("PATCH", "/api/v1/paths/"+itoa(id), map[string]any{"name": "Uplink 2"})
 	if resp.StatusCode != 200 {
@@ -46,14 +46,14 @@ func TestPathsCanBeCreatedListedAndRenamed(t *testing.T) {
 	}
 	paths := out["paths"].([]any)
 	if len(paths) != 2 {
-		t.Fatalf("paths = %v", paths)
+		t.Fatalf("places = %v", paths)
 	}
 	server, second := paths[0].(map[string]any), paths[1].(map[string]any)
 	if server["name"] != "Server" || server["kind"] != "server" {
-		t.Errorf("first path = %v, want Server", server)
+		t.Errorf("first place = %v, want Server", server)
 	}
 	if second["name"] != "Uplink 2" || second["sourceAddress"] != "192.0.2.7" || num(second["usage"]) != 0 {
-		t.Errorf("second path = %v, want the renamed path with its source address kept", second)
+		t.Errorf("second place = %v, want the renamed place with its source address kept", second)
 	}
 	if groups, ok := out["groups"].([]any); !ok || len(groups) != 0 {
 		t.Errorf("groups = %v, want an empty list", out["groups"])
@@ -83,7 +83,7 @@ func TestDeletingAPathInUseAsksForConfirmation(t *testing.T) {
 		t.Fatalf("select: %d %v", resp.StatusCode, out)
 	}
 	resp, out = h.call("DELETE", "/api/v1/paths/"+itoa(id), nil)
-	if resp.StatusCode != 409 || errMessage(out) != "The path L1 measures 1 checks. Delete it again with ?confirm=true to delete these measurements too." {
+	if resp.StatusCode != 409 || errMessage(out) != "The place L1 measures 1 checks. Delete it again with ?confirm=true to delete these measurements too." {
 		t.Fatalf("delete in use = %d %q", resp.StatusCode, errMessage(out))
 	}
 	resp, _ = h.call("DELETE", "/api/v1/paths/"+itoa(id)+"?confirm=true", nil)
@@ -108,7 +108,7 @@ func TestPathTestMeasuresFromTheSourceAddress(t *testing.T) {
 	if resp.StatusCode != 200 || num(out["result"].(map[string]any)["sent"]) != 3 {
 		t.Fatalf("test = %d %v", resp.StatusCode, out)
 	}
-	resp, _ = h.call("PUT", "/api/v1/settings/paths.test_address", map[string]any{"value": "192.0.2.44"})
+	resp, _ = h.call("PUT", "/api/v1/settings/uplink.test_address", map[string]any{"value": "192.0.2.44"})
 	if resp.StatusCode != 200 {
 		t.Fatalf("setting = %d", resp.StatusCode)
 	}
@@ -152,7 +152,7 @@ func TestPathGroupsCanBeManaged(t *testing.T) {
 		t.Errorf("group = %v, want the name kept and two members", got)
 	}
 	resp, out = h.call("POST", "/api/v1/path-groups", map[string]any{"name": "Bad", "members": []int64{99}})
-	if resp.StatusCode != 404 || !strings.Contains(errMessage(out), "no path with the number 99") {
+	if resp.StatusCode != 404 || !strings.Contains(errMessage(out), "no place with the number 99") {
 		t.Errorf("unknown member = %d %v", resp.StatusCode, out)
 	}
 	resp, _ = h.call("DELETE", "/api/v1/path-groups/"+itoa(g), nil)
@@ -175,7 +175,7 @@ func TestTargetsListShowsOnlyChecksWithTheirPaths(t *testing.T) {
 	}
 	tcp := out["check"].(map[string]any)
 	if paths := tcp["paths"].([]any); len(paths) != 1 || paths[0].(map[string]any)["name"] != "Alpha" {
-		t.Errorf("paths of the new check = %v, want Alpha only", tcp["paths"])
+		t.Errorf("places of the new check = %v, want Alpha only", tcp["paths"])
 	}
 	resp, out = h.call("PATCH", "/api/v1/checks/"+itoa(check), map[string]any{"selection": map[string]any{"paths": []int64{1, alpha, zeta}}})
 	if resp.StatusCode != 200 {
@@ -188,7 +188,7 @@ func TestTargetsListShowsOnlyChecksWithTheirPaths(t *testing.T) {
 	}
 	checks := out["checks"].([]any)
 	if len(checks) != 2 {
-		t.Fatalf("checks = %d, want the two checks without their path rows", len(checks))
+		t.Fatalf("checks = %d, want the two checks without their place rows", len(checks))
 	}
 	ping := checks[0].(map[string]any)
 	paths := ping["paths"].([]any)
@@ -197,14 +197,14 @@ func TestTargetsListShowsOnlyChecksWithTheirPaths(t *testing.T) {
 		names = append(names, p.(map[string]any)["name"].(string))
 	}
 	if strings.Join(names, ",") != "Server,Alpha,Zeta" {
-		t.Errorf("path names = %v, want Server first, then by name", names)
+		t.Errorf("place names = %v, want Server first, then by name", names)
 	}
 	first := paths[0].(map[string]any)
 	if num(first["checkId"]) != check || first["enabled"] != true {
 		t.Errorf("Server entry = %v, want the check itself", first)
 	}
 	if num(paths[1].(map[string]any)["checkId"]) == check {
-		t.Error("a path row has its own number")
+		t.Error("a place row has its own number")
 	}
 
 	_, plain := h.pingAt("P", "192.0.2.2")
@@ -219,7 +219,7 @@ func TestTargetsListShowsOnlyChecksWithTheirPaths(t *testing.T) {
 		}
 		sel := v["effectiveSelection"].(map[string]any)
 		if p := sel["paths"].([]any); len(p) != 1 || num(p[0]) != 1 {
-			t.Errorf("effective selection of a check without one = %v, want the path Server", sel)
+			t.Errorf("effective selection of a check without one = %v, want the place Server", sel)
 		}
 	}
 }
@@ -232,7 +232,7 @@ func TestAPathRowCannotBeChangedOrDeleted(t *testing.T) {
 	_, out := h.call("PATCH", "/api/v1/checks/"+itoa(check), map[string]any{"selection": map[string]any{"paths": []int64{l1}}})
 	row := num(out["check"].(map[string]any)["paths"].([]any)[0].(map[string]any)["checkId"])
 	resp, out := h.call("PATCH", "/api/v1/checks/"+itoa(row), map[string]any{"enabled": false})
-	if resp.StatusCode != 409 || errMessage(out) != "This row belongs to a path of another check. Change the check it belongs to." {
+	if resp.StatusCode != 409 || errMessage(out) != "This row belongs to a place of another check. Change the check it belongs to." {
 		t.Errorf("patch row = %d %q", resp.StatusCode, errMessage(out))
 	}
 	resp, _ = h.call("DELETE", "/api/v1/checks/"+itoa(row), nil)
@@ -261,15 +261,15 @@ func TestSeriesOfAPathRowDescribesTheParent(t *testing.T) {
 		t.Fatalf("series: %d %v", resp.StatusCode, out)
 	}
 	if out["path"] != "Uplink B" || num(out["checkId"]) != row {
-		t.Errorf("series = path %v check %v, want the row of Uplink B", out["path"], out["checkId"])
+		t.Errorf("series = place %v check %v, want the row of Uplink B", out["path"], out["checkId"])
 	}
 	probe := out["probe"].(map[string]any)
 	if num(probe["count"]) != 7 || probe["sourceAddress"] != "192.0.2.7" {
-		t.Errorf("probe = %v, want the count 7 of the parent and the source of the path", probe)
+		t.Errorf("probe = %v, want the count 7 of the parent and the source of the place", probe)
 	}
 	_, out = h.call("GET", "/api/v1/targets/"+itoa(host)+"/series", nil)
 	if num(out["checkId"]) != check || out["path"] != "Server" {
-		t.Errorf("default series = check %v path %v, want the check itself on Server", out["checkId"], out["path"])
+		t.Errorf("default series = check %v place %v, want the check itself on Server", out["checkId"], out["path"])
 	}
 }
 
@@ -289,6 +289,6 @@ func TestCloneKeepsTheSelectionOverTheAPI(t *testing.T) {
 	}
 	all, _ := h.st.ListChecks(context.Background())
 	if len(all) != 4 {
-		t.Errorf("rows = %d, want two checks and two path rows", len(all))
+		t.Errorf("rows = %d, want two checks and two place rows", len(all))
 	}
 }

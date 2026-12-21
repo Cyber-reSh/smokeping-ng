@@ -69,11 +69,11 @@ type PathSelection struct {
 }
 
 func pathNotFound(id int64) error {
-	return apperr.New("path_not_found", fmt.Sprintf("There is no path with the number %d.", id), "Reload the page; the path may have been deleted.")
+	return apperr.New("path_not_found", fmt.Sprintf("There is no place with the number %d.", id), "Reload the page; the place may have been deleted.")
 }
 
 func groupNotFound(id int64) error {
-	return apperr.New("path_group_not_found", fmt.Sprintf("There is no path group with the number %d.", id), "Reload the page; the group may have been deleted.")
+	return apperr.New("path_group_not_found", fmt.Sprintf("There is no group with the number %d.", id), "Reload the page; the group may have been deleted.")
 }
 
 func selectionText(sel *PathSelection) (string, error) {
@@ -120,7 +120,7 @@ func (s *Store) GetPath(ctx context.Context, id int64) (Path, error) {
 
 func validPathKind(kind string) error {
 	if kind != PathServer && kind != PathAgent {
-		return apperr.New("invalid_path_kind", fmt.Sprintf("The path kind %q is unknown.", kind), "Use server or agent.")
+		return apperr.New("invalid_path_kind", fmt.Sprintf("The kind %q is unknown.", kind), "Use server or agent.")
 	}
 	return nil
 }
@@ -181,7 +181,7 @@ func (s *Store) PathUsage(ctx context.Context, id int64) (int, error) {
 // DeletePath removes a path, its rows with their measurements, and its place in groups and selections.
 func (s *Store) DeletePath(ctx context.Context, id int64) error {
 	if id == ServerPathID {
-		return apperr.New("path_builtin", "The path Server belongs to Smokeping-ng and cannot be deleted.", "Rename it or stop using it in the checks.")
+		return apperr.New("path_builtin", "The place Server belongs to Smokeping-ng and cannot be deleted.", "Rename it or stop using it in the checks.")
 	}
 	if _, err := s.GetPath(ctx, id); err != nil {
 		return err
@@ -396,7 +396,7 @@ func (s *Store) storedSelections(ctx context.Context, table string) (map[int64]*
 		}
 		sel, err := parseSelection(text)
 		if err != nil {
-			return nil, fmt.Errorf("item %d has an unreadable path selection: %w", id, err)
+			return nil, fmt.Errorf("item %d has an unreadable place selection: %w", id, err)
 		}
 		if sel != nil {
 			out[id] = sel
@@ -421,10 +421,10 @@ func (s *Store) storeCheckSelection(ctx context.Context, checkID int64, sel *Pat
 		return err
 	}
 	if c.ParentID != 0 {
-		return apperr.New("path_check_readonly", "This row belongs to a path of another check.", "Change the check it belongs to.")
+		return apperr.New("path_check_readonly", "This row belongs to a place of another check.", "Change the check it belongs to.")
 	}
 	if c.SourceID != 0 {
-		return s.inheritedError(ctx, c, "Choose its paths at the folder %s.")
+		return s.inheritedError(ctx, c, "Choose its places at the folder %s.")
 	}
 	if sel != nil {
 		if err := s.validSelection(ctx, *sel); err != nil {

@@ -1,6 +1,6 @@
 {#
- # Smokeping-ng agent: page Services > Smokeping-ng Agent.
- # Top: state of the agent (refreshes itself). Middle: settings and connection test. Bottom: log.
+ # Smokeping-ng satellite: page Services > Smokeping-ng Satellite.
+ # Top: state of the satellite (refreshes itself). Middle: settings and connection test. Bottom: log.
  # SPDX-License-Identifier: AGPL-3.0-only
  #}
 
@@ -34,7 +34,7 @@ $(document).ready(function() {
         }
         if (xhr.status === 401 || xhr.status === 403) {
             return what + ': your session has ended or lacks the right for this page. Log in again' +
-                ' or ask an administrator for the privilege "Services: Smokeping-ng Agent".' + code;
+                ' or ask an administrator for the privilege "Services: Smokeping-ng Satellite".' + code;
         }
         if (xhr.status >= 500) {
             return what + ': the firewall had an internal problem. Look at System > Log Files > Web GUI and try again.' + code;
@@ -93,7 +93,7 @@ $(document).ready(function() {
         table.append(row('Last contact', ago(s.lastContact)));
         table.append(row('Last delivery', ago(s.lastDelivery)));
         table.append(row('Waiting rounds', String(s.buffered)));
-        table.append(row('Agent version', s.version || 'unknown'));
+        table.append(row('Satellite version', s.version || 'unknown'));
         table.append(row('Status written', ago(s.updatedAt) + (info.stale ? ' (too old)' : '')));
     }
 
@@ -118,7 +118,7 @@ $(document).ready(function() {
         const table = $('#spngagent-check-result tbody').empty();
         const box = $('#spngagent-check-summary').empty();
         box.append($('<div class="alert"></div>').addClass(report.ok ? 'alert-success' : 'alert-danger')
-            .text(report.ok ? 'Everything works: the agent can measure for the server.' : 'Something does not work yet; see the lines below.'));
+            .text(report.ok ? 'Everything works: the satellite can measure for the server.' : 'Something does not work yet; see the lines below.'));
         (report.checks || []).forEach(function(c) {
             const state = c.skipped ? badge('default', 'skipped') : (c.ok ? badge('success', 'OK') : badge('danger', 'failed'));
             const text = $('<span></span>').text(c.message + (!c.ok && c.hint ? ' Next: ' + c.hint : ''));
@@ -198,7 +198,7 @@ $(document).ready(function() {
 
 <div class="content-box" style="margin-top: 15px;">
     <div class="content-box-main" style="padding: 15px;">
-        <h3>Log of the agent</h3>
+        <h3>Log of the satellite</h3>
         <button class="btn btn-default" id="spngagent-log-refresh" type="button">
             <i class="fa fa-refresh fa-fw"></i> Refresh log
         </button>
