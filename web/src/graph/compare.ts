@@ -36,9 +36,16 @@ function medians(points: Point[]): Point[] {
   return points.filter((p) => p.median !== null).map((p) => ({ ...p, ranks: [p.median as number] }))
 }
 
-/** The shared value axis of all visible hosts: linear from 0 or logarithmic. */
-export function compareAxis(series: CompareSeries[], log: boolean): { ticks: number[]; max: number; min?: number } {
-  const all = series.filter((s) => s.visible).flatMap((s) => medians(s.points))
+/** The one line whose smoke is drawn: the only visible one, when the smoke is switched on. */
+export function smokeOf(series: CompareSeries[], smoke: boolean | undefined): CompareSeries | undefined {
+  const shown = series.filter((s) => s.visible)
+  return smoke && shown.length === 1 ? shown[0] : undefined
+}
+
+/** The shared value axis of all visible hosts: linear from 0 or logarithmic. The axis of a line with smoke reaches the top of the smoke. */
+export function compareAxis(series: CompareSeries[], log: boolean, smoke?: boolean): { ticks: number[]; max: number; min?: number } {
+  const withSmoke = smokeOf(series, smoke)
+  const all = series.filter((s) => s.visible).flatMap((s) => (s === withSmoke ? s.points : medians(s.points)))
   if (log) {
     const a = logAxis(all)
     return { ticks: a.ticks, max: a.max, min: a.min }

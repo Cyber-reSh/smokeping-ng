@@ -55,10 +55,15 @@ in a group changes it at once for every check that chose it. Deleting a group ke
 ## The graph
 
 The row of a check shows one line per path with the name, a state badge and the reason, for example `Uplink B`, **Cannot measure**, `The network is unreachable.`.
-On the host page a check over two or more paths gets a **Path** choice above the graph:
+On the host page a check over two or more paths draws the median of every path as its own line in one graph. The
+table below the graph has a row per path with a tick:
 
-- **All paths** draws the median of every path as its own line in one graph, with the legend table of the comparison.
-- A single path draws the usual smoke graph of that path. The address of the page keeps the choice (`?path=`).
+- Remove the tick of a path to take its line out. **When only one path is left, its smoke appears around the line**,
+  with the switch **Smoke** above the graph as for a single path. Tick another path again to compare again.
+- **Details** at the end of a row (also the name of the path) opens that path alone with the usual smoke graph. The
+  address of the page keeps the choice (`?path=`), and **All paths** above the graph leads back.
+
+Since version @@VERSION@@ the choice sits in the table; the menu **Path** above the graph is gone.
 
 ## Alarms
 
