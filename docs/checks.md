@@ -149,7 +149,7 @@ The body of the MCP preset is the `initialize` request of JSON-RPC. An MCP serve
 
 ## Where the time goes
 
-Breakdown of the time exists since version @@VERSION@@.
+Breakdown of the time exists since version 0.36.0.
 
 The time of a check is one number, and one number cannot say whether the name server, the network, the encryption or
 the service itself got slower. TCP, HTTP, IMAP and JMAP checks therefore also record **where the time went**, measured

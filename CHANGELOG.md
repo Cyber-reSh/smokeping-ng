@@ -3,6 +3,10 @@
 Every release with the pull request that made it. Longer notes are on the
 [releases page](https://github.com/brightcolor/spng/releases). CI adds the entry when a pull request is merged.
 
+## 0.36.0 (2026-12-21)
+
+- Show where the time of a check goes ([#115](https://github.com/brightcolor/spng/pull/115))
+
 ## 0.35.0 (2026-12-21)
 
 - Call the agent a satellite and a measuring path a place ([#113](https://github.com/brightcolor/spng/pull/113))
