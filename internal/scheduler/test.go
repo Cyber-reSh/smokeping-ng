@@ -21,6 +21,8 @@ type TestResult struct {
 	CertExpires time.Time
 	// Stages is where the time went, per stage in milliseconds; nil for a ping or a DNS check.
 	Stages map[string]float64
+	// Answer is what the last answer of an HTTP check looked like; nil for the other kinds.
+	Answer *probe.Answer
 }
 
 // Test measures one round of a check that does not exist yet (or is being edited) and stores nothing. It uses the
@@ -45,6 +47,7 @@ func (s *Scheduler) TestFrom(ctx context.Context, kind, address string, settings
 	if opts.Mail != nil {
 		opts.Mail.Trial = true
 	}
+	opts.Preview = true
 	if err := s.charge(ctx, kind, address, opts); err != nil {
 		return TestResult{}, err
 	}
@@ -56,7 +59,7 @@ func (s *Scheduler) TestFrom(ctx context.Context, kind, address string, settings
 	default:
 		return TestResult{}, err
 	}
-	out := TestResult{Sent: res.Sent, Note: res.Note, CertExpires: res.CertExpires, RTTs: make([]float64, len(res.RTTs)), Stages: probe.StagesMillis(res.Stages)}
+	out := TestResult{Sent: res.Sent, Note: res.Note, CertExpires: res.CertExpires, RTTs: make([]float64, len(res.RTTs)), Stages: probe.StagesMillis(res.Stages), Answer: res.Answer}
 	for i, d := range res.RTTs {
 		out.RTTs[i] = float64(d) / float64(time.Millisecond)
 	}

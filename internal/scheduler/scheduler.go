@@ -503,6 +503,7 @@ func (s *Scheduler) kindOptions(kind, address string, settings map[string]any) (
 			HTTP: &probe.HTTPRequest{
 				Scheme: c.Scheme, Port: c.Port, Path: c.Path, Method: c.Method, Body: c.Body, Headers: headers,
 				ServerName: c.ServerName, OKStatus: ok, ExpectText: c.ExpectText, FollowRedirects: c.FollowRedirects,
+				ExpectRegex: c.ExpectRegex, ExpectJSON: c.ExpectJSON, ExpectHeader: c.ExpectHeader, BodyType: c.BodyType, Version: c.Version,
 				VerifyCertificate: c.VerifyCertificate, MaxBodyBytes: v.Int("probe.http.max_body_kb") * 1024,
 				UserAgent: strings.ReplaceAll(v.String("probe.http.user_agent"), "{version}", version),
 			},

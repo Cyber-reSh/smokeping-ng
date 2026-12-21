@@ -44,7 +44,7 @@ func TestHTTPSettingsAreChecked(t *testing.T) {
 		in   map[string]any
 		want string
 	}{
-		{map[string]any{"method": "PUT"}, "GET, HEAD, POST"},
+		{map[string]any{"method": "TRACE"}, "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS"},
 		{map[string]any{"path": "health"}, "must start with /"},
 		{map[string]any{"headers": []any{"Authorization Bearer SECRET123"}}, "Header 1"},
 		{map[string]any{"headers": []any{"X-A: b\r\nX-C: d"}}, "Header 1"},
@@ -77,6 +77,66 @@ func TestHTTPSettingsAreChecked(t *testing.T) {
 	if got["scheme"] != "https" || got["method"] != "POST" || got["verifyCertificate"] != "off" || got["followRedirects"] != 0 ||
 		len(hs) != 2 || hs[0] != "Authorization: Bearer x" || got["okStatus"] != "200-399, 401" {
 		t.Errorf("normalized = %#v", got)
+	}
+}
+
+func TestTheApiEditorSettingsAreChecked(t *testing.T) {
+	bad := []struct {
+		in   map[string]any
+		want string
+	}{
+		{map[string]any{"method": "GET", "body": "x"}, "POST, PUT, PATCH, DELETE"},
+		{map[string]any{"method": "PUT", "bodyType": "json", "body": "{nope"}, "no valid JSON"},
+		{map[string]any{"bodyType": "json"}, "needs a body"},
+		{map[string]any{"bodyType": "xml", "method": "POST", "body": "x"}, "raw, json, form"},
+		{map[string]any{"httpVersion": "2", "scheme": "http"}, "needs the scheme https"},
+		{map[string]any{"httpVersion": "3"}, "1.1, 2"},
+		{map[string]any{"expectRegex": "(unclosed"}, "cannot be read"},
+		{map[string]any{"expectJson": "data..x"}, "Line 1"},
+		{map[string]any{"expectJson": "ok\n=nothing"}, "Line 2"},
+		{map[string]any{"expectHeader": "bad name: x"}, "is no header name"},
+		{map[string]any{"expectJson": strings.Repeat("a\n", 21)}, "more than 20 lines"},
+	}
+	for _, c := range bad {
+		if _, err := NormalizeCheckSettings("http", c.in); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%v: err = %v, want %q", c.in, err, c.want)
+		}
+	}
+	got, err := NormalizeCheckSettings("http", map[string]any{
+		"method": "patch", "bodyType": "JSON", "body": `{"a":1}`, "httpVersion": "2", "expectRegex": `"a":\s*1`,
+		"expectJson": " data.items[0].name=x \n\n status ", "expectHeader": []any{"X-Api-Version: 2", "ETag"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	js, _ := got["expectJson"].([]string)
+	hs, _ := got["expectHeader"].([]string)
+	if got["method"] != "PATCH" || got["bodyType"] != "json" || got["httpVersion"] != "2" || len(js) != 2 || js[0] != "data.items[0].name=x" || js[1] != "status" || len(hs) != 2 {
+		t.Errorf("normalized = %#v", got)
+	}
+	// the other kinds have none of these keys
+	if _, err := NormalizeCheckSettings("tcp", map[string]any{"expectJson": "a", "port": 1.0}); err == nil {
+		t.Error("a TCP check has no JSON checks")
+	}
+	own := map[string]any{"expectJson": []string{"a=b"}, "bodyType": "form"}
+	v, err := Load("", noEnv, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := ResolveHTTP(own, v)
+	if r.Version != "1.1" || r.BodyType != "form" || len(r.ExpectJSON) != 1 {
+		t.Errorf("resolved = %+v", r)
+	}
+	v2, err := Load("", noEnv, map[string]string{"probe.http.version": "2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r = ResolveHTTP(map[string]any{"httpVersion": "1.1"}, v2)
+	if r.Version != "1.1" {
+		t.Errorf("the check overrides the global setting: %+v", r)
+	}
+	if r = ResolveHTTP(nil, v2); r.Version != "2" {
+		t.Errorf("the global setting applies when the check has none: %+v", r)
 	}
 }
 

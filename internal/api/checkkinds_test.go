@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/brightcolor/spng/internal/probe"
 	"github.com/brightcolor/spng/internal/scheduler"
 	"github.com/brightcolor/spng/internal/store"
 )
@@ -226,6 +227,27 @@ func TestChecksShowTheProblemAndTheCertificate(t *testing.T) {
 	c := list["checks"].([]any)[0].(map[string]any)
 	if c["note"] != "The answer had status 503, which is not in 200-399." || c["certExpires"] != "2027-03-01T12:00:00Z" {
 		t.Errorf("check = %v, want the note and the end of the certificate", c)
+	}
+}
+
+func TestTestEndpointShowsTheAnswerOfAnHTTPCheck(t *testing.T) {
+	h := newHarness(t)
+	h.setup()
+	id := h.hostAt("Api", "192.0.2.21")
+	h.sched.testResult = scheduler.TestResult{Sent: 1, RTTs: []float64{20}, Answer: &probe.Answer{
+		Proto: "HTTP/2.0", Status: 200, ContentType: "application/json", Size: 21, Snippet: `{"status":"ok"}`,
+	}}
+	resp, out := h.call("POST", "/api/v1/checks/test", map[string]any{"targetId": id, "kind": "http", "settings": map[string]any{"method": "PUT", "body": "{}", "bodyType": "json"}})
+	if resp.StatusCode != 200 {
+		t.Fatalf("test: %d %v", resp.StatusCode, out)
+	}
+	a, _ := out["result"].(map[string]any)["answer"].(map[string]any)
+	if a["protocol"] != "HTTP/2.0" || num(a["status"]) != 200 || a["contentType"] != "application/json" || a["snippet"] != `{"status":"ok"}` || num(a["size"]) != 21 {
+		t.Errorf("answer = %v", a)
+	}
+	resp, out = h.call("POST", "/api/v1/checks/test", map[string]any{"targetId": id, "kind": "http", "settings": map[string]any{"method": "GET", "body": "{}"}})
+	if resp.StatusCode != 400 || !strings.Contains(fmt.Sprint(out), "POST, PUT, PATCH, DELETE") {
+		t.Errorf("a body with GET must be refused with the methods that take one: %d %v", resp.StatusCode, out)
 	}
 }
 

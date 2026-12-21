@@ -1,7 +1,6 @@
 package probe
 
 import (
-	"bytes"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -48,6 +47,9 @@ func (httpProbe) Run(ctx context.Context, address string, o Options) (Result, er
 	if err != nil {
 		return Result{}, err
 	}
+	if req.Version == HTTP2 && req.Scheme != "https" {
+		return Result{Sent: o.Count, Note: "HTTP/2 needs the scheme https. Choose https or HTTP/1.1."}, nil
+	}
 	tlsConf := &tls.Config{InsecureSkipVerify: !req.VerifyCertificate}
 	if _, err := netip.ParseAddr(address); err == nil {
 		tlsConf.ServerName = req.ServerName // an IP address carries no name for the certificate
@@ -57,6 +59,10 @@ func (httpProbe) Run(ctx context.Context, address string, o Options) (Result, er
 		TLSClientConfig:     tlsConf,
 		TLSHandshakeTimeout: o.Timeout,
 		DisableKeepAlives:   true, // every request shows the full way, connection and TLS included
+	}
+	if req.Version == HTTP2 {
+		transport.ForceAttemptHTTP2 = true // a transport with its own dialer and TLS settings speaks HTTP/1.1 otherwise
+		tlsConf.NextProtos = []string{"h2", "http/1.1"}
 	}
 	defer transport.CloseIdleConnections()
 	client := &http.Client{Transport: transport, CheckRedirect: func(next *http.Request, via []*http.Request) error {
@@ -88,7 +94,10 @@ func (httpProbe) Run(ctx context.Context, address string, o Options) (Result, er
 				return Result{}, err
 			}
 		}
-		took, expires, why, stages, err := oneRequest(ctx, client, target.String(), req, o.Timeout)
+		took, expires, why, stages, answer, err := oneRequest(ctx, client, target.String(), req, o.Timeout, o.Preview)
+		if answer != nil {
+			res.Answer = answer
+		}
 		if ctx.Err() != nil {
 			return Result{}, ctx.Err()
 		}
@@ -151,8 +160,9 @@ func leaveCredentialsBehind(r *http.Request) {
 }
 
 // oneRequest sends one request. It returns the time to the end of the header, the end of the server certificate, a
-// readable reason when the answer is not accepted, where the time went, or the error of the request.
-func oneRequest(ctx context.Context, client *http.Client, address string, r *HTTPRequest, timeout time.Duration) (took time.Duration, expires time.Time, why string, stages Timings, err error) {
+// readable reason when the answer is not accepted, where the time went, what the answer looked like (only when
+// preview is set) or the error of the request.
+func oneRequest(ctx context.Context, client *http.Client, address string, r *HTTPRequest, timeout time.Duration, preview bool) (took time.Duration, expires time.Time, why string, stages Timings, answer *Answer, err error) {
 	rctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	rec := newRecorder()
@@ -163,7 +173,7 @@ func oneRequest(ctx context.Context, client *http.Client, address string, r *HTT
 	}
 	httpReq, err := http.NewRequestWithContext(rctx, r.Method, address, body)
 	if err != nil {
-		return 0, time.Time{}, "", nil, err
+		return 0, time.Time{}, "", nil, nil, err
 	}
 	httpReq.Header.Set("User-Agent", r.UserAgent)
 	for _, line := range r.Headers {
@@ -175,6 +185,11 @@ func oneRequest(ctx context.Context, client *http.Client, address string, r *HTT
 		}
 		httpReq.Header.Add(name, value)
 	}
+	if r.Body != "" && httpReq.Header.Get("Content-Type") == "" {
+		if ct := ContentTypeOf(r.BodyType); ct != "" {
+			httpReq.Header.Set("Content-Type", ct)
+		}
+	}
 	if r.ServerName != "" {
 		httpReq.Host = r.ServerName
 	}
@@ -183,27 +198,50 @@ func oneRequest(ctx context.Context, client *http.Client, address string, r *HTT
 	resp, err := client.Do(httpReq)
 	took = time.Since(start)
 	if err != nil {
-		return 0, time.Time{}, "", nil, err
+		return 0, time.Time{}, "", nil, nil, err
 	}
 	defer resp.Body.Close()
 	if resp.TLS != nil && len(resp.TLS.PeerCertificates) > 0 {
 		expires = resp.TLS.PeerCertificates[0].NotAfter
 	}
-	if !StatusOK(r.OKStatus, resp.StatusCode) {
-		return 0, expires, fmt.Sprintf("The answer had status %d, which is not in %s.", resp.StatusCode, describeRanges(r.OKStatus)), nil, nil
-	}
-	if r.ExpectText != "" {
+	needsBody := r.ExpectText != "" || r.ExpectRegex != "" || len(r.ExpectJSON) > 0
+	var text []byte
+	var truncated bool
+	var readErr error
+	if needsBody || preview {
 		limit := int64(r.MaxBodyBytes)
-		text, rerr := io.ReadAll(io.LimitReader(resp.Body, limit))
-		if rerr != nil && len(text) == 0 {
-			return 0, expires, "", nil, rerr
+		if !needsBody {
+			limit = answerSnippetBytes
 		}
-		if !bytes.Contains(text, []byte(r.ExpectText)) {
-			return 0, expires, "The answer does not contain the expected text.", nil, nil
+		text, readErr = io.ReadAll(io.LimitReader(resp.Body, limit+1))
+		if truncated = int64(len(text)) > limit; truncated {
+			text = text[:limit]
+		}
+	}
+	if preview {
+		answer = &Answer{Proto: resp.Proto, Status: resp.StatusCode, ContentType: resp.Header.Get("Content-Type"), Snippet: snippetOf(text)}
+		if resp.ContentLength >= 0 {
+			answer.Size = resp.ContentLength
+		} else {
+			answer.Size = int64(len(text))
+		}
+	}
+	if !StatusOK(r.OKStatus, resp.StatusCode) {
+		return 0, expires, fmt.Sprintf("The answer had status %d, which is not in %s.", resp.StatusCode, describeRanges(r.OKStatus)), nil, answer, nil
+	}
+	if why := checkHeaders(r.ExpectHeader, resp.Header); why != "" {
+		return 0, expires, why, nil, answer, nil
+	}
+	if needsBody {
+		if readErr != nil && len(text) == 0 {
+			return 0, expires, "", nil, answer, readErr
+		}
+		if why := checkBody(r, text, truncated); why != "" {
+			return 0, expires, why, nil, answer, nil
 		}
 	}
 	rec.rest(StageWork, took)
-	return took, expires, "", rec.timings(), nil
+	return took, expires, "", rec.timings(), answer, nil
 }
 
 func describeRanges(list []StatusRange) string {

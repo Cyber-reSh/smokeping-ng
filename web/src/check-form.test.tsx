@@ -23,6 +23,10 @@ const add = async () => {
   return screen.findByRole('form', { name: 'Check settings' })
 }
 const field = (label: RegExp) => screen.getByLabelText(label) as HTMLInputElement
+/** The checkbox of one rung of the ladder of a service. */
+const rung = (name: RegExp) => screen.getByRole('checkbox', { name })
+/** Ticks the rungs of a depth and unticks the sign-in: the form of a check that stops there. */
+const only = (name: RegExp) => { fireEvent.click(rung(name)); fireEvent.click(rung(/Sign-in works/)) }
 const saved = (calls: Call[]) => calls.filter((c) => c.method === 'PATCH' || (c.method === 'POST' && /\/checks$/.test(c.url))).map((c) => c.body)
 
 describe('ping settings of a check', () => {
@@ -118,10 +122,13 @@ describe('the form of a check', () => {
     fireEvent.click(screen.getByRole('button', { name: 'MCP server' }))
     expect((screen.getByLabelText('Kind') as HTMLSelectElement).value).toBe('http')
     expect((screen.getByLabelText(/Method/) as HTMLSelectElement).value).toBe('POST')
-    expect((screen.getByLabelText(/Headers/) as HTMLTextAreaElement).value).toBe('Content-Type: application/json\nAccept: application/json, text/event-stream')
+    expect(field(/^Header: name 1/).value).toBe('Content-Type')
+    expect(field(/^Header: value 1/).value).toBe('application/json')
+    expect(field(/^Header: name 2/).value).toBe('Accept')
+    expect(field(/^Header: value 2/).value).toBe('application/json, text/event-stream')
     expect(field(/Accepted statuses/).value).toBe('200')
     expect(field(/Expected text/).value).toBe('"result"')
-    expect((screen.getByLabelText(/Body/) as HTMLTextAreaElement).value).toContain('"method":"initialize"')
+    expect((screen.getByLabelText('Body') as HTMLTextAreaElement).value).toContain('"method":"initialize"')
   })
 
   it('the API preset reads with GET and accepts 200 only', async () => {
@@ -150,9 +157,16 @@ describe('the form of a check', () => {
     render(<App />)
     await add()
     fireEvent.click(screen.getByRole('button', { name: 'Website' }))
-    fireEvent.input(screen.getByLabelText(/Headers/), { target: { value: 'Authorization: Bearer abc\n\nAccept: */*\n' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Add header' }))
+    fireEvent.input(field(/^Header: name 1/), { target: { value: 'Authorization' } })
+    fireEvent.input(field(/^Header: value 1/), { target: { value: 'Bearer abc' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Add header' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add header' }))
+    fireEvent.input(field(/^Header: name 3/), { target: { value: 'Accept' } })
+    fireEvent.input(field(/^Header: value 3/), { target: { value: '*/*' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save check' }))
     await waitFor(() => expect(saved(calls)).toHaveLength(1))
+    // the empty row in the middle is left out
     expect((saved(calls)[0] as any).settings.headers).toEqual(['Authorization: Bearer abc', 'Accept: */*'])
   })
 
@@ -161,8 +175,8 @@ describe('the form of a check', () => {
     const calls = serve({ checks: [plain, withHeaders] })
     render(<App />)
     await edit('HTTPS /')
-    const headers = screen.getByLabelText(/Headers/) as HTMLTextAreaElement
-    expect(headers.value).toBe('Authorization: ••••••\nAccept: */*')
+    expect(field(/^Header: value 1/).value).toBe('••••••')
+    expect(field(/^Header: name 2/).value).toBe('Accept')
     fireEvent.click(screen.getByRole('button', { name: 'Save check' }))
     await waitFor(() => expect(saved(calls)).toHaveLength(1))
     expect((saved(calls)[0] as any).settings.headers).toEqual(['Authorization: ••••••', 'Accept: */*'])
@@ -307,7 +321,8 @@ describe('the depth of a sign-in check', () => {
     const calls = serve({ checks: [plain] })
     const form = await open('pop3')
     expect(form.getByLabelText(/^User name/)).toBeTruthy()
-    fireEvent.change(form.getByLabelText(/How far the check goes/), { target: { value: 'ready' } })
+    expect(form.queryByLabelText(/How far the check goes/)).toBeNull() // a new check chooses its rungs instead
+    only(/Server is ready/)
     expect(form.queryByLabelText(/^User name/)).toBeNull()
     expect(form.queryByLabelText(/^Password/)).toBeNull()
     expect(form.getByLabelText(/Connections per round/)).toBeTruthy()
@@ -319,13 +334,13 @@ describe('the depth of a sign-in check', () => {
   it('a wrong sign-in uses an unknown user and warns about the step', async () => {
     const calls = serve({ checks: [plain] })
     const form = await open('ftp')
-    fireEvent.change(form.getByLabelText(/How far the check goes/), { target: { value: 'reject' } })
+    only(/Wrong sign-in is refused/)
     expect(form.queryByLabelText(/^Password/)).toBeNull()
     expect(form.queryByLabelText(/^User name/)).toBeNull()
     expect(form.getByLabelText(/Name of the unknown user/)).toBeTruthy()
     expect(form.getByLabelText(/Wrong sign-ins per round/)).toBeTruthy()
     expect(await form.findByText('empty: 1')).toBeTruthy()
-    const warning = form.getByRole('note')
+    const warning = form.getAllByRole('note').find((n) => /failed sign-in/.test(n.textContent ?? ''))!
     expect(warning.textContent).toContain('at least 300 seconds')
     expect(warning.textContent).not.toContain('lock that account')
     fireEvent.input(form.getByLabelText(/Step in seconds/), { target: { value: '600' } })
@@ -335,11 +350,11 @@ describe('the depth of a sign-in check', () => {
 
   it('a wrong password for the real user needs the user name and warns about a lock', async () => {
     const form = await (async () => { serve({ checks: [plain] }); return open('imap') })()
-    fireEvent.change(form.getByLabelText(/How far the check goes/), { target: { value: 'reject' } })
+    only(/Wrong sign-in is refused/)
     fireEvent.change(form.getByLabelText(/^Wrong credentials/), { target: { value: 'wrong_password' } })
     expect(form.getByLabelText(/^User name/)).toBeTruthy()
     expect(form.queryByLabelText(/Name of the unknown user/)).toBeNull()
-    expect(form.getByRole('note').textContent).toContain('lock that account')
+    expect(form.getAllByRole('note').some((n) => /lock that account/.test(n.textContent ?? ''))).toBe(true)
   })
 
   it('says that a password is never sent without encryption', async () => {
@@ -347,7 +362,7 @@ describe('the depth of a sign-in check', () => {
     const form = await open('smtp')
     fireEvent.change(form.getByLabelText(/^Encryption/), { target: { value: 'none' } })
     expect(form.getByRole('alert').textContent).toContain('never sent without encryption')
-    fireEvent.change(form.getByLabelText(/How far the check goes/), { target: { value: 'ready' } })
+    only(/Server is ready/)
     expect(form.queryByText(/never sent without encryption/)).toBeNull()
   })
 
@@ -388,7 +403,7 @@ describe('the forms of SSH, SFTP, TLS and socket checks', () => {
     render(<App />)
     const form = within(await add())
     fireEvent.change(form.getByLabelText('Kind'), { target: { value: 'ssh' } })
-    fireEvent.change(form.getByLabelText(/How far the check goes/), { target: { value: 'ready' } })
+    only(/Server is ready/)
     expect(form.queryByLabelText(/^Password/)).toBeNull()
     expect(form.queryByLabelText(/^Sign-in method/)).toBeNull()
     expect(form.getByText(/Sends no user name and no password/)).toBeTruthy()

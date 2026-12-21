@@ -46,6 +46,8 @@ type Options struct {
 	TLS *TLSHandshake
 	// Socket describes the exchange of a socket check; nil for the other kinds.
 	Socket *SocketExchange
+	// Preview keeps what the last answer of the round looked like in Result.Answer; a test round sets it.
+	Preview bool `json:"-"`
 	// ExcludeLookup leaves the time of the name lookup out of the measured time; the stages still show it.
 	ExcludeLookup bool `json:"excludeLookup,omitempty"`
 	// Guard applies target.allowed_networks to every connection of the TCP, HTTP, DNS, IMAP and JMAP checks; nil allows all.
@@ -62,7 +64,12 @@ type HTTPRequest struct {
 	Headers           []string // "Name: value", plain
 	ServerName        string   // Host header and TLS name when the address is an IP address
 	OKStatus          []StatusRange
-	ExpectText        string // must occur in the first MaxBodyBytes of the answer; empty skips the body
+	ExpectText        string   // must occur in the first MaxBodyBytes of the answer; empty skips the body
+	ExpectRegex       string   // a pattern the first MaxBodyBytes of the answer must match
+	ExpectJSON        []string // "path" (the field exists) or "path=value" (the field has the value) in a JSON answer
+	ExpectHeader      []string // "Name" (the answer has the header) or "Name: part" (its value contains the part)
+	BodyType          string   // BodyRaw, BodyJSON or BodyForm; decides the Content-Type when the headers have none
+	Version           string   // HTTP11 or HTTP2 (HTTPS only)
 	FollowRedirects   int
 	VerifyCertificate bool
 	MaxBodyBytes      int
@@ -89,6 +96,8 @@ type Result struct {
 	// Stages is where the time of the answered requests went: for every stage the median over the requests of the
 	// round. Nil for kinds that have no stages (ping, DNS).
 	Stages map[string]time.Duration
+	// Answer is the last answer of an HTTP round, kept only when Options.Preview is set.
+	Answer *Answer
 }
 
 // Probe runs one measurement round against an address.

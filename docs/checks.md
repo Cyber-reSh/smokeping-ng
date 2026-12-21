@@ -37,6 +37,18 @@ Every field has a global setting that applies while the field stays empty. The h
 current value. **Edit** on a card opens the same form with the values of the check. The kind of an existing check
 stays as it is; add a second check for another kind.
 
+The form is built in sections: where the check connects, the sign-in, the request, what counts as a good answer and how
+it is measured. The section **Measuring** (the step, the number per round, the IP version and the like) is closed
+while a check is added, because its defaults fit most checks.
+
+For a service that has more than one question to ask, the form offers a **ladder** of checks, since version @@VERSION@@: ping, port open,
+server ready, sign-in works and wrong sign-in is refused (the last three for the sign-in kinds), or ping, port open
+and the request for a website. Tick the rungs and press **Add 5 checks**; every rung becomes a check of its own with its
+own graph and alarm, so a drop shows where the time gets lost. Only the check the form always created is ticked at first.
+Ready and wrong sign-in carry no password, and a wrong sign-in gets the shortest step the setting
+`probe.login.reject_min_interval_seconds` allows. When a later rung is refused, the ones before it stay and the message
+says how many were added.
+
 A check can also be added to a folder; every host in it measures the check then. See [folders.md](folders.md).
 
 When you add a new endpoint, Smokeping-ng tries the ports of `detect.ports` and proposes a check for every open
@@ -54,7 +66,7 @@ An empty value follows the global setting. `stepSeconds` (5 to 3600) applies to 
 | all | `count`, `ipVersion` (`auto`, `4`, `6`), `sourceAddress` |
 | `icmp` | `packetSize` |
 | `tcp` | `port` (required, 1 to 65535), `lookup` |
-| `http` | `scheme` (`http`, `https`), `port`, `path`, `method` (`GET`, `HEAD`, `POST`), `body`, `headers`, `serverName`, `okStatus`, `expectText`, `followRedirects`, `verifyCertificate` (`on`, `off`), `lookup` |
+| `http` | `scheme` (`http`, `https`), `port`, `path`, `method` (`GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`), `body`, `bodyType` (`raw`, `json`, `form`), `headers`, `serverName`, `okStatus`, `expectText`, `expectRegex`, `expectJson`, `expectHeader`, `followRedirects`, `httpVersion` (`1.1`, `2`), `verifyCertificate` (`on`, `off`), `lookup` |
 | `dns` | `name`, `type` (`A`, `AAAA`, `MX`, `TXT`, `CNAME`, `NS`, `SOA`, `SRV`, `PTR`), `server`, `expect` |
 | `imap` | `tls` (`implicit`, `starttls`), `port`, `username`, `password`, `openMailbox` (`on`, `off`), `serverName`, `verifyCertificate`, `lookup`, `depth`, `rejectWith`, `invalidUsername` |
 | `jmap` | `auth` (`basic`, `bearer`), `port`, `path`, `username`, `password`, `openMailbox`, `serverName`, `followRedirects`, `verifyCertificate`, `lookup`, `depth`, `rejectWith`, `invalidUsername` |
@@ -70,6 +82,7 @@ An empty value follows the global setting. `stepSeconds` (5 to 3600) applies to 
 - `expectText` is searched in the first `probe.http.max_body_kb` kilobytes of the answer. Without it, the body is not
   read and does not count toward the time.
 - `headers` is a list of `Name: value` texts (see below).
+- The request, the answer and the other API checks are described under [API checks](#api-checks).
 - `name` of a DNS check defaults to the address of the host. `server` empty: when the address of the host is an IP
   address, the check asks that server (monitoring a DNS server). When the address is a name, the check asks
   `probe.dns.resolver`, or the resolver of the system when that is empty. `expect` is a part of the answer data, for
@@ -96,8 +109,9 @@ All settings can be changed under **Settings**, in the configuration file or wit
 | `probe.http.ok_status` | `200-399` | Accepted status codes. |
 | `probe.http.follow_redirects` | 3 | Redirects to follow; 0 judges the redirect itself. |
 | `probe.http.verify_certificate` | `on` | Check the certificate of HTTPS endpoints; an invalid one counts as a lost request with the reason. |
-| `probe.http.max_body_kb` | 64 | Kilobytes of the answer that are read for `expectText`. |
+| `probe.http.max_body_kb` | 64 | Kilobytes of the answer that are read for `expectText`, `expectRegex` and `expectJson`. |
 | `probe.http.user_agent` | `Smokeping-ng/{version}` | The User-Agent of the requests. |
+| `probe.http.version` | `1.1` | The HTTP version of the requests: `1.1` (what every earlier version spoke) or `2` (https only). A check can choose its own. |
 | `probe.http.cert_warn_days` | 14 | Days before expiry from which the row of the check marks the certificate. |
 | `probe.http.ip_version` | `auto` | IP version of HTTP checks. |
 | `probe.http.source_address` | empty | Source address of HTTP checks. |
@@ -394,6 +408,41 @@ speaks, such as a Redis `PING`, a game server query or an SNMP datagram.
 - The check reads at most `probe.socket.max_read_kb` (64) of the answer while it looks for the text. A wrong answer
   counts as lost and the note shows how it starts.
 
+## API checks
+
+An HTTP check is also an API client, since version @@VERSION@@: any method, any port, any scheme, headers, a body and a
+description of the answer it must get. It measures the time to the end of the answer header, as before, and shows where
+the time goes (lookup, connection, TLS, wait for the server).
+
+**The request.**
+- `method` is `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE` or `OPTIONS`. A body goes with `POST`, `PUT`, `PATCH` and
+  `DELETE`; with another method the check is refused with that list.
+- `path` holds the path and the query (`/v1/items?page=2`). The form shows the query as a table of parameters and
+  writes the encoded text into the path.
+- `headers` are `Name: value` lines; the form shows them as a table and offers helpers for a Bearer token, Basic
+  authorization and an API key in a header. Saved values are sealed and shown as `••••••` (see [Credentials in headers](#credentials-in-headers)).
+- `bodyType` is `raw` (as typed), `json` (must be valid JSON) or `form`. Unless a `Content-Type` header is set, `json`
+  sends `application/json` and `form` sends `application/x-www-form-urlencoded`.
+- `scheme`, `port` and `serverName` choose the endpoint; `httpVersion` `2` speaks HTTP/2 over TLS (the check is lost
+  with the reason when the scheme is `http`).
+
+**A good answer.** All the ticked demands must hold; the first that fails is the reason of the lost request.
+- `okStatus` is the list of accepted status codes.
+- `expectText` is a text the first `probe.http.max_body_kb` kilobytes of the body must contain; `expectRegex` is a
+  regular expression (syntax of Go, RE2) the same part must match.
+- `expectJson` is a list of checks on a JSON answer, one per line: `data.status` (the field exists) or `data.status=ok`
+  (the field has this value). A path has names and positions of a list separated by dots or in brackets:
+  `items[0].name`. Numbers, `true`, `false` and `null` are written as they appear in the JSON.
+- `expectHeader` is a list of checks on the headers of the answer: `ETag` (the header exists) or
+  `Content-Type: json` (its value contains the part, in any case).
+- Every demand that needs the body reads at most `probe.http.max_body_kb`. When the JSON is longer, the note says so
+  and names the setting.
+
+**Test now** shows, for a request, what the last answer looked like: the status, the protocol (`HTTP/1.1` or
+`HTTP/2.0`), the content type, the size and the first characters of the body, next to the bar with the time per
+stage. The text of the answer stays on the screen of the person who tested; it is stored nowhere, and a saved check
+keeps nothing of the answers. The test API returns it as `answer`.
+
 ## Cloning
 
 Cloning exists since version 0.14.0.
@@ -467,7 +516,7 @@ The expiry date of a certificate is shown in the row of the check and does not r
 | `PATCH /api/v1/checks/{id}` | Change `stepSeconds`, `enabled` or `settings`; `settings` replaces all own settings. |
 | `DELETE /api/v1/checks/{id}` | Move a check to the [trash](trash.md). |
 | `GET /api/v1/checks/{id}/stages?from=&to=&max_points=` | Where the time of a check went over a range: `stages` (the ones that occur, in order), `median` (milliseconds per stage), `rounds`, `points` (mean per stage and moment), `bucketSeconds` and `keepDays`. |
-| `POST /api/v1/checks/test` | Measure one round without saving: `{"targetId": 2, "kind": "tcp", "settings": {"port": 22}}`. Add `checkId` to keep the saved headers of a check. The answer holds `sent`, `rtts`, `lossPercent`, `note`, `certExpires` and, for the kinds with stages (not ping and DNS), `stages`. |
+| `POST /api/v1/checks/test` | Measure one round without saving: `{"targetId": 2, "kind": "tcp", "settings": {"port": 22}}`. Add `checkId` to keep the saved headers of a check. The answer holds `sent`, `rtts`, `lossPercent`, `note`, `certExpires`, for the kinds with stages (not ping and DNS) `stages` and, for an HTTP check, `answer` (`protocol`, `status`, `contentType`, `size`, `snippet`). |
 | `GET /api/v1/targets/{id}/series?check=` | The values of one check; without `check` the first active check answers. |
 
 `GET /api/v1/targets` lists `label`, `note` (the reason of the latest lost request) and `certExpires` per check.

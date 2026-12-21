@@ -94,6 +94,29 @@ func TestHTTPOptionsCarryTheRequest(t *testing.T) {
 	}
 }
 
+func TestHTTPOptionsCarryTheApiEditorSettings(t *testing.T) {
+	f := &probe.Fake{Results: []probe.Result{ok3}}
+	e := newEnv(t, allKinds(f), map[string]string{"probe.http.version": "2"})
+	e.addCheck(t, "http", "192.0.2.3", map[string]any{
+		"method": "PUT", "bodyType": "json", "body": `{"a":1}`, "expectRegex": "ok", "expectJson": []string{"data.ready=true"}, "expectHeader": []string{"X-Api"},
+	})
+	e.oneRound(t, f)
+	o := f.LastOptions()
+	h := o.HTTP
+	if h.Method != "PUT" || h.BodyType != "json" || h.ExpectRegex != "ok" || len(h.ExpectJSON) != 1 || len(h.ExpectHeader) != 1 || h.Version != "2" {
+		t.Errorf("request = %+v, want the new settings and the global HTTP version", h)
+	}
+	if o.Preview {
+		t.Error("a saved check keeps nothing of the answers")
+	}
+	if _, err := e.sched.Test(context.Background(), "http", "192.0.2.3", map[string]any{"method": "GET"}); err != nil {
+		t.Fatal(err)
+	}
+	if o := f.LastOptions(); !o.Preview || o.HTTP.Version != "2" {
+		t.Errorf("a test round keeps the answer: %+v", o)
+	}
+}
+
 func TestHTTPDefaultsMatchTheRegistry(t *testing.T) {
 	f := &probe.Fake{Results: []probe.Result{ok3}}
 	e := newEnv(t, allKinds(f), nil)

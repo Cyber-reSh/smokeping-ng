@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"sort"
@@ -61,6 +62,11 @@ const (
 	CheckALPN              = "alpn"       // TLS: the protocols offered in the handshake, separated by commas
 	CheckProtocol          = "protocol"   // socket: tcp or udp
 	CheckSend              = "send"       // socket: the text sent after the connection
+	CheckBodyType          = "bodyType"   // HTTP: raw, json or form; decides the Content-Type of the body
+	CheckHTTPVersion       = "httpVersion"
+	CheckExpectRegex       = "expectRegex"
+	CheckExpectJSON        = "expectJson"   // HTTP: lines "path" or "path=value"
+	CheckExpectHeader      = "expectHeader" // HTTP: lines "Name" or "Name: part"
 )
 
 // The depths of a sign-in check. The depth decides what the check sends and what its time covers.
@@ -134,7 +140,12 @@ func buildKindKeys() map[string]map[string]keyDef {
 	http[CheckPort] = keyDef{label: "The port", custom: portValue("The port")}
 	http[CheckScheme] = keyDef{label: "The scheme", custom: enumValue("The scheme", "http", "https")}
 	http[CheckPath] = keyDef{label: "The path", custom: pathValue}
-	http[CheckMethod] = keyDef{label: "The method", custom: enumValue("The method", "GET", "HEAD", "POST")}
+	http[CheckMethod] = keyDef{label: "The method", custom: enumValue("The method", HTTPMethods...)}
+	http[CheckBodyType] = keyDef{label: "The body type", custom: enumValue("The body type", probe.BodyRaw, probe.BodyJSON, probe.BodyForm)}
+	http[CheckHTTPVersion] = keyDef{label: "The HTTP version", global: "probe.http.version"}
+	http[CheckExpectRegex] = keyDef{label: "The pattern", custom: regexValue}
+	http[CheckExpectJSON] = keyDef{label: "The JSON checks", custom: linesValue("The JSON checks", probe.ValidJSONPath)}
+	http[CheckExpectHeader] = keyDef{label: "The header checks", custom: linesValue("The header checks", validHeaderCheck)}
 	http[CheckBody] = keyDef{label: "The body", custom: bodyValue}
 	http[CheckHeaders] = keyDef{label: "The headers", custom: headersValue}
 	http[CheckServerName] = keyDef{label: "The server name", custom: hostValue("The server name")}
@@ -287,13 +298,118 @@ func NormalizeCheckSettings(kind string, in map[string]any) (map[string]any, err
 				"Enter the text the check sends, or choose TCP to test the port.")
 		}
 	}
-	if out[CheckBody] != nil && out[CheckMethod] != "POST" {
-		return nil, apperr.New("body_needs_post", "A body can only be sent with the method POST.", "Set the method to POST or remove the body.")
+	if kind == "http" {
+		if err := checkHTTPRules(out); err != nil {
+			return nil, err
+		}
 	}
 	if len(out) == 0 {
 		return nil, nil
 	}
 	return out, nil
+}
+
+// HTTPMethods are the methods an HTTP check can send, and BodyMethods the ones that can carry a body.
+var (
+	HTTPMethods = []string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"}
+	BodyMethods = []string{"POST", "PUT", "PATCH", "DELETE"}
+)
+
+const maxAssertionLines = 20
+
+// regexValue reads the pattern the answer must match; it must compile.
+func regexValue(raw any) (any, error) {
+	text, err := settingText("The pattern", raw)
+	if err != nil || text == "" {
+		return nil, err
+	}
+	if len(text) > maxExpectLength {
+		return nil, apperr.New("invalid_setting", fmt.Sprintf("The pattern is longer than %d characters.", maxExpectLength), "Shorten the pattern.")
+	}
+	if _, err := regexp.Compile(text); err != nil {
+		return nil, apperr.New("invalid_pattern", "The pattern cannot be read: "+strings.TrimPrefix(err.Error(), "error parsing regexp: ")+".",
+			"Write a regular expression in the syntax of Go (RE2), for example \"status\":\\s*\"ok\".")
+	}
+	return text, nil
+}
+
+// validHeaderCheck says whether a header check is written as "Name" or "Name: part".
+func validHeaderCheck(line string) error {
+	name, _, _ := strings.Cut(line, ":")
+	if !headerNamePattern.MatchString(strings.TrimSpace(name)) {
+		return fmt.Errorf("%q is no header name", strings.TrimSpace(name))
+	}
+	return nil
+}
+
+// linesValue reads a list of checks, one per line, from a text or a list of texts. Every line is judged by valid.
+func linesValue(label string, valid func(string) error) func(any) (any, error) {
+	return func(raw any) (any, error) {
+		var parts []string
+		switch v := raw.(type) {
+		case nil:
+			return nil, nil
+		case string:
+			parts = strings.Split(v, "\n")
+		case []string:
+			parts = v
+		case []any:
+			for _, x := range v {
+				text, ok := x.(string)
+				if !ok {
+					return nil, apperr.New("invalid_setting", label+" must be texts.", "Write one check per line.")
+				}
+				parts = append(parts, text)
+			}
+		default:
+			return nil, apperr.New("invalid_setting", label+" have a value of the wrong type.", "Write one check per line.")
+		}
+		var lines []string
+		for _, p := range parts {
+			if p = strings.TrimSpace(p); p != "" {
+				lines = append(lines, p)
+			}
+		}
+		if len(lines) == 0 {
+			return nil, nil
+		}
+		if len(lines) > maxAssertionLines {
+			return nil, apperr.New("invalid_setting", fmt.Sprintf("%s are more than %d lines.", label, maxAssertionLines), "Keep the most important lines.")
+		}
+		for i, line := range lines {
+			if len(line) > maxExpectLength {
+				return nil, apperr.New("invalid_setting", fmt.Sprintf("Line %d of %s is longer than %d characters.", i+1, strings.ToLower(label), maxExpectLength), "Shorten the line.")
+			}
+			if err := valid(line); err != nil {
+				return nil, apperr.New("invalid_setting", fmt.Sprintf("Line %d of %s cannot be read: %v.", i+1, strings.ToLower(label), err), "See the help under the field for the notation.")
+			}
+		}
+		return lines, nil
+	}
+}
+
+// checkHTTPRules judges the keys of an HTTP check against each other.
+func checkHTTPRules(out map[string]any) error {
+	if body, ok := out[CheckBody].(string); ok {
+		method, _ := out[CheckMethod].(string)
+		allowed := false
+		for _, m := range BodyMethods {
+			allowed = allowed || m == method
+		}
+		if !allowed {
+			return apperr.New("body_needs_method", "A body can be sent with the methods "+strings.Join(BodyMethods, ", ")+".",
+				"Choose one of them as the method or remove the body.")
+		}
+		if out[CheckBodyType] == probe.BodyJSON && !json.Valid([]byte(body)) {
+			return apperr.New("invalid_body", "The body is of the type JSON but is no valid JSON.", "Correct the body, or choose the body type raw.")
+		}
+	} else if out[CheckBodyType] != nil {
+		return apperr.New("body_type_needs_body", "A body type needs a body.", "Enter the body or remove the body type.")
+	}
+	if out[CheckHTTPVersion] == probe.HTTP2 && out[CheckScheme] == "http" {
+		return apperr.New("http2_needs_tls", "HTTP/2 needs the scheme https.", "Choose https or the HTTP version 1.1.")
+	}
+	return nil
 }
 
 func portError(message string) error {
@@ -609,6 +725,11 @@ type HTTPCheck struct {
 	ServerName        string
 	OKStatus          string
 	ExpectText        string
+	ExpectRegex       string
+	ExpectJSON        []string
+	ExpectHeader      []string
+	BodyType          string
+	Version           string
 	Count             int
 	FollowRedirects   int
 	VerifyCertificate bool
@@ -853,6 +974,11 @@ func ResolveHTTP(own map[string]any, v Values) HTTPCheck {
 		ServerName:    ownString(own, CheckServerName),
 		OKStatus:      firstNonEmpty(ownString(own, CheckOKStatus), v.String("probe.http.ok_status")),
 		ExpectText:    ownString(own, CheckExpectText),
+		ExpectRegex:   ownString(own, CheckExpectRegex),
+		ExpectJSON:    ownStrings(own, CheckExpectJSON),
+		ExpectHeader:  ownStrings(own, CheckExpectHeader),
+		BodyType:      firstNonEmpty(ownString(own, CheckBodyType), probe.BodyRaw),
+		Version:       firstNonEmpty(ownString(own, CheckHTTPVersion), v.String("probe.http.version")),
 		Count:         firstPositive(ownInt(own, CheckCount), v.Int("probe.http.count")),
 		IPVersion:     versionOf(firstNonEmpty(ownString(own, CheckIPVersion), v.String("probe.http.ip_version"))),
 		SourceAddress: firstNonEmpty(ownString(own, CheckSourceAddress), v.String("probe.http.source_address")),

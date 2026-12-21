@@ -302,7 +302,7 @@ paths:
                 kind: {type: string}
                 settings: {type: object}
       responses:
-        "2XX": {description: Done}
+        "2XX": {description: "result with sent, rtts, lossPercent, note, certExpires, stages and, for an HTTP check, answer (protocol, status, contentType, size and snippet: the first characters of the body)"}
         default: {$ref: "#/components/responses/Error"}
   /api/v1/targets/{id}/series:
     get:
