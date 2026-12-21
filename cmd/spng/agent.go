@@ -158,6 +158,9 @@ func runAgent(ctx context.Context, cfg agent.Config, out io.Writer) int {
 	if cfg.Status != "" {
 		runner.SetStatusFile(cfg.Status)
 	}
+	if !strings.HasPrefix(strings.ToLower(cfg.Server), "https://") {
+		slog.Warn("This satellite reaches the server over plain http. The server keeps checks with credentials from it while its setting satellite.credentials_need_tls is on; use an https address of the server to run them.", "server", cfg.Server)
+	}
 	slog.Info("The Smokeping-ng satellite is running", "version", version, "server", cfg.Server)
 	if err := runner.Run(ctx); err != nil {
 		slog.Error("The satellite stopped because of a problem", "problem", err.Error())

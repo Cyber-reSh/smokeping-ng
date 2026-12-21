@@ -258,3 +258,18 @@ func TestAgentCheckReadsTheConfigFile(t *testing.T) {
 		t.Errorf("exit %d, %s", code, states(rep))
 	}
 }
+
+func TestAgentCheckSaysWhatAPlainHTTPAddressCosts(t *testing.T) {
+	withPingCheck(t, nil)
+	srv := fakeAgentServer(t) // an httptest server speaks plain http
+	_, rep, _ := agentCheckJSON(t, "--server", srv.URL, "--token", "spng_good")
+	if states(rep) != "config=ok server=ok token=ok clock=ok ping=ok" {
+		t.Fatalf("states = %s, a plain http address is information and no failure", states(rep))
+	}
+	if msg := rep.Checks[0].Message; !strings.Contains(msg, "plain http") || !strings.Contains(msg, "satellite.credentials_need_tls") {
+		t.Errorf("config line = %q, want the note about plain http", msg)
+	}
+	if got := plainHTTPNote("https://spng.example.org"); got != "" {
+		t.Errorf("note for https = %q, want none", got)
+	}
+}

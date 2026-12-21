@@ -105,7 +105,11 @@ apply there.
 - **Checks with credentials.** An HTTP check with headers or a body can carry passwords or tokens, and a sign-in check
   (IMAP, JMAP, POP3, SMTP, FTP, SSH, SFTP) carries a password or token, except at the depth ready. The satellite skips such checks and the row of the check says why, until
   **May run checks with credentials** is switched on at the satellite. A mail check on a satellite pauses on its own after a
-  refused sign-in, like on the server.
+  refused sign-in, like on the server. Such checks also go out only over TLS (setting `satellite.credentials_need_tls`,
+  default `on`): a satellite whose server address is `http://` gets no check with credentials, and the row says why. The
+  server believes `X-Forwarded-Proto: https` only from a proxy in `server.trusted_proxies`, so a satellite behind a
+  proxy that ends TLS needs that proxy in the list. `spng satellite check` and the start of the satellite tell when the
+  address is plain http.
 - **Path traces.** When an alarm starts on a row of the satellite, the server asks the satellite to trace the route, so the
   notification shows the way from the satellite's place. A trace stays inside the same networks as the checks: the
   server's `target.allowed_networks` and `target.denied_networks` and the satellite's `allow` list. For an address outside, the satellite answers with a
@@ -151,6 +155,7 @@ never called in raises no message.
 | `satellite.poll_seconds` | 15 | How often a satellite asks for its checks and traces. 5 to 300 s. |
 | `satellite.push_seconds` | 10 | How often a satellite delivers its rounds. 1 to 300 s. |
 | `satellite.buffer_hours` | 24 | How long a satellite keeps rounds the server could not take. 0 to 168 h; 0 keeps none. |
+| `satellite.credentials_need_tls` | `on` | `on` hands checks with credentials only to satellites that reach the server over TLS. `off` hands them out over any connection. |
 | `satellite.max_clock_skew_seconds` | 30 | Largest difference between the clocks of satellite and server. 5 to 600 s. |
 | `satellite.download_url` | release page on GitHub | Where the setup commands download the program from. `{version}`, `{os}`, `{arch}` and `{format}` are filled in. Point it to a mirror for machines without access to GitHub. |
 | `satellite.image` | `ghcr.io/brightcolor/spng` | Container image of the Docker command, without a version. |
