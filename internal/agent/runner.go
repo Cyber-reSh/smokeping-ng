@@ -398,5 +398,6 @@ func measure(ctx context.Context, probes map[string]probe.Probe, j agenthub.Job,
 	for i, d := range res.RTTs {
 		round.RTTs[i] = float64(d) / float64(time.Millisecond)
 	}
+	round.Stages = probe.StagesMillis(res.Stages)
 	return round
 }

@@ -8,11 +8,11 @@ export type Fields = Record<string, string>
 /** The fields of each kind, in the order of the form. */
 export const KIND_FIELDS: Record<string, string[]> = {
   icmp: ['count', 'packetSize', 'ipVersion', 'sourceAddress'],
-  tcp: ['port', 'count', 'ipVersion', 'sourceAddress'],
-  http: ['scheme', 'port', 'path', 'method', 'headers', 'body', 'serverName', 'okStatus', 'expectText', 'followRedirects', 'verifyCertificate', 'count', 'ipVersion', 'sourceAddress'],
+  tcp: ['port', 'lookup', 'count', 'ipVersion', 'sourceAddress'],
+  http: ['scheme', 'port', 'path', 'method', 'headers', 'body', 'serverName', 'okStatus', 'expectText', 'followRedirects', 'verifyCertificate', 'lookup', 'count', 'ipVersion', 'sourceAddress'],
   dns: ['name', 'type', 'server', 'expect', 'count', 'ipVersion', 'sourceAddress'],
-  imap: ['tls', 'port', 'username', 'password', 'openMailbox', 'serverName', 'verifyCertificate', 'count', 'ipVersion', 'sourceAddress'],
-  jmap: ['auth', 'port', 'path', 'username', 'password', 'openMailbox', 'serverName', 'followRedirects', 'verifyCertificate', 'count', 'ipVersion', 'sourceAddress'],
+  imap: ['tls', 'port', 'username', 'password', 'openMailbox', 'serverName', 'verifyCertificate', 'lookup', 'count', 'ipVersion', 'sourceAddress'],
+  jmap: ['auth', 'port', 'path', 'username', 'password', 'openMailbox', 'serverName', 'followRedirects', 'verifyCertificate', 'lookup', 'count', 'ipVersion', 'sourceAddress'],
 }
 
 /** Fields that hold whole numbers. */

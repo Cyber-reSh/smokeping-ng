@@ -113,7 +113,7 @@ func TestUnknownKindListsAllKinds(t *testing.T) {
 
 func TestUnknownKeyNamesTheKeysOfTheKind(t *testing.T) {
 	_, err := NormalizeCheckSettings("tcp", map[string]any{"path": "/"})
-	if err == nil || !strings.Contains(err.Error(), "count, ipVersion, port, sourceAddress") {
+	if err == nil || !strings.Contains(err.Error(), "count, ipVersion, lookup, port, sourceAddress") {
 		t.Errorf("err = %v", err)
 	}
 }

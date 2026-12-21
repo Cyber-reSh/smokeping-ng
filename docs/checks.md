@@ -45,11 +45,11 @@ An empty value follows the global setting. `stepSeconds` (5 to 3600) applies to 
 | --- | --- |
 | all | `count`, `ipVersion` (`auto`, `4`, `6`), `sourceAddress` |
 | `icmp` | `packetSize` |
-| `tcp` | `port` (required, 1 to 65535) |
-| `http` | `scheme` (`http`, `https`), `port`, `path`, `method` (`GET`, `HEAD`, `POST`), `body`, `headers`, `serverName`, `okStatus`, `expectText`, `followRedirects`, `verifyCertificate` (`on`, `off`) |
+| `tcp` | `port` (required, 1 to 65535), `lookup` |
+| `http` | `scheme` (`http`, `https`), `port`, `path`, `method` (`GET`, `HEAD`, `POST`), `body`, `headers`, `serverName`, `okStatus`, `expectText`, `followRedirects`, `verifyCertificate` (`on`, `off`), `lookup` |
 | `dns` | `name`, `type` (`A`, `AAAA`, `MX`, `TXT`, `CNAME`, `NS`, `SOA`, `SRV`, `PTR`), `server`, `expect` |
-| `imap` | `tls` (`implicit`, `starttls`), `port`, `username`, `password`, `openMailbox` (`on`, `off`), `serverName`, `verifyCertificate` |
-| `jmap` | `auth` (`basic`, `bearer`), `port`, `path`, `username`, `password`, `openMailbox`, `serverName`, `followRedirects`, `verifyCertificate` |
+| `imap` | `tls` (`implicit`, `starttls`), `port`, `username`, `password`, `openMailbox` (`on`, `off`), `serverName`, `verifyCertificate`, `lookup` |
+| `jmap` | `auth` (`basic`, `bearer`), `port`, `path`, `username`, `password`, `openMailbox`, `serverName`, `followRedirects`, `verifyCertificate`, `lookup` |
 
 - The host of an HTTP request is the address of the host. `serverName` sets the Host header and the TLS name when the
   address is an IP address.
@@ -61,6 +61,8 @@ An empty value follows the global setting. `stepSeconds` (5 to 3600) applies to 
   address, the check asks that server (monitoring a DNS server). When the address is a name, the check asks
   `probe.dns.resolver`, or the resolver of the system when that is empty. `expect` is a part of the answer data, for
   example an IP address. A query goes out over UDP and repeats over TCP when the answer is cut off.
+- `lookup` (`include`, `exclude`) says whether the time of the name lookup counts in the measured time. See
+  [Where the time goes](#where-the-time-goes).
 - Sizes: `path` up to 2000 characters, `body` up to 64 KiB, `expectText` up to 1000 characters, up to 30 headers.
 
 ## Global settings
@@ -74,6 +76,7 @@ All settings can be changed under **Settings**, in the configuration file or wit
 | `probe.tcp.timeout_ms` | 2000 | Time a connection may take. |
 | `probe.tcp.ip_version` | `auto` | IP version of TCP checks. |
 | `probe.tcp.source_address` | empty | Source address of TCP checks. |
+| `probe.tcp.lookup` | `include` | `include` counts the name lookup in the time of TCP checks, `exclude` leaves it out. |
 | `probe.http.count` | 3 | Requests per round. |
 | `probe.http.interval_ms` | 1000 | Pause between two requests. |
 | `probe.http.timeout_ms` | 5000 | Time a request may take until the end of the header. |
@@ -85,6 +88,7 @@ All settings can be changed under **Settings**, in the configuration file or wit
 | `probe.http.cert_warn_days` | 14 | Days before expiry from which the row of the check marks the certificate. |
 | `probe.http.ip_version` | `auto` | IP version of HTTP checks. |
 | `probe.http.source_address` | empty | Source address of HTTP checks. |
+| `probe.http.lookup` | `include` | `include` counts the name lookup in the time of HTTP checks, `exclude` leaves it out. |
 | `probe.dns.count` | 5 | Queries per round. |
 | `probe.dns.interval_ms` | 200 | Pause between two queries. |
 | `probe.dns.timeout_ms` | 2000 | Time a query may take. |
@@ -99,6 +103,7 @@ All settings can be changed under **Settings**, in the configuration file or wit
 | `probe.imap.verify_certificate` | `on` | Check the certificate of the mail server. |
 | `probe.imap.ip_version` | `auto` | IP version of IMAP checks. |
 | `probe.imap.source_address` | empty | Source address of IMAP checks. |
+| `probe.imap.lookup` | `include` | `include` counts the name lookup in the time of IMAP checks, `exclude` leaves it out. |
 | `probe.jmap.count` | 3 | Sign-ins per round (1 to 10). |
 | `probe.jmap.interval_ms` | 1000 | Pause between two sign-ins. |
 | `probe.jmap.timeout_ms` | 10000 | Time one sign-in may take, connection and TLS included. |
@@ -107,6 +112,7 @@ All settings can be changed under **Settings**, in the configuration file or wit
 | `probe.jmap.verify_certificate` | `on` | Check the certificate of the mail server. |
 | `probe.jmap.ip_version` | `auto` | IP version of JMAP checks. |
 | `probe.jmap.source_address` | empty | Source address of JMAP checks. |
+| `probe.jmap.lookup` | `include` | `include` counts the name lookup in the time of JMAP checks, `exclude` leaves it out. |
 | `probe.mail.pause_after_refusal_minutes` | 30 | Minutes an IMAP or JMAP check stops signing in after the server refused a sign-in; 5 to 1440. |
 | `target.allowed_networks` | empty | Networks that may be monitored; empty allows every network that is not denied. |
 | `target.denied_networks` | loopback, `0.0.0.0/8`, link-local | Networks that are never monitored; they win over the allowed ones. |
@@ -116,6 +122,7 @@ All settings can be changed under **Settings**, in the configuration file or wit
 | `check.max_checks` | 10000 | Checks that can be added in all; 0 switches the limit off. |
 | `check.max_checks_per_address` | 50 | Checks that can be added for one address; 0 switches the limit off. |
 | `api.max_tests_per_minute` | 30 | Tests, traces, port searches, uplink tests and test notifications per account and minute; 0 switches it off. |
+| `retention.stage_days` | 30 | Days the breakdown of the time into stages is kept (1 to 365). The total time of every round lives on in the condensed levels. |
 | `detect.ports` | `22, 80, 443` | Ports tried when an endpoint is added. |
 | `detect.https_ports` | `443, 8443` | Open ports proposed as HTTPS checks. |
 | `detect.http_ports` | `80, 8080` | Open ports proposed as HTTP checks. |
@@ -139,6 +146,40 @@ The body of the MCP preset is the `initialize` request of JSON-RPC. An MCP serve
 ```json
 {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"smokeping-ng","version":"1"}}}
 ```
+
+## Where the time goes
+
+Breakdown of the time exists since version @@VERSION@@.
+
+The time of a check is one number, and one number cannot say whether the name server, the network, the encryption or
+the service itself got slower. TCP, HTTP, IMAP and JMAP checks therefore also record **where the time went**, measured
+on the same connections as the time itself:
+
+| Stage | What it covers | Which checks have it |
+| --- | --- | --- |
+| Name lookup (`lookup`) | The name server turns the host name into an address. Missing when the host is an IP address. | TCP, HTTP, IMAP, JMAP |
+| Connection (`connect`) | Opening the TCP connection. | TCP, HTTP, IMAP, JMAP |
+| TLS handshake (`tls`) | Agreeing on the encryption and checking the certificate. | HTTPS, IMAP, JMAP |
+| Greeting (`greeting`) | The banner the server sends first. | IMAP |
+| Protocol setup (`setup`) | Capabilities and STARTTLS. | IMAP |
+| Sign-in (`login`) | The server accepts or refuses the sign-in. | IMAP, JMAP |
+| Server answer (`work`) | From sending the request until the answer header arrives. For IMAP and JMAP it is the opening of the mailbox. | HTTP, IMAP and JMAP with **Open INBOX** |
+
+The stages add up to the time of the check. For every round the server stores the median of each stage over the
+requests of the round. Under the graph of a check the panel **Where the time goes** shows one bar with the median of
+every stage in the range, and a chart with one column per moment, so a stage that grows shows as a growing colour.
+**Test now** in the form of a check shows the same bar for the test round. A satellite sends the stages with its
+rounds; a satellite of an older version sends none, and the panel says so.
+
+- **Name lookup in the time.** `lookup` (check) or `probe.<kind>.lookup` (setting) decides whether the lookup counts in
+  the time of the check. `include` is how every version before measured. `exclude` leaves the lookup out, so that a
+  slow name server does not move the graph of the service behind it; the panel still shows the lookup. Changing it
+  moves the line of the graph from that round on. A ping and a DNS check have no lookup of their own to leave out.
+- **How long the breakdown is kept.** `retention.stage_days` (default 30). The times of the rounds follow
+  `retention.raw_days` and `retention.rollups` as before; only the breakdown is kept for a shorter time. A range
+  beyond it shows the graph without the panel and says so.
+- A check that has not run since the update has no breakdown yet. A ping and a DNS check have none: the DNS check
+  measures the lookup itself.
 
 ## Credentials in headers
 
@@ -261,7 +302,8 @@ The expiry date of a certificate is shown in the row of the check and does not r
 | `POST /api/v1/targets/{id}/clone` | Clone a host: `{"address": "192.0.2.9", "name": "", "parentId": 4}`; `name` and `parentId` are optional. The answer holds `target`, `checks` and `rules`. |
 | `PATCH /api/v1/checks/{id}` | Change `stepSeconds`, `enabled` or `settings`; `settings` replaces all own settings. |
 | `DELETE /api/v1/checks/{id}` | Move a check to the [trash](trash.md). |
-| `POST /api/v1/checks/test` | Measure one round without saving: `{"targetId": 2, "kind": "tcp", "settings": {"port": 22}}`. Add `checkId` to keep the saved headers of a check. The answer holds `sent`, `rtts`, `lossPercent`, `note` and `certExpires`. |
+| `GET /api/v1/checks/{id}/stages?from=&to=&max_points=` | Where the time of a check went over a range: `stages` (the ones that occur, in order), `median` (milliseconds per stage), `rounds`, `points` (mean per stage and moment), `bucketSeconds` and `keepDays`. |
+| `POST /api/v1/checks/test` | Measure one round without saving: `{"targetId": 2, "kind": "tcp", "settings": {"port": 22}}`. Add `checkId` to keep the saved headers of a check. The answer holds `sent`, `rtts`, `lossPercent`, `note`, `certExpires` and, for TCP, HTTP, IMAP and JMAP, `stages`. |
 | `GET /api/v1/targets/{id}/series?check=` | The values of one check; without `check` the first active check answers. |
 
 `GET /api/v1/targets` lists `label`, `note` (the reason of the latest lost request) and `certExpires` per check.

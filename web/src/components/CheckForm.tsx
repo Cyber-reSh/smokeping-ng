@@ -10,6 +10,7 @@ import { t } from '../i18n'
 import { pathOf, useApp } from '../state'
 import { Alert } from './Alert'
 import { PlacePicker } from './PlacePicker'
+import { StageBar } from './StageBar'
 import { selectionFrom } from '../selection'
 
 const VERSIONS: Array<{ id: string; label: string }> = [
@@ -32,6 +33,7 @@ function followed(kind: string, key: string): string {
     case 'okStatus': return 'probe.http.ok_status'
     case 'followRedirects': return 'probe.http.follow_redirects'
     case 'verifyCertificate': return `probe.${kind}.verify_certificate`
+    case 'lookup': return `probe.${kind}.lookup`
     case 'tls': return 'probe.imap.tls'
     case 'port': return kind === 'imap' || kind === 'jmap' ? `probe.${kind}.port` : ''
     case 'path': return kind === 'jmap' ? 'probe.jmap.path' : ''
@@ -221,6 +223,7 @@ export function CheckForm({ target, check, source, globals, onClose }: Props) {
         {text('expectText', t('Expected text'))}
         {number('followRedirects', t('Redirects to follow'), { min: 0, max: 20 })}
         {choice('verifyCertificate', t('Certificate check'), [{ id: '', label: t('Follow the setting') }, { id: 'on', label: t('On') }, { id: 'off', label: t('Off') }])}
+        {choice('lookup', t('Name lookup in the time'), [{ id: '', label: t('Follow the setting') }, { id: 'include', label: t('Counts in the time') }, { id: 'exclude', label: t('Left out of the time') }])}
         {number('count', countLabel, { min: 1, max: mail ? 10 : 100 })}
         {number('packetSize', t('Packet size in bytes'), { min: 16, max: 1400 })}
         {choice('ipVersion', t('IP version'), VERSIONS.map((v) => ({ id: v.id, label: t(v.label) })))}
@@ -240,6 +243,7 @@ export function CheckForm({ target, check, source, globals, onClose }: Props) {
       {area('body', t('Body'), 4, t('Sent with the request. Use it with the method POST.'))}
       {onFolder && <p class="text-xs text-muted-foreground">{t('Test it on a host of the folder.')}</p>}
       {result && <p class={cn('rounded-lg border px-3 py-2 text-[13px]', result.rtts.length ? 'border-ok/25 bg-ok-soft text-ok' : 'border-bad/25 bg-bad-soft text-bad')} role="status">{resultText(result, fmtMs)}</p>}
+      {result?.stages && Object.keys(result.stages).length > 0 && <StageBar stages={result.stages} kind={kind} label={t('Time per stage of the test')} />}
       <Alert error={error} />
       <div class="sticky -bottom-4 -mx-5 flex flex-wrap items-center gap-2 border-t bg-card px-5 py-3">
         {check && kind === 'icmp' && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void clear()}>{t('Follow the global settings')}</Button>}

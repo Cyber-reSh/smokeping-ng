@@ -15,6 +15,12 @@ below it. A host with several checks or places gets a choice for each in the too
 - **Logarithmic scale.** The switch **Logarithmic scale** spreads small latencies apart when a few values are far
   larger than the rest.
 
+## Where the time goes
+
+Under the graph of a TCP, HTTP, IMAP or JMAP check the panel **Where the time goes** breaks the time down into name
+lookup, connection, TLS and the other stages: one bar with the median of every stage in the range and a chart with
+one column per moment. See [checks.md](checks.md#where-the-time-goes).
+
 ## The legend under the graph
 
 Like the legend of the original SmokePing: average, highest, lowest, latest value and standard deviation of the median

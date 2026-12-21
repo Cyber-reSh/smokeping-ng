@@ -42,6 +42,8 @@ type Options struct {
 	HTTP *HTTPRequest
 	// DNS describes the query of a DNS check; nil for the other kinds.
 	DNS *DNSQuery
+	// ExcludeLookup leaves the time of the name lookup out of the measured time; the stages still show it.
+	ExcludeLookup bool `json:"excludeLookup,omitempty"`
 	// Guard applies target.allowed_networks to every connection of the TCP, HTTP, DNS, IMAP and JMAP checks; nil allows all.
 	Guard Guard `json:"-"`
 }
@@ -80,6 +82,9 @@ type Result struct {
 	Note string
 	// CertExpires is when the certificate of an HTTPS endpoint ends; zero for everything else.
 	CertExpires time.Time
+	// Stages is where the time of the answered requests went: for every stage the median over the requests of the
+	// round. Nil for kinds that have no stages (ping, DNS).
+	Stages map[string]time.Duration
 }
 
 // Probe runs one measurement round against an address.

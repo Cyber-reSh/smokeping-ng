@@ -13,6 +13,7 @@ export const globalSettings = [
   { key: 'probe.icmp.ip_version', value: 'auto' },
   { key: 'probe.icmp.source_address', value: '' },
   { key: 'probe.tcp.count', value: '5' },
+  { key: 'probe.tcp.lookup', value: 'include' },
   { key: 'probe.http.count', value: '3' },
   { key: 'probe.http.ok_status', value: '200-399' },
   { key: 'probe.http.follow_redirects', value: '3' },
@@ -26,6 +27,8 @@ export interface Serve {
   checks: Array<Record<string, unknown>>
   alarms?: unknown[]
   probe?: Record<string, unknown>
+  /** The answer of the stages of a check, merged over an empty one. */
+  stages?: Record<string, unknown>
   /** Answers a request itself; returning undefined leaves it to the standard answers. */
   respond?: (call: Call) => Response | undefined
 }
@@ -51,6 +54,7 @@ export function serve(o: Serve): Call[] {
       [/\/api\/v1\/settings$/, { settings: globalSettings, problems: [] }],
       [/\/api\/v1\/health$/, { health: { checks: 1, maxParallel: 100, late: 0, skipping: 0, utilization: 0.1, problems: [] } }],
       [/\/api\/v1\/alerts/, { active: o.alarms ?? [], events: [] }],
+      [/\/checks\/\d+\/stages\?/, { checkId: 8, from: '', to: '', bucketSeconds: 0, stages: [], median: {}, rounds: 0, points: [], keepDays: 30, ...o.stages }],
       [/\/series\?/, { targetId: 2, checkId: 7, bucketSeconds: 0, from: '', to: '', lastError: '', points: [], probe: { kind: 'icmp', count: 20, stepSeconds: 30, ...o.probe } }],
     ]
     const hit = map.find(([re]) => re.test(url))

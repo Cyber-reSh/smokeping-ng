@@ -318,6 +318,19 @@ paths:
       responses:
         "2XX": {description: Done}
         default: {$ref: "#/components/responses/Error"}
+  /api/v1/checks/{id}/stages:
+    get:
+      operationId: checkStages
+      tags: [Measurements]
+      summary: "Where the time of a check went: lookup, connection, TLS and the other stages"
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer}}
+        - {name: from, in: query, schema: {type: string}}
+        - {name: to, in: query, schema: {type: string}}
+        - {name: max_points, in: query, schema: {type: integer}}
+      responses:
+        "2XX": {description: "stages (the stages that occur, in order), median (milliseconds per stage), rounds, points (the mean per stage and moment), bucketSeconds and keepDays"}
+        default: {$ref: "#/components/responses/Error"}
   /api/v1/targets/{id}/traces:
     post:
       operationId: traceTarget

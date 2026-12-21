@@ -33,18 +33,23 @@ func (tcpProbe) Run(ctx context.Context, address string, o Options) (Result, err
 	}
 	target := net.JoinHostPort(address, strconv.Itoa(o.Port))
 	res := Result{Sent: o.Count}
+	var seen []Timings
 	for i := 0; i < o.Count; i++ {
 		if i > 0 {
 			if err := sleep(ctx, o.PacketInterval); err != nil {
 				return Result{}, err
 			}
 		}
+		rec := newRecorder()
 		start := time.Now()
-		conn, err := d.DialContext(ctx, Network(o.IPVersion), target)
+		conn, err := dialTimed(ctx, d, Network(o.IPVersion), target, rec)
 		took := time.Since(start)
 		if err == nil {
 			conn.Close()
-			res.RTTs = append(res.RTTs, took)
+			rec.rest(StageConnect, took)
+			t := rec.timings()
+			seen = append(seen, t)
+			res.RTTs = append(res.RTTs, o.total(took, t))
 			continue
 		}
 		if ctx.Err() != nil {
@@ -55,5 +60,6 @@ func (tcpProbe) Run(ctx context.Context, address string, o Options) (Result, err
 		}
 		res.Note = describeDialError(err, o.Port, o.Timeout)
 	}
+	res.Stages = stageMedians(seen)
 	return res, nil
 }

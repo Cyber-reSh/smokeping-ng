@@ -8,6 +8,7 @@ import { Traces } from '../components/Traces'
 import { COMPARE_COLORS, COMPARE_MAX_HOSTS } from '../defaults'
 import { CompareGraph } from '../components/CompareGraph'
 import { SmokeGraph } from '../components/SmokeGraph'
+import { StagePanel } from '../components/StagePanel'
 import { colorAt, hostsBelow, type CompareSeries } from '../graph/compare'
 import { estimateStepSeconds } from '../graph/math'
 import { describeRange } from '../graph/range'
@@ -339,6 +340,7 @@ function HostView({ target }: { target: Target }) {
             onPan={gv.pan}
             onReset={gv.reset}
           />}
+          {!all && check && <StagePanel checkId={data?.checkId ?? check.id} kind={check.kind} from={bounds.from} to={bounds.to} />}
         </>}
         {tab === 'checks' && <Checks target={target} selectedId={check?.id} from={bounds.from} to={bounds.to} onSelect={(id) => gv.show(gv.view, { extra: { check: String(id) } })} />}
         {tab === 'places' && <TargetPlaces framed target={target} empty={

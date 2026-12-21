@@ -345,3 +345,21 @@ func TestMailChecksNeedTheCredentialsPermission(t *testing.T) {
 		}
 	}
 }
+
+func TestStagesOfASatelliteAreKeptWhenTheyAreKnownAndPlausible(t *testing.T) {
+	f := newFixture(t, nil)
+	_, row := f.check("icmp", nil)
+	_, err := f.hub.Accept(context.Background(), f.path(), Batch{SentAt: t0, Rounds: []Round{
+		{CheckID: row.ID, At: t0, Sent: 1, RTTs: []float64{30}, Stages: map[string]float64{"lookup": 10, "connect": 20, "teleport": 5, "tls": -1, "login": 1e12}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := f.st.StageSeries(context.Background(), row.ID, t0.Add(-time.Hour), t0.Add(time.Hour), 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Stages) != 2 || got.Median["lookup"] != 10 || got.Median["connect"] != 20 {
+		t.Errorf("stages = %v %v, want only lookup and connect: the others are unknown, negative or absurd", got.Stages, got.Median)
+	}
+}

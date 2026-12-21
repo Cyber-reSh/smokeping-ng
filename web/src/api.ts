@@ -167,6 +167,23 @@ export interface CheckTestResult {
   lossPercent: number
   note: string
   certExpires?: string
+  /** Milliseconds per stage of the time; absent for a ping and a DNS check. */
+  stages?: Record<string, number>
+}
+/** Where the time of a check went over a range. */
+export interface StageSeriesResponse {
+  checkId: number
+  from: string
+  to: string
+  bucketSeconds: number
+  /** The stages that occur, in the order they happen. */
+  stages: string[]
+  /** The median of every stage over the range, in milliseconds. */
+  median: Record<string, number>
+  rounds: number
+  points: Array<{ at: string; values: Record<string, number> }>
+  /** Days a breakdown is kept. */
+  keepDays: number
 }
 export interface ImportEntry {
   line: number
@@ -534,6 +551,11 @@ export const api = {
   testCheck: async (body: { targetId: number; checkId?: number; kind: string; settings: CheckSettings }) => {
     const r = await request<{ result: CheckTestResult }>('POST', `${base}/checks/test`, body)
     return { ...r.result, rtts: r.result.rtts ?? [] }
+  },
+  checkStages: async (checkId: number, from: string, to: string, maxPoints: number) => {
+    const r = await request<StageSeriesResponse>('GET', `${base}/checks/${checkId}/stages?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&max_points=${maxPoints}`)
+    // The server leaves out empty lists; the interface works with real ones.
+    return { ...r, stages: r.stages ?? [], median: r.median ?? {}, points: r.points ?? [] }
   },
   detect: async (input: string) => {
     const r = await request<Suggestion>('POST', `${base}/detect`, { input })

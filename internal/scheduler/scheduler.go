@@ -553,6 +553,7 @@ func (s *Scheduler) kindOptions(kind, address string, settings map[string]any) (
 		return probe.Options{}, err
 	}
 	o.Guard = guard
+	o.ExcludeLookup = config.ExcludesLookup(kind, settings, v)
 	return o, nil
 }
 
@@ -657,7 +658,7 @@ func (s *Scheduler) measure(ctx context.Context, id int64, sp spec, slot time.Ti
 	for i, d := range res.RTTs {
 		rtts[i] = float64(d) / float64(time.Millisecond)
 	}
-	round := store.Round{CheckID: id, At: slot, Sent: res.Sent, RTTs: rtts}
+	round := store.Round{CheckID: id, At: slot, Sent: res.Sent, RTTs: rtts, Stages: probe.StagesMillis(res.Stages)}
 	if s.obs != nil {
 		s.obs.Observe(round)
 	}
@@ -697,6 +698,11 @@ func (s *Scheduler) maintenance(ctx context.Context) {
 			} else if n > 0 {
 				s.log.Info("deleted old items in the trash for good", "items", n, "keep_days", days)
 			}
+		}
+		if n, err := s.st.PurgeStages(ctx, s.clock.Now().AddDate(0, 0, -v.Int("retention.stage_days"))); err != nil && ctx.Err() == nil {
+			s.log.Error("deleting old breakdowns failed", "problem", err.Error())
+		} else if n > 0 {
+			s.log.Debug("deleted old breakdowns of the time", "rounds", n)
 		}
 		if s.obs != nil {
 			s.obs.Maintain(ctx, s.clock.Now())

@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"encoding/binary"
+	"encoding/json"
 	"fmt"
 	"math"
 	"sort"
@@ -18,6 +19,9 @@ type Round struct {
 	At      time.Time
 	Sent    int
 	RTTs    []float64
+	// Stages is where the time went: for every stage the median over the requests of the round, in milliseconds.
+	// Nil for checks that measure no stages.
+	Stages map[string]float64
 }
 
 // Loss returns the share of lost packets from 0 to 1. A round without packets has no loss.
@@ -86,6 +90,18 @@ func decodeRTTs(buf []byte) []float64 {
 	return out
 }
 
+// roundedStages keeps the stages to a hundredth of a millisecond, which is as exact as the times are measured.
+func roundedStages(in map[string]float64) map[string]float64 {
+	out := make(map[string]float64, len(in))
+	for k, v := range in {
+		if v < 0 || math.IsNaN(v) || math.IsInf(v, 0) {
+			continue
+		}
+		out[k] = math.Round(v*100) / 100
+	}
+	return out
+}
+
 // AppendRound stores a round. The values are sorted before saving. Saving the same check and time twice
 // replaces the earlier round.
 func (s *Store) AppendRound(ctx context.Context, r Round) error {
@@ -122,10 +138,25 @@ func (s *Store) AppendRounds(ctx context.Context, rounds []Round) error {
 		return err
 	}
 	defer stmt.Close()
+	stageStmt, err := tx.PrepareContext(ctx, "INSERT OR REPLACE INTO round_stages (check_id, at, stages) VALUES (?, ?, ?)")
+	if err != nil {
+		return err
+	}
+	defer stageStmt.Close()
 	for _, r := range valid {
 		rtts := append([]float64(nil), r.RTTs...)
 		sort.Float64s(rtts)
 		if _, err := stmt.ExecContext(ctx, r.CheckID, r.At.UnixMilli(), r.Sent, encodeRTTs(rtts)); err != nil {
+			return err
+		}
+		if len(r.Stages) == 0 {
+			continue
+		}
+		text, err := json.Marshal(roundedStages(r.Stages))
+		if err != nil {
+			return err
+		}
+		if _, err := stageStmt.ExecContext(ctx, r.CheckID, r.At.UnixMilli(), string(text)); err != nil {
 			return err
 		}
 	}

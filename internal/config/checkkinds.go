@@ -51,6 +51,7 @@ const (
 	CheckPassword          = "password"
 	CheckPasswordSealed    = "passwordSealed" // set by the server after it sealed the password; never accepted as input
 	CheckOpenMailbox       = "openMailbox"
+	CheckLookup            = "lookup" // "include" or "exclude": whether the name lookup counts in the time
 )
 
 // MailKinds are the kinds that sign in to a mailbox. Their password is sealed like the headers of an HTTP check.
@@ -95,9 +96,11 @@ func buildKindKeys() map[string]map[string]keyDef {
 	icmp[CheckPacketSize] = keyDef{label: "The packet size", global: "probe.icmp.packet_size", whole: true}
 
 	tcp := commonKeys("tcp", "The number of connections")
+	tcp[CheckLookup] = lookupKey("tcp")
 	tcp[CheckPort] = keyDef{label: "The port", custom: portValue("The port")}
 
 	http := commonKeys("http", "The number of requests")
+	http[CheckLookup] = lookupKey("http")
 	http[CheckPort] = keyDef{label: "The port", custom: portValue("The port")}
 	http[CheckScheme] = keyDef{label: "The scheme", custom: enumValue("The scheme", "http", "https")}
 	http[CheckPath] = keyDef{label: "The path", custom: pathValue}
@@ -127,9 +130,15 @@ func buildKindKeys() map[string]map[string]keyDef {
 	return map[string]map[string]keyDef{"icmp": icmp, "tcp": tcp, "http": http, "dns": dns, "imap": imap, "jmap": jmap}
 }
 
+// lookupKey is the key that says whether the name lookup counts in the time of a kind.
+func lookupKey(kind string) keyDef {
+	return keyDef{label: "The name lookup", global: "probe." + kind + ".lookup"}
+}
+
 // mailKeys are the keys both kinds of mail sign-in share.
 func mailKeys(kind string) map[string]keyDef {
 	keys := commonKeys(kind, "The number of sign-ins")
+	keys[CheckLookup] = lookupKey(kind)
 	keys[CheckPort] = keyDef{label: "The port", custom: portValue("The port")}
 	keys[CheckUsername] = keyDef{label: "The user name", custom: userValue}
 	keys[CheckPassword] = keyDef{label: "The password", custom: passwordValue}
@@ -518,6 +527,17 @@ func ResolveMail(kind string, own map[string]any, v Values) MailCheck {
 		m.FollowRedirects = v.Int("probe.http.follow_redirects")
 	}
 	return m
+}
+
+// ExcludesLookup reports whether a check of this kind leaves the time of the name lookup out of its time: its own
+// setting, else probe.<kind>.lookup.
+func ExcludesLookup(kind string, own map[string]any, v Values) bool {
+	switch kind {
+	case "tcp", "http", "imap", "jmap":
+	default:
+		return false // a ping and a DNS check have no lookup of their own to leave out
+	}
+	return firstNonEmpty(ownString(own, CheckLookup), v.String("probe."+kind+".lookup")) == "exclude"
 }
 
 func ownInt(m map[string]any, key string) int {
