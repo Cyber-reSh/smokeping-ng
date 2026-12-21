@@ -3,6 +3,10 @@
 Every release with the pull request that made it. Longer notes are on the
 [releases page](https://github.com/brightcolor/spng/releases). CI adds the entry when a pull request is merged.
 
+## 0.39.0 (2026-12-21)
+
+- Turn HTTP checks into an API request editor and add the ladder of a service ([#119](https://github.com/brightcolor/spng/pull/119))
+
 ## 0.38.0 (2026-12-21)
 
 - Add SSH, SFTP, TLS and socket checks ([#118](https://github.com/brightcolor/spng/pull/118))

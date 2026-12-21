@@ -41,7 +41,7 @@ The form is built in sections: where the check connects, the sign-in, the reques
 it is measured. The section **Measuring** (the step, the number per round, the IP version and the like) is closed
 while a check is added, because its defaults fit most checks.
 
-For a service that has more than one question to ask, the form offers a **ladder** of checks, since version @@VERSION@@: ping, port open,
+For a service that has more than one question to ask, the form offers a **ladder** of checks, since version 0.39.0: ping, port open,
 server ready, sign-in works and wrong sign-in is refused (the last three for the sign-in kinds), or ping, port open
 and the request for a website. Tick the rungs and press **Add 5 checks**; every rung becomes a check of its own with its
 own graph and alarm, so a drop shows where the time gets lost. Only the check the form always created is ticked at first.
@@ -410,7 +410,7 @@ speaks, such as a Redis `PING`, a game server query or an SNMP datagram.
 
 ## API checks
 
-An HTTP check is also an API client, since version @@VERSION@@: any method, any port, any scheme, headers, a body and a
+An HTTP check is also an API client, since version 0.39.0: any method, any port, any scheme, headers, a body and a
 description of the answer it must get. It measures the time to the end of the answer header, as before, and shows where
 the time goes (lookup, connection, TLS, wait for the server).
 
