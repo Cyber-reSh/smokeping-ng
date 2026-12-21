@@ -271,7 +271,7 @@ and a clone keeps it too. The password and the token go only to the host and por
 
 ## Sign-in checks and their depth
 
-Checks for POP3, SMTP and FTP, and the depths of all sign-in checks, exist since version @@VERSION@@.
+Checks for POP3, SMTP and FTP, and the depths of all sign-in checks, exist since version 0.37.0.
 
 A sign-in check does not ask whether signing in works. It measures **how long the server needs**, and that holds for
 a wrong sign-in as well: a server that takes three seconds to refuse a wrong password shows a problem with its

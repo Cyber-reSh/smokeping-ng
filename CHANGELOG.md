@@ -3,6 +3,10 @@
 Every release with the pull request that made it. Longer notes are on the
 [releases page](https://github.com/brightcolor/spng/releases). CI adds the entry when a pull request is merged.
 
+## 0.37.0 (2026-12-21)
+
+- Add POP3, SMTP and FTP checks and the depths of a sign-in check ([#116](https://github.com/brightcolor/spng/pull/116))
+
 ## 0.36.0 (2026-12-21)
 
 - Show where the time of a check goes ([#115](https://github.com/brightcolor/spng/pull/115))
