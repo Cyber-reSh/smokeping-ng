@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'preact/hooks'
-import { snapTime, valuesAt, type CompareSeries } from '../graph/compare'
+import { smokeOf, snapTime, valuesAt, type CompareSeries } from '../graph/compare'
 import { MARGIN, readPalette } from '../graph/draw'
 import { drawCompare } from '../graph/drawCompare'
 import { downloadCanvas, renderCompareImage } from '../graph/export'
@@ -21,8 +21,10 @@ interface Props {
   onToggle: (id: number) => void
   /** Removes a line from the comparison; without it the legend has no remove column. */
   onRemove?: (id: number) => void
-  /** The lines are paths of one check: the legend and the help text speak of paths. */
+  /** The lines are paths of one check: the legend and the help text speak of paths, and every row links to the path alone. */
   paths?: boolean
+  /** Draws the smoke around the line as soon as only one line is switched on. */
+  smoke?: boolean
   onZoom?: (from: number, to: number) => void
   onZoomBy?: (factor: number, anchor: number) => void
   onPan?: (share: number) => void
@@ -34,7 +36,7 @@ interface Props {
 const fmtTime = (ms: number) => new Date(ms).toLocaleString()
 
 /** Several hosts in one graph: a median line per host, a legend table with numbers and switches per host. */
-export function CompareGraph({ series, from, to, logScale, rangeText, onToggle, onRemove, paths, onZoom, onZoomBy, onPan, onReset, toolbar }: Props) {
+export function CompareGraph({ series, from, to, logScale, rangeText, onToggle, onRemove, paths, smoke, onZoom, onZoomBy, onPan, onReset, toolbar }: Props) {
   const [hoverMs, setHoverMs] = useState<number | null>(null)
   const gc = useGraphCanvas({
     from, to, onZoom, onZoomBy, onPan, onReset,
@@ -53,12 +55,13 @@ export function CompareGraph({ series, from, to, logScale, rangeText, onToggle, 
     const dpr = window.devicePixelRatio || 1
     c.width = Math.round(size.w * dpr)
     c.height = Math.round(size.h * dpr)
-    drawCompare(ctx, series, { width: size.w, height: size.h, dpr, from, to, palette: readPalette(c), logScale, hoverMs, selection: drag ?? undefined })
-  }, [series, from, to, size, hoverMs, drag, theme, logScale])
+    drawCompare(ctx, series, { width: size.w, height: size.h, dpr, from, to, palette: readPalette(c), logScale, hoverMs, selection: drag ?? undefined, smoke })
+  }, [series, from, to, size, hoverMs, drag, theme, logScale, smoke])
 
   const stats = useMemo(() => series.map((s) => computeStats(s.points)), [series])
   const visible = series.filter((s) => s.visible)
   const hovered = hoverMs === null ? [] : valuesAt(visible, hoverMs)
+  const alone = smokeOf(series, smoke) !== undefined
   const nothing = visible.every((s) => s.points.length === 0)
 
   const summary = visible.length
@@ -75,7 +78,7 @@ export function CompareGraph({ series, from, to, logScale, rangeText, onToggle, 
         text: `${s.name}:  ${t('average')} ${fmtMs(st?.avg ?? null)}   ·   ${t('highest')} ${fmtMs(st?.medianMax ?? null)}   ·   ${t('lowest')} ${fmtMs(st?.medianMin ?? null)}   ·   ${t('now')} ${fmtMs(st?.current ?? null)}   ·   ${t('Packet loss')} ${fmtLoss(st?.loss ?? null)}`,
       }
     })
-    const image = renderCompareImage(series, { from, to, palette: readPalette(c), logScale }, { title: t('Comparison'), rangeText, lines })
+    const image = renderCompareImage(series, { from, to, palette: readPalette(c), logScale, smoke }, { title: t('Comparison'), rangeText, lines })
     downloadCanvas(image, imageFileName('comparison', from, to))
   }
 
@@ -123,6 +126,7 @@ export function CompareGraph({ series, from, to, logScale, rangeText, onToggle, 
               <th scope="col" class="px-3 py-2 text-right font-medium">{t('lowest')}</th>
               <th scope="col" class="px-3 py-2 text-right font-medium">{t('now')}</th>
               <th scope="col" class="px-3 py-2 text-right font-medium">{t('Packet loss')}</th>
+              {paths && <th scope="col" class="px-3 py-2 text-right font-medium"><span class="sr-only">{t('Details')}</span></th>}
               {onRemove && <th scope="col" class="w-10"><span class="sr-only">{t('Remove')}</span></th>}
             </tr>
           </thead>
@@ -143,6 +147,11 @@ export function CompareGraph({ series, from, to, logScale, rangeText, onToggle, 
                   <td class={num}>{fmtMs(st?.medianMin ?? null)}</td>
                   <td class={num}>{fmtMs(st?.current ?? null)}</td>
                   <td class={num}>{fmtLoss(st?.loss ?? null)}</td>
+                  {paths && s.href && (
+                    <td class="px-3 py-2 text-right">
+                      <a class="inline-flex items-center gap-0.5 whitespace-nowrap text-muted-foreground hover:text-foreground hover:underline" href={s.href} onClick={linkClick} aria-label={t('Open {name} on its own', { name: s.name })}>{t('Details')}<Icon name="right" class="size-3.5" /></a>
+                    </td>
+                  )}
                   {onRemove && <td class="px-2 py-1 text-right"><button type="button" class={buttonClass('ghost', 'icon-sm')} onClick={() => onRemove(s.id)} aria-label={t('Remove {name} from the comparison', { name: s.name })} title={t('Remove')}><Icon name="close" /></button></td>}
                 </tr>
               )
@@ -154,7 +163,7 @@ export function CompareGraph({ series, from, to, logScale, rangeText, onToggle, 
     <p class="mt-3 flex flex-wrap items-start gap-x-3 gap-y-1 text-xs text-muted-foreground">
       <span class="max-w-prose">
         {paths
-          ? t('The lines show the median round trip time of every path. A short mark in the lowest lane of the graph is a round with lost packets, a hollow ring on a line the same.')
+          ? (alone ? t('The grey smoke around the line shows how widely the rounds of this path scatter. Switch another path on in the table to compare again.') : t('The lines show the median round trip time of every path. A short mark in the lowest lane of the graph is a round with lost packets, a hollow ring on a line the same.') + ' ' + t('Switch all paths but one off in the table to see its smoke.'))
           : t('The lines show the median round trip time of every host. A short mark in the lowest lane of the graph is a round with lost packets, a hollow ring on a line the same.')}
         {onZoom ? ' ' + t('Drag across the graph to zoom in. Ctrl and the mouse wheel zoom around the pointer; with the graph selected the arrow keys move it, plus and minus zoom, 0 resets.') : ''}
       </span>

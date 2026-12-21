@@ -133,22 +133,30 @@ describe('paths of a check', () => {
     expect(lines).toEqual(['Server | Answers | Running', 'Uplink B | Cannot measure | The network is unreachable.'])
   })
 
-  it('draws every path in one graph and opens one path on request', async () => {
+  it('draws every path in one graph and opens one path from its row', async () => {
     prepare('/targets/2')
     const calls = servePaths([multi])
     render(<App />)
-    const choice = await screen.findByLabelText('Path') as HTMLSelectElement
-    expect(choice.value).toBe('all')
     await waitFor(() => {
       const wanted = calls.filter((c) => /\/targets\/2\/series\?/.test(c.url) && !c.url.includes(`max_points=${CARD_GRAPH_POINTS}&`))
       expect(wanted.some((c) => c.url.includes('check=7'))).toBe(true)
       expect(wanted.some((c) => c.url.includes('check=21'))).toBe(true)
     })
+    // the graph has no path menu any more: the rows of the table choose the paths
+    expect(screen.queryByLabelText('Path')).toBeNull()
     expect(await screen.findByRole('checkbox', { name: 'Show Uplink B in the graph' })).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Uplink B' }).getAttribute('href')).toBe('/targets/2?check=7&path=21')
+    expect(screen.getByRole('link', { name: 'Open Uplink B on its own' }).getAttribute('href')).toBe('/targets/2?check=7&path=21')
     expect(screen.getByText(/The lines show the median round trip time of every path\./)).toBeTruthy()
-    fireEvent.change(choice, { target: { value: '21' } })
+    // the smoke switch is there, and switching a path off leaves one line with its smoke
+    expect(screen.getByRole('switch', { name: 'Smoke' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Show Uplink B in the graph' }))
+    expect(await screen.findByText(/The grey smoke around the line shows how widely the rounds of this path scatter\./)).toBeTruthy()
+    fireEvent.click(screen.getByRole('link', { name: 'Open Uplink B on its own' }))
     await waitFor(() => expect(new URLSearchParams(location.search).get('path')).toBe('21'))
     expect(screen.queryByRole('checkbox', { name: 'Show Uplink B in the graph' })).toBeNull()
+    fireEvent.click(await screen.findByRole('link', { name: 'All paths' }))
+    await waitFor(() => expect(new URLSearchParams(location.search).get('path')).toBeNull())
+    expect(await screen.findByRole('checkbox', { name: 'Show Uplink B in the graph' })).toBeTruthy()
   })
 })

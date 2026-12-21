@@ -274,14 +274,13 @@ function HostView({ target }: { target: Target }) {
       href: `${here}?check=${check?.id ?? ''}&path=${p.checkId}`,
     }
   }) : []
-  const choosePath = (value: string) => gv.show(gv.view, { extra: { check: String(check?.id ?? ''), ...(value === 'all' ? {} : { path: value }) } })
 
   const stepSeconds = estimateStepSeconds(data?.points ?? [], data?.bucketSeconds || check?.stepSeconds || 30)
   const heading = describeRange(view, (id) => t('Last {range}', { range: t(rangeLabel(id)) }), (ms) => new Date(ms).toLocaleString())
   const step = check?.stepSeconds || app.stepSeconds
   const select = cn(inputClass, 'h-8 w-auto py-0 pr-8 text-[13px]')
   const toolbar = (
-    <GraphToolbar gv={gv} smokeSwitch={!all} heading={heading}>
+    <GraphToolbar gv={gv} heading={heading}>
       {hostChecks.length > 1 && (
         <label class="flex items-center gap-2 text-[13px] text-muted-foreground">{t('Check')}
           <select class={select} value={String(check?.id ?? '')} onChange={(e) => gv.show(gv.view, { extra: { check: e.currentTarget.value } })}>
@@ -289,13 +288,8 @@ function HostView({ target }: { target: Target }) {
           </select>
         </label>
       )}
-      {measured.length > 1 && (
-        <label class="flex items-center gap-2 text-[13px] text-muted-foreground">{t('Path')}
-          <select class={select} value={all ? 'all' : String(rowId)} onChange={(e) => choosePath(e.currentTarget.value)}>
-            <option value="all">{t('All paths')}</option>
-            {measured.map((p) => <option key={p.checkId} value={String(p.checkId)}>{p.name}</option>)}
-          </select>
-        </label>
+      {measured.length > 1 && picked && (
+        <a class={buttonClass('outline', 'sm')} href={`${here}?check=${check?.id ?? ''}`} onClick={linkClick}>{t('All paths')}</a>
       )}
     </GraphToolbar>
   )
@@ -323,7 +317,7 @@ function HostView({ target }: { target: Target }) {
           {data?.lastError && <Alert error={t('The last measurement could not run: {reason}', { reason: data.lastError })} kind="warning" />}
           <Alert error={error} />
           {all ? (
-            <CompareGraph toolbar={toolbar} series={series} from={bounds.from} to={bounds.to} logScale={log} rangeText={heading} paths
+            <CompareGraph toolbar={toolbar} series={series} from={bounds.from} to={bounds.to} logScale={log} rangeText={heading} paths smoke={smoke}
               onToggle={(id) => setHidden(hidden.includes(id) ? hidden.filter((x) => x !== id) : [...hidden, id])}
               onZoom={(from, to) => show({ from, to })} onZoomBy={gv.zoomBy} onPan={gv.pan} onReset={gv.reset} />
           ) : <SmokeGraph

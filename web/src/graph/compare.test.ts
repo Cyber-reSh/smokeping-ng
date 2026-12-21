@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { colorAt, compareAxis, hostsBelow, parseHosts, snapTime, valuesAt, type CompareSeries } from './compare'
+import { colorAt, compareAxis, hostsBelow, parseHosts, smokeOf, snapTime, valuesAt, type CompareSeries } from './compare'
 import type { Point } from './math'
 
 const at = (sec: number) => new Date(Date.UTC(2026, 11, 14, 10, 0, sec)).toISOString()
@@ -36,10 +36,26 @@ describe('compareAxis', () => {
     const wide = series(3, [{ ...pt(0, 20), ranks: [1, 20, 900] }])
     expect(compareAxis([wide], false).max).toBeLessThan(100)
   })
+  it('reaches the top of the smoke of the only line that is shown with smoke', () => {
+    const wide = series(3, [{ ...pt(0, 20), ranks: [1, 20, 900] }])
+    expect(compareAxis([wide], false, true).max).toBeGreaterThanOrEqual(900)
+    expect(compareAxis([wide, a], false, true).max).toBeLessThan(100)
+  })
   it('gives a logarithmic axis its lower end', () => {
     const axis = compareAxis([a, b], true)
     expect(axis.min).toBe(10)
     expect(axis.max).toBeGreaterThanOrEqual(200)
+  })
+})
+
+describe('smokeOf', () => {
+  const a = series(1, [pt(0, 10)])
+  const b = series(2, [pt(0, 20)])
+  it('names the only visible line when the smoke is on', () => {
+    expect(smokeOf([a, { ...b, visible: false }], true)).toBe(a)
+    expect(smokeOf([a, b], true)).toBeUndefined()
+    expect(smokeOf([a, { ...b, visible: false }], false)).toBeUndefined()
+    expect(smokeOf([{ ...a, visible: false }], true)).toBeUndefined()
   })
 })
 

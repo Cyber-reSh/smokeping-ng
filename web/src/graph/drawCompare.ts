@@ -1,5 +1,5 @@
 // Canvas drawing of the comparison: one median line per host in its own color on shared axes.
-import { compareAxis, valuesAt, type CompareSeries } from './compare'
+import { compareAxis, smokeOf, valuesAt, type CompareSeries } from './compare'
 import { MARGIN, paintAxes, type Palette } from './draw'
 import { buildGeometry, yScale } from './math'
 
@@ -15,6 +15,8 @@ export interface CompareDrawOptions {
   hoverMs: number | null
   /** Pixel range of an ongoing drag selection. */
   selection?: [number, number]
+  /** Draws the smoke around the line when only one line is shown. */
+  smoke?: boolean
 }
 
 /** Height in pixels of the lane at the bottom of the plot in which every host marks its rounds with lost packets. */
@@ -30,7 +32,8 @@ export function drawCompare(ctx: CanvasRenderingContext2D, series: CompareSeries
   const plotW = o.width - MARGIN.left - MARGIN.right
   const plotH = o.height - MARGIN.top - MARGIN.bottom
   if (plotW <= 10 || plotH <= 10) return
-  const axis = compareAxis(series, !!o.logScale)
+  const axis = compareAxis(series, !!o.logScale, o.smoke)
+  const withSmoke = smokeOf(series, o.smoke)
   const view = { width: plotW, height: plotH, from: o.from, to: o.to, yMax: axis.max, yMin: axis.min }
   const yOf = yScale(view)
   paintAxes(ctx, pal, { from: o.from, to: o.to, plotW, plotH }, axis.ticks, yOf)
@@ -60,6 +63,24 @@ export function drawCompare(ctx: CanvasRenderingContext2D, series: CompareSeries
       ctx.fillRect(m.x - markW / 2, plotH - LANE * (lane + 1), markW, LANE - 0.5)
     }
     ctx.globalAlpha = 1
+
+    // smoke of the only line shown: every band is a translucent shape, the overlap gives the dark core
+    if (s === withSmoke) {
+      ctx.fillStyle = pal.smoke
+      for (const run of geo.runs) {
+        if (run.xs.length < 2) continue
+        for (let k = 0; k < geo.bandCount; k++) {
+          const up = run.upper[k] as number[]
+          const low = run.lower[k] as number[]
+          ctx.beginPath()
+          ctx.moveTo(run.xs[0] as number, up[0] as number)
+          for (let i = 1; i < run.xs.length; i++) ctx.lineTo(run.xs[i] as number, up[i] as number)
+          for (let i = run.xs.length - 1; i >= 0; i--) ctx.lineTo(run.xs[i] as number, low[i] as number)
+          ctx.closePath()
+          ctx.fill()
+        }
+      }
+    }
 
     ctx.strokeStyle = s.color
     ctx.lineWidth = 1.8
