@@ -27,6 +27,11 @@ const GROUP_TITLES: Record<string, string> = {
   'probe.ftp': 'FTP sign-in checks',
   'probe.ssh': 'SSH sign-in checks',
   'probe.sftp': 'SFTP sign-in checks',
+  'probe.redis': 'Redis sign-in checks',
+  'probe.postgres': 'PostgreSQL sign-in checks',
+  'probe.mysql': 'MySQL sign-in checks',
+  'probe.ldap': 'LDAP sign-in checks',
+  'probe.ntp': 'NTP checks',
   'probe.tls': 'TLS checks',
   'probe.socket': 'Socket checks',
   'probe.login': 'Wrong sign-ins',
@@ -54,7 +59,7 @@ const GROUP_TITLES: Record<string, string> = {
 const UNIT_ENDINGS = ['seconds', 'ms', 'kb', 'mb', 'hours', 'days', 'minutes', 'percent']
 
 /** Words that keep their capitals in a readable name. */
-const ACRONYMS = new Set(['ip', 'icmp', 'tcp', 'udp', 'http', 'https', 'dns', 'tls', 'ttl', 'mtu', 'api', 'url', 'mcp', 'ui', 'id', 'imap', 'jmap', 'pop3', 'smtp', 'ftp', 'ssh', 'sftp', 'tls', 'alpn', 'ehlo', 'totp'])
+const ACRONYMS = new Set(['ip', 'icmp', 'tcp', 'udp', 'http', 'https', 'dns', 'tls', 'ttl', 'mtu', 'api', 'url', 'mcp', 'ui', 'id', 'imap', 'jmap', 'pop3', 'smtp', 'ftp', 'ssh', 'sftp', 'redis', 'ldap', 'ntp', 'mysql', 'tls', 'alpn', 'ehlo', 'totp'])
 
 export function groupOf(key: string): string {
   const parts = key.split('.')

@@ -151,6 +151,9 @@ func TestSentenceNamesTheScope(t *testing.T) {
 		"icmp": "It looks at ping checks only.", "tcp": "It looks at TCP checks only.", "http": "It looks at HTTP checks only.",
 		"dns": "It looks at DNS checks only.", "": "It looks at every kind of check.",
 		"imap": "It looks at IMAP sign-in checks only.", "jmap": "It looks at JMAP sign-in checks only.",
+		"redis": "It looks at Redis sign-in checks only.", "postgres": "It looks at PostgreSQL sign-in checks only.",
+		"mysql": "It looks at MySQL sign-in checks only.", "ldap": "It looks at LDAP sign-in checks only.",
+		"ntp": "It looks at NTP checks only.",
 	} {
 		r := base
 		r.CheckKind = kind
@@ -161,9 +164,15 @@ func TestSentenceNamesTheScope(t *testing.T) {
 }
 
 func TestMailChecksSendSignIns(t *testing.T) {
-	for _, kind := range []string{"imap", "jmap", "pop3", "smtp", "ftp"} {
+	for _, kind := range []string{"imap", "jmap", "pop3", "smtp", "ftp", "ssh", "sftp", "redis", "postgres", "mysql", "ldap"} {
 		if got := sentNoun(kind); got != "sign-in" {
 			t.Errorf("%s: noun = %q, want sign-in", kind, got)
 		}
+	}
+}
+
+func TestNTPChecksSendRequests(t *testing.T) {
+	if got := sentNoun("ntp"); got != "request" {
+		t.Errorf("noun = %q, want request", got)
 	}
 }

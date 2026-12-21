@@ -179,7 +179,7 @@ describe('the kind of check of a rule', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Add rule' }))
     const form = await screen.findByRole('form', { name: 'Add rule' })
     const kind = within(form).getByLabelText('Kind of check') as HTMLSelectElement
-    expect([...kind.options].map((o) => o.textContent)).toEqual(['Every kind of check', 'Ping', 'TCP', 'HTTP', 'DNS', 'IMAP sign-in', 'JMAP sign-in', 'POP3 sign-in', 'SMTP sign-in', 'FTP sign-in', 'SSH sign-in', 'SFTP sign-in', 'TLS', 'Socket'])
+    expect([...kind.options].map((o) => o.textContent)).toEqual(['Every kind of check', 'Ping', 'TCP', 'HTTP', 'DNS', 'IMAP sign-in', 'JMAP sign-in', 'POP3 sign-in', 'SMTP sign-in', 'FTP sign-in', 'SSH sign-in', 'SFTP sign-in', 'Redis sign-in', 'PostgreSQL sign-in', 'MySQL sign-in', 'LDAP sign-in', 'NTP', 'TLS', 'Socket'])
     expect(kind.value).toBe('')
     fireEvent.change(kind, { target: { value: 'imap' } })
     expect(form.querySelector('[aria-live="polite"]')?.textContent).toContain('It looks at IMAP sign-in checks only.')

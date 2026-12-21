@@ -5,7 +5,7 @@ import { Dialog } from '../ui/Dialog'
 import { inputClass } from '../ui/Feedback'
 import { api, type Check, type CheckTestResult, type Path, type PathGroup, type PathSelection, type SettingItem, type Target } from '../api'
 import { CHECK_KINDS, CHECK_PRESETS, DNS_TYPES } from '../defaults'
-import { defaultRungs, fieldsOf, ladderChecks, LOGIN_KINDS, labelOf, resultText, rungsOf, SECTIONS, settingsOf, visibleFields, type Fields, type RungId } from '../checks'
+import { DATABASE_KINDS, defaultRungs, fieldsOf, ladderChecks, LOGIN_KINDS, NO_READY_KINDS, readyHelp, labelOf, resultText, rungsOf, SECTIONS, settingsOf, visibleFields, type Fields, type RungId } from '../checks'
 import { fmtMs } from '../graph/legend'
 import { t } from '../i18n'
 import { pathOf, useApp } from '../state'
@@ -37,6 +37,10 @@ const TLS_CHOICES: Record<string, Array<{ id: string; label: string }>> = {
   pop3: [{ id: 'implicit', label: 'TLS from the start (port 995)' }, { id: 'starttls', label: 'STLS (port 110)' }, { id: 'none', label: 'None (no password is sent)' }],
   smtp: [{ id: 'implicit', label: 'TLS from the start (port 465)' }, { id: 'starttls', label: 'STARTTLS (ports 587 and 25)' }, { id: 'none', label: 'None (no password is sent)' }],
   ftp: [{ id: 'implicit', label: 'FTPS from the start (port 990)' }, { id: 'starttls', label: 'AUTH TLS (port 21)' }, { id: 'none', label: 'None (no password is sent)' }],
+  redis: [{ id: 'implicit', label: 'TLS from the start (port 6379 or 6380)' }, { id: 'none', label: 'None (no password is sent)' }],
+  postgres: [{ id: 'starttls', label: 'TLS on request (port 5432)' }, { id: 'none', label: 'None (no password is sent)' }],
+  mysql: [{ id: 'starttls', label: 'TLS in the handshake (port 3306)' }, { id: 'none', label: 'None (no password is sent)' }],
+  ldap: [{ id: 'implicit', label: 'LDAPS from the start (port 636)' }, { id: 'starttls', label: 'StartTLS (port 389)' }, { id: 'none', label: 'None (no password is sent)' }],
 }
 
 /** How a TLS check starts TLS: right away, or with the command of a protocol, which also decides the port. */
@@ -61,6 +65,10 @@ const PORTS: Record<string, Record<string, string>> = {
   pop3: { implicit: '995', starttls: '110', none: '110' },
   smtp: { implicit: '465', starttls: '587', none: '25' },
   ftp: { implicit: '990', starttls: '21', none: '21' },
+  redis: { implicit: '6379', none: '6379' },
+  postgres: { starttls: '5432', none: '5432' },
+  mysql: { starttls: '3306', none: '3306' },
+  ldap: { implicit: '636', starttls: '389', none: '389' },
 }
 
 /** What the step after the sign-in is, per kind. */
@@ -69,6 +77,18 @@ const AFTER_LOGIN: Record<string, { label: string; on: string }> = {
   jmap: { label: 'Open INBOX after the sign-in', on: 'On: also measure opening INBOX' },
   pop3: { label: 'Read the mailbox size after the sign-in', on: 'On: also measure the answer to STAT' },
   ftp: { label: 'Ask for the folder after the sign-in', on: 'On: also measure the answer to PWD' },
+  redis: { label: 'Ask PING after the sign-in', on: 'On: also measure the answer to PING' },
+  postgres: { label: 'Run a query after the sign-in', on: 'On: also measure SELECT 1' },
+  mysql: { label: 'Run a query after the sign-in', on: 'On: also measure SELECT 1' },
+  ldap: { label: 'Read the directory root after the sign-in', on: 'On: also measure reading the root entry' },
+}
+
+/** What the user name field asks for, per kind. */
+const USER_LABELS: Record<string, { label: string; placeholder: string }> = {
+  redis: { label: 'User name (empty: the default user)', placeholder: 'probe' },
+  postgres: { label: 'User name', placeholder: 'probe' },
+  mysql: { label: 'User name', placeholder: 'probe' },
+  ldap: { label: 'Bind name (DN or user name)', placeholder: 'uid=probe,ou=people,dc=example,dc=org' },
 }
 
 /** The global setting a field follows when it stays empty. */
@@ -88,7 +108,9 @@ function followed(kind: string, key: string, depth = ''): string {
     case 'minVersion': return 'probe.tls.min_version'
     case 'rejectWith': return 'probe.login.reject_with'
     case 'invalidUsername': return 'probe.login.invalid_username'
-    case 'port': return LOGIN_KINDS.has(kind) || kind === 'tls' ? `probe.${kind}.port` : ''
+    case 'port': return LOGIN_KINDS.has(kind) || kind === 'tls' || kind === 'ntp' ? `probe.${kind}.port` : ''
+    case 'database': return DATABASE_KINDS.has(kind) ? `probe.${kind}.database` : ''
+    case 'maxStratum': return 'probe.ntp.max_stratum'
     case 'path': return kind === 'jmap' ? 'probe.jmap.path' : ''
     case 'server': return 'probe.dns.resolver'
     default: return ''
@@ -148,12 +170,12 @@ export function CheckForm({ target, check, source, globals, onClose }: Props) {
   const rejectWith = global('probe.login.reject_with')
   // In the ladder the depths come from the ticked rungs: the form shows the fields of all of them.
   const ladderDepths = ticked.filter((r) => r === 'ready' || r === 'login' || r === 'reject').map((r) => (r === 'login' ? '' : r))
-  const depth = ladder && login ? (ladderDepths.includes('') ? '' : ladderDepths[0] ?? 'ready') : (f.depth ?? '')
+  const depth = ladder && login ? (ladderDepths.includes('') ? '' : ladderDepths[0] ?? (NO_READY_KINDS.has(kind) ? '' : 'ready')) : (f.depth ?? '')
   const hint = (key: string, unit = '') => {
     const source = followed(kind, key, depth)
     if (!source) return null
     const v = global(source)
-    return <span class="text-xs font-normal text-muted-foreground">{v === '' ? t('empty: let the system choose') : t('empty: {value}{unit}', { value: v, unit })}</span>
+    return <span class="text-xs font-normal text-muted-foreground">{v === '' ? (key === 'database' ? (kind === 'postgres' ? t('empty: the database is named like the user') : t('empty: no database is opened')) : t('empty: let the system choose')) : t('empty: {value}{unit}', { value: v, unit })}</span>
   }
   const set = (key: string, value: string) => { setF({ ...f, [key]: value }); setResult(null) }
   const input = (key: string) => (e: Event) => set(key, (e.currentTarget as HTMLInputElement).value)
@@ -192,7 +214,7 @@ export function CheckForm({ target, check, source, globals, onClose }: Props) {
 
   const tlsOptions = TLS_CHOICES[kind] ?? []
   const tlsMode = f.tls || global(`probe.${kind}.tls`)
-  const portHint = kind === 'http' ? (f.scheme === 'http' ? '80' : '443') : kind === 'tls' ? (STARTTLS_PORTS[f.starttls ?? ''] ?? '443') : (PORTS[kind]?.[tlsMode] ?? (kind === 'jmap' ? '443' : '22'))
+  const portHint = kind === 'http' ? (f.scheme === 'http' ? '80' : '443') : kind === 'tls' ? (STARTTLS_PORTS[f.starttls ?? ''] ?? '443') : (PORTS[kind]?.[tlsMode] ?? (kind === 'jmap' ? '443' : kind === 'ntp' ? '123' : '22'))
   const rejectMin = Number(global('probe.login.reject_min_interval_seconds')) || 0
 
   const save = (e: Event) => {
@@ -290,7 +312,7 @@ export function CheckForm({ target, check, source, globals, onClose }: Props) {
   )
   const countLabel = login
     ? (ladder && ladderDepths.length > 1 ? t('Attempts per round') : depth === 'reject' ? t('Wrong sign-ins per round') : depth === 'ready' ? t('Connections per round') : t('Sign-ins per round'))
-    : ({ icmp: t('Pings per round'), tcp: t('Connections per round'), http: t('Requests per round'), dns: t('Queries per round'), tls: t('Handshakes per round'), socket: t('Exchanges per round') }[kind] ?? t('Attempts per round'))
+    : ({ icmp: t('Pings per round'), tcp: t('Connections per round'), http: t('Requests per round'), dns: t('Queries per round'), tls: t('Handshakes per round'), socket: t('Exchanges per round'), ntp: t('Requests per round') }[kind] ?? t('Attempts per round'))
   const plain = (list: string[]) => list.map((x) => ({ id: x, label: x }))
   const follow = { id: '', label: t('Follow the setting') }
 
@@ -316,15 +338,17 @@ export function CheckForm({ target, check, source, globals, onClose }: Props) {
       <div class="sm:col-span-2">
         <label class="grid content-start gap-1.5 text-sm font-medium">{t('How far the check goes')}
           <select class={inputClass} value={depth} onChange={input('depth')}>
-            {DEPTHS.map((d) => <option key={d.id} value={d.id}>{t(d.label)}</option>)}
+            {DEPTHS.filter((d) => d.id !== 'ready' || !NO_READY_KINDS.has(kind)).map((d) => <option key={d.id} value={d.id}>{t(d.label)}</option>)}
           </select>
         </label>
-        <p class="mt-1.5 text-xs text-muted-foreground">{t(DEPTHS.find((d) => d.id === depth)?.help ?? '')}</p>
+        <p class="mt-1.5 text-xs text-muted-foreground">{t(depth === 'ready' && kind === 'postgres' ? readyHelp(kind) : DEPTHS.find((d) => d.id === depth)?.help ?? '')}</p>
       </div>
     ),
     rejectWith: choice('rejectWith', t('Wrong credentials'), [follow, { id: 'unknown_user', label: t('A user that does not exist') }, { id: 'wrong_password', label: t('The user of this check, with a wrong password') }]),
     invalidUsername: text('invalidUsername', t('Name of the unknown user'), { placeholder: 'smokeping-ng-probe' }),
-    username: text('username', t('User name'), { autocomplete: 'username', placeholder: 'probe@example.org' }),
+    username: text('username', t(USER_LABELS[kind]?.label ?? 'User name'), { autocomplete: 'username', placeholder: USER_LABELS[kind]?.placeholder ?? 'probe@example.org' }),
+    database: text('database', t('Database'), { placeholder: kind === 'postgres' ? t('the user name') : '' }),
+    maxStratum: number('maxStratum', t('Highest stratum accepted'), { min: 1, max: 15 }),
     password: secret('password', kind === 'jmap' && f.auth === 'bearer' ? t('Password or token') : t('Password'), t('A saved password is shown as •••••• and stays as it is until you type a new one.')),
     openMailbox: choice('openMailbox', AFTER_LOGIN[kind]?.label ?? t('After the sign-in'), [{ id: '', label: t('Off: measure the sign-in only') }, { id: 'on', label: t(AFTER_LOGIN[kind]?.on ?? 'On: also measure the next step') }]),
     send: area('send', t('Text to send'), 3, t('Sent after the connection. Write \\r, \\n, \\t, \\\\ and \\xNN for special characters, for example PING\\r\\n. A UDP check needs it; a TCP check without it waits for the greeting of the server.')),

@@ -5,7 +5,7 @@ import { t } from './i18n'
 export const STAGE_ORDER = ['lookup', 'connect', 'tls', 'greeting', 'setup', 'login', 'work', 'transfer'] as const
 
 /** The kinds whose time the server breaks down into stages. */
-export const STAGE_KINDS = new Set(['tcp', 'http', 'imap', 'jmap', 'pop3', 'smtp', 'ftp', 'ssh', 'sftp', 'tls', 'socket'])
+export const STAGE_KINDS = new Set(['tcp', 'http', 'imap', 'jmap', 'pop3', 'smtp', 'ftp', 'ssh', 'sftp', 'redis', 'postgres', 'mysql', 'ldap', 'ntp', 'tls', 'socket'])
 
 /** The name of a stage as people read it, and a sentence that says what it covers. */
 export function stageInfo(stage: string, kind = ''): { label: string; help: string } {
@@ -19,6 +19,7 @@ export function stageInfo(stage: string, kind = ''): { label: string; help: stri
     case 'work':
       if (kind === 'http') return { label: t('Server answer'), help: t('From sending the request until the answer header arrives: the time the server needs to respond.') }
       if (kind === 'socket') return { label: t('Server answer'), help: t('From sending the text until an answer with the expected text arrives.') }
+      if (kind === 'ntp') return { label: t('Server answer'), help: t('From sending the request until the answer with the time of the server arrives.') }
       if (kind === 'sftp') return { label: t('SFTP start'), help: t('Opening the SFTP subsystem and waiting for the version of the server, and for the start folder when the check asks for it.') }
       return { label: t('After sign-in'), help: t('What the check does after signing in, for example opening the mailbox.') }
     case 'transfer': return { label: t('Download'), help: t('Reading the body of the answer.') }

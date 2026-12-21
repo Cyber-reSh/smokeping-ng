@@ -13,7 +13,7 @@ import (
 )
 
 func allKinds(f probe.Probe) map[string]probe.Probe {
-	return map[string]probe.Probe{"icmp": f, "tcp": f, "http": f, "dns": f, "imap": f, "jmap": f, "pop3": f, "smtp": f, "ftp": f, "ssh": f, "sftp": f, "tls": f, "socket": f}
+	return map[string]probe.Probe{"icmp": f, "tcp": f, "http": f, "dns": f, "imap": f, "jmap": f, "pop3": f, "smtp": f, "ftp": f, "ssh": f, "sftp": f, "redis": f, "postgres": f, "mysql": f, "ldap": f, "ntp": f, "tls": f, "socket": f}
 }
 
 // addCheck adds a host with one check of the given kind and own settings.
@@ -603,5 +603,81 @@ func TestSocketOptionsCarryTheExchange(t *testing.T) {
 	}
 	if o.Count != 4 || o.Timeout != 1200*time.Millisecond || o.Mail != nil || o.TLS != nil {
 		t.Errorf("options = %+v", o)
+	}
+}
+
+func TestDatabaseAndDirectoryOptionsCarryTheSignIn(t *testing.T) {
+	for _, c := range []struct {
+		kind string
+		port int
+		tls  string
+	}{{"redis", 6379, "implicit"}, {"postgres", 5432, "starttls"}, {"mysql", 3306, "starttls"}, {"ldap", 389, "starttls"}} {
+		t.Run(c.kind, func(t *testing.T) {
+			f := &probe.Fake{Results: []probe.Result{ok3}}
+			e := newEnv(t, allKinds(f), map[string]string{"probe." + c.kind + ".timeout_ms": "1500", "probe." + c.kind + ".count": "2"})
+			own := map[string]any{"username": "probe", "password": "pw", "openMailbox": "on"}
+			if c.kind == "postgres" || c.kind == "mysql" {
+				own["database"] = "app"
+			}
+			e.addCheck(t, c.kind, "192.0.2.40", own)
+			e.oneRound(t, f)
+			o := f.LastOptions()
+			m := o.Mail
+			if m == nil {
+				t.Fatalf("a %s check must carry its sign-in", c.kind)
+			}
+			if m.Port != c.port || m.TLS != c.tls || m.Username != "probe" || m.Password != "pw" || !m.OpenMailbox || m.Depth != "login" {
+				t.Errorf("sign-in = %+v, want the usual way in with the own values", m)
+			}
+			if want := own["database"]; want != nil && m.Database != want {
+				t.Errorf("database = %q, want %q", m.Database, want)
+			} else if want == nil && m.Database != "" {
+				t.Errorf("database = %q, a %s check has none", m.Database, c.kind)
+			}
+			if o.Count != 2 || o.Timeout != 1500*time.Millisecond || o.TLS != nil || o.Socket != nil || o.NTP != nil {
+				t.Errorf("options = %+v", o)
+			}
+		})
+	}
+}
+
+func TestTheDatabaseFollowsTheGlobalSetting(t *testing.T) {
+	f := &probe.Fake{Results: []probe.Result{ok3}}
+	e := newEnv(t, allKinds(f), map[string]string{"probe.postgres.database": "monitoring"})
+	e.addCheck(t, "postgres", "192.0.2.41", map[string]any{"username": "probe", "password": "pw"})
+	e.oneRound(t, f)
+	if got := f.LastOptions().Mail.Database; got != "monitoring" {
+		t.Errorf("database = %q, want the global one", got)
+	}
+}
+
+func TestNTPOptionsCarryTheQuery(t *testing.T) {
+	f := &probe.Fake{Results: []probe.Result{ok3}}
+	e := newEnv(t, allKinds(f), map[string]string{"probe.ntp.max_stratum": "4", "probe.ntp.count": "2", "probe.ntp.timeout_ms": "800", "probe.ntp.port": "1123"})
+	e.addCheck(t, "ntp", "192.0.2.42", nil)
+	e.oneRound(t, f)
+	o := f.LastOptions()
+	if o.NTP == nil || o.NTP.Port != 1123 || o.NTP.MaxStratum != 4 || o.Count != 2 || o.Timeout != 800*time.Millisecond || o.Mail != nil {
+		t.Fatalf("options = %+v / %+v, want the global values", o, o.NTP)
+	}
+	g := &probe.Fake{Results: []probe.Result{ok3}}
+	e2 := newEnv(t, allKinds(g), nil)
+	e2.addCheck(t, "ntp", "192.0.2.43", map[string]any{"port": 124, "maxStratum": 2, "count": 1})
+	e2.oneRound(t, g)
+	if o := g.LastOptions(); o.NTP.Port != 124 || o.NTP.MaxStratum != 2 || o.Count != 1 {
+		t.Errorf("options = %+v / %+v, want the own values", o, o.NTP)
+	}
+}
+
+func TestEveryNewKindGetsTheDeniedNetworks(t *testing.T) {
+	for _, kind := range []string{"redis", "postgres", "mysql", "ldap", "ntp"} {
+		f := &probe.Fake{Results: []probe.Result{ok3}}
+		e := newEnv(t, allKinds(f), map[string]string{"target.denied_networks": "198.51.100.0/24"})
+		e.addCheck(t, kind, "192.0.2.9", map[string]any{"username": "probe", "password": "pw"})
+		e.oneRound(t, f)
+		g := f.LastOptions().Guard
+		if g == nil || g(netip.MustParseAddr("198.51.100.4")) == nil || g(netip.MustParseAddr("192.0.2.9")) != nil {
+			t.Errorf("%s: the guard must refuse 198.51.100.4 and allow 192.0.2.9", kind)
+		}
 	}
 }

@@ -1,5 +1,5 @@
 import { t } from '../i18n'
-import { rungsOf, type RungId } from '../checks'
+import { NO_READY_KINDS, rungsOf, type RungId } from '../checks'
 
 interface Props {
   kind: string
@@ -20,6 +20,9 @@ export function ServiceLadder({ kind, ticked, onToggle, rejectMin }: Props) {
     <fieldset class="space-y-2 rounded-lg border bg-muted/30 p-3">
       <legend class="px-1 text-sm font-medium">{t('Checks to add for this service')}</legend>
       <p class="text-xs text-muted-foreground">{t('Every rung is a check of its own, from the simplest question to the deepest. When the time grows, the graphs show on which rung.')}</p>
+      {NO_READY_KINDS.has(kind) && (
+        <p class="text-xs text-muted-foreground">{t('This server counts a connection that ends before the sign-in as an error and blocks the machine after a number of them. For that reason there is no rung for the open port and none for a ready server: every rung below signs in.')}</p>
+      )}
       <ol class="space-y-2">
         {rungs.map((r, i) => (
           <li key={r.id}>

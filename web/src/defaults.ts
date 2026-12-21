@@ -115,6 +115,11 @@ export const CHECK_KINDS: Array<{ id: string; label: string }> = [
   { id: 'ftp', label: 'File transfer sign-in (FTP/FTPS)' },
   { id: 'ssh', label: 'Secure shell sign-in (SSH)' },
   { id: 'sftp', label: 'Secure file transfer sign-in (SFTP)' },
+  { id: 'redis', label: 'Cache sign-in (Redis)' },
+  { id: 'postgres', label: 'Database sign-in (PostgreSQL)' },
+  { id: 'mysql', label: 'Database sign-in (MySQL, MariaDB)' },
+  { id: 'ldap', label: 'Directory sign-in (LDAP, LDAPS)' },
+  { id: 'ntp', label: 'Time server (NTP)' },
   { id: 'tls', label: 'TLS handshake and certificate' },
   { id: 'socket', label: 'Request and answer on a port (TCP/UDP)' },
 ]

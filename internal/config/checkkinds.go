@@ -13,7 +13,7 @@ import (
 )
 
 // CheckKinds lists the kinds of checks in the order the interface offers them.
-var CheckKinds = []string{"icmp", "tcp", "http", "dns", "imap", "jmap", "pop3", "smtp", "ftp", "ssh", "sftp", "tls", "socket"}
+var CheckKinds = []string{"icmp", "tcp", "http", "dns", "imap", "jmap", "pop3", "smtp", "ftp", "ssh", "sftp", "redis", "postgres", "mysql", "ldap", "ntp", "tls", "socket"}
 
 // ValidCheckKind reports whether kind is one of CheckKinds.
 func ValidCheckKind(kind string) bool {
@@ -61,6 +61,8 @@ const (
 	CheckMinVersion        = "minVersion" // TLS: the oldest TLS version the check accepts
 	CheckALPN              = "alpn"       // TLS: the protocols offered in the handshake, separated by commas
 	CheckProtocol          = "protocol"   // socket: tcp or udp
+	CheckDatabase          = "database"   // PostgreSQL, MySQL: the database a sign-in opens
+	CheckMaxStratum        = "maxStratum" // NTP: the highest stratum of a server the check accepts
 	CheckSend              = "send"       // socket: the text sent after the connection
 	CheckBodyType          = "bodyType"   // HTTP: raw, json or form; decides the Content-Type of the body
 	CheckHTTPVersion       = "httpVersion"
@@ -84,7 +86,7 @@ const (
 var Depths = []string{DepthReady, DepthLogin, DepthReject}
 
 // LoginKinds are the kinds that can sign in to a service. Their password is sealed like the headers of an HTTP check.
-var LoginKinds = []string{"imap", "jmap", "pop3", "smtp", "ftp", "ssh", "sftp"}
+var LoginKinds = []string{"imap", "jmap", "pop3", "smtp", "ftp", "ssh", "sftp", "redis", "postgres", "mysql", "ldap"}
 
 // IsLoginKind reports whether kind can sign in to a service.
 func IsLoginKind(kind string) bool {
@@ -99,13 +101,14 @@ func IsLoginKind(kind string) bool {
 // The limits of free text fields. They keep a request or a stored entry to a sensible size; they are limits of
 // the format, not behaviour a person would tune.
 const (
-	maxPathLength   = 2000
-	maxBodyLength   = 64 * 1024
-	maxExpectLength = 1000
-	maxHeaderCount  = 30
-	maxHostLength   = 253
-	maxUserLength   = 320
-	maxSecretLength = 1024
+	maxPathLength     = 2000
+	maxBodyLength     = 64 * 1024
+	maxExpectLength   = 1000
+	maxHeaderCount    = 30
+	maxHostLength     = 253
+	maxUserLength     = 320
+	maxDatabaseLength = 128
+	maxSecretLength   = 1024
 )
 
 // keyDef says how one key of a check's own settings is checked: against a global setting (global), or with its
@@ -180,7 +183,10 @@ func buildKindKeys() map[string]map[string]keyDef {
 			keys[CheckAuth] = keyDef{label: "The sign-in method", custom: enumValue("The sign-in method", "password", "keyboard", "both")}
 			keys[CheckHostKey] = keyDef{label: "The host key", custom: hostKeyValue}
 		} else {
-			keys[CheckTLS] = keyDef{label: "The TLS mode", custom: enumValue("The TLS mode", "implicit", "starttls", "none")}
+			keys[CheckTLS] = keyDef{label: "The TLS mode", custom: enumValue("The TLS mode", kindTLSModes(k.kind)...)}
+		}
+		if k.database {
+			keys[CheckDatabase] = keyDef{label: "The database", custom: databaseValue}
 		}
 		if k.kind != "smtp" && k.kind != "ssh" { // these have nothing to do after the sign-in
 			keys[CheckOpenMailbox] = keyDef{label: "The step after the sign-in", custom: onOffNamed("The step after the sign-in")}
@@ -197,6 +203,12 @@ func buildKindKeys() map[string]map[string]keyDef {
 	tlsKeys[CheckALPN] = keyDef{label: "The protocols offered", custom: alpnValue}
 	tlsKeys[CheckVerifyCertificate] = keyDef{label: "The certificate check", global: "probe.tls.verify_certificate"}
 	kinds["tls"] = tlsKeys
+
+	ntp := commonKeys("ntp", "The number of requests")
+	ntp[CheckLookup] = lookupKey("ntp")
+	ntp[CheckPort] = keyDef{label: "The port", custom: portValue("The port")}
+	ntp[CheckMaxStratum] = keyDef{label: "The highest stratum", global: "probe.ntp.max_stratum", whole: true}
+	kinds["ntp"] = ntp
 
 	socket := commonKeys("socket", "The number of exchanges")
 	socket[CheckLookup] = lookupKey("socket")
@@ -302,6 +314,10 @@ func NormalizeCheckSettings(kind string, in map[string]any) (map[string]any, err
 		if err := checkHTTPRules(out); err != nil {
 			return nil, err
 		}
+	}
+	if kind == "mysql" && out[CheckDepth] == DepthReady {
+		return nil, apperr.New("invalid_setting", "A MySQL check cannot stop at the depth ready.",
+			"A connection that ends before the sign-in counts as a connection error at the server, and after max_connect_errors of them (100 by default) the server blocks this machine. Choose the depth login or reject.")
 	}
 	if len(out) == 0 {
 		return nil, nil
@@ -691,6 +707,19 @@ func socketTextValue(label string) func(any) (any, error) {
 	}
 }
 
+// databaseValue checks the name of the database a sign-in opens.
+func databaseValue(raw any) (any, error) {
+	text, err := settingText("The database", raw)
+	if err != nil || text == "" {
+		return nil, err
+	}
+	if len(text) > maxDatabaseLength || strings.IndexFunc(text, func(r rune) bool { return r < ' ' || r == 0x7f }) >= 0 {
+		return nil, apperr.New("invalid_setting", "The database name must be one line of text.",
+			fmt.Sprintf("Enter a name without control characters, at most %d characters.", maxDatabaseLength))
+	}
+	return text, nil
+}
+
 func serverValue(raw any) (any, error) {
 	text, err := settingText("The server", raw)
 	if err != nil || text == "" {
@@ -771,6 +800,7 @@ type MailCheck struct {
 	HelloName         string // SMTP: the name in EHLO
 	SSHAuth           string // SSH, SFTP: password, keyboard or both
 	HostKey           string // SSH, SFTP: the fingerprint the server must have; empty accepts any
+	Database          string // PostgreSQL, MySQL: the database a sign-in opens
 }
 
 // SendsPassword reports whether the check sends its password to the server: only at the depth login. A check that
@@ -803,6 +833,9 @@ func ResolveMail(kind string, own map[string]any, v Values) MailCheck {
 	if m.Depth == DepthReject && ownInt(own, CheckCount) == 0 {
 		m.Count = v.Int("probe.login.reject_count") // a wrong sign-in is a failed login in the log of the server
 	}
+	if kind == "postgres" || kind == "mysql" {
+		m.Database = firstNonEmpty(ownString(own, CheckDatabase), v.String(prefix+"database"))
+	}
 	if kind == "ssh" || kind == "sftp" {
 		m.SSHAuth = firstNonEmpty(ownString(own, CheckAuth), v.String(prefix+"auth"))
 		m.HostKey = ownString(own, CheckHostKey)
@@ -828,7 +861,7 @@ func ResolveMail(kind string, own map[string]any, v Values) MailCheck {
 // setting, else probe.<kind>.lookup.
 func ExcludesLookup(kind string, own map[string]any, v Values) bool {
 	switch {
-	case kind == "tcp" || kind == "http" || kind == "tls" || kind == "socket" || IsLoginKind(kind):
+	case kind == "tcp" || kind == "http" || kind == "tls" || kind == "socket" || kind == "ntp" || IsLoginKind(kind):
 	default:
 		return false // a ping and a DNS check have no lookup of their own to leave out
 	}
@@ -951,6 +984,26 @@ func ResolveSocket(own map[string]any, v Values) SocketCheck {
 	}
 }
 
+// NTPCheck is what an NTP check measures with.
+type NTPCheck struct {
+	Port          int
+	MaxStratum    int
+	Count         int
+	IPVersion     int
+	SourceAddress string
+}
+
+// ResolveNTP combines the own settings of an NTP check with the global ones.
+func ResolveNTP(own map[string]any, v Values) NTPCheck {
+	return NTPCheck{
+		Port:          firstPositive(ownInt(own, CheckPort), v.Int("probe.ntp.port")),
+		MaxStratum:    firstPositive(ownInt(own, CheckMaxStratum), v.Int("probe.ntp.max_stratum")),
+		Count:         firstPositive(ownInt(own, CheckCount), v.Int("probe.ntp.count")),
+		IPVersion:     versionOf(firstNonEmpty(ownString(own, CheckIPVersion), v.String("probe.ntp.ip_version"))),
+		SourceAddress: firstNonEmpty(ownString(own, CheckSourceAddress), v.String("probe.ntp.source_address")),
+	}
+}
+
 // ResolveTCP combines the own settings of a TCP check with the global ones.
 func ResolveTCP(own map[string]any, v Values) TCPCheck {
 	return TCPCheck{
@@ -1040,8 +1093,10 @@ func CheckLabel(kind string, own map[string]any, address string) string {
 		return label
 	case "socket":
 		return fmt.Sprintf("Socket %s %d", strings.ToUpper(firstNonEmpty(ownString(own, CheckProtocol), "tcp")), ownInt(own, CheckPort))
-	case "imap", "jmap", "pop3", "smtp", "ftp", "ssh", "sftp":
-		label := strings.ToUpper(kind)
+	case "ntp":
+		return "NTP"
+	case "imap", "jmap", "pop3", "smtp", "ftp", "ssh", "sftp", "redis", "postgres", "mysql", "ldap":
+		label := LoginKindLabel(kind)
 		switch ownString(own, CheckDepth) {
 		case DepthReady:
 			return label + " ready"

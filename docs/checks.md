@@ -16,10 +16,12 @@ Kinds beyond ping exist since version 0.13.0.
 | `jmap` (Mail sign-in) | The time from the start of the connection, TLS included, to the complete JMAP session (or the answer to `Mailbox/get`). | Connection or TLS error, invalid certificate, timeout, status 401 or 403, an answer that is no JMAP session. |
 | `pop3`, `smtp`, `ftp` (Sign-in, FTPS included) | The time from the start of the connection, TLS included, to the answer of the server to the sign-in. | Connection or TLS error, invalid certificate, timeout, refused sign-in. |
 | `ssh`, `sftp` | The time from the start of the connection to the answer of the server to the sign-in. SFTP also opens the SFTP subsystem and waits for the version of the server. | Connection error, timeout, an answer that is no SSH, a changed host key, a refused sign-in. |
+| `redis`, `postgres`, `mysql`, `ldap` | The time from the start of the connection to the answer of the server to the sign-in. | Connection or TLS error, invalid certificate, timeout, refused sign-in. |
+| `ntp` | The time from sending the request to the answer of the server. | No answer, an answer that does not belong to the request, a server without a time source or above the highest stratum, a kiss code. |
 | `tls` | The time from the start of the connection to the end of the TLS handshake. | Connection error, timeout, invalid certificate, a TLS version older than the setting, a server that refuses STARTTLS. |
 | `socket` | The time from the start of the connection (TCP) or the datagram (UDP) to an answer that holds the expected text. | Connection error, timeout, an answer without the expected text. |
 
-IMAP, JMAP, POP3, SMTP, FTP, SSH and SFTP checks go as far as you choose: until the server is **ready**, until a **sign-in with
+IMAP, JMAP, POP3, SMTP, FTP, SSH, SFTP, Redis, PostgreSQL, MySQL and LDAP checks go as far as you choose: until the server is **ready**, until a **sign-in with
 the credentials of the check** works, or until the server **refuses wrong credentials**. See
 [Sign-in checks](#sign-in-checks-and-their-depth).
 
@@ -73,6 +75,10 @@ An empty value follows the global setting. `stepSeconds` (5 to 3600) applies to 
 | `pop3`, `ftp` | `tls` (`implicit`, `starttls`, `none`), `port`, `username`, `password`, `openMailbox` (POP3 `STAT`, FTP `PWD`), `serverName`, `verifyCertificate`, `lookup`, `depth`, `rejectWith`, `invalidUsername` |
 | `smtp` | `tls` (`implicit`, `starttls`, `none`), `port`, `username`, `password`, `serverName`, `verifyCertificate`, `lookup`, `depth`, `rejectWith`, `invalidUsername` |
 | `ssh`, `sftp` | `auth` (`password`, `keyboard`, `both`), `port`, `hostKey` (a fingerprint such as `SHA256:…`), `username`, `password`, `openMailbox` (SFTP only: ask for the start folder), `lookup`, `depth`, `rejectWith`, `invalidUsername` |
+| `redis` | `tls` (`implicit`, `none`), `port`, `username`, `password`, `openMailbox` (`PING`), `serverName`, `verifyCertificate`, `lookup`, `depth`, `rejectWith`, `invalidUsername` |
+| `postgres`, `mysql` | `tls` (`starttls`, `none`), `port`, `database`, `username`, `password`, `openMailbox` (`SELECT 1`), `serverName`, `verifyCertificate`, `lookup`, `depth` (MySQL: `login` or `reject`), `rejectWith`, `invalidUsername` |
+| `ldap` | `tls` (`implicit`, `starttls`, `none`), `port`, `username` (the name of the bind), `password`, `openMailbox`, `serverName`, `verifyCertificate`, `lookup`, `depth`, `rejectWith`, `invalidUsername` |
+| `ntp` | `port`, `maxStratum` (1 to 15), `lookup` |
 | `tls` | `port`, `starttls` (`none`, `smtp`, `imap`, `pop3`, `ftp`), `serverName`, `minVersion` (`1.0`, `1.1`, `1.2`, `1.3`), `alpn` (names separated by commas), `verifyCertificate`, `lookup` |
 | `socket` | `protocol` (`tcp`, `udp`), `port` (required), `send`, `expect`, `lookup` |
 
@@ -184,6 +190,52 @@ All settings can be changed under **Settings**, in the configuration file or wit
 | `probe.sftp.ip_version` | `auto` | IP version of SFTP checks. |
 | `probe.sftp.source_address` | empty | Source address of SFTP checks. |
 | `probe.sftp.lookup` | `include` | `include` counts the name lookup in the time of SFTP checks, `exclude` leaves it out. |
+| `probe.redis.count` | 3 | Sign-ins per round (1 to 10). |
+| `probe.redis.interval_ms` | 1000 | Pause between two sign-ins. |
+| `probe.redis.timeout_ms` | 10000 | Time one sign-in may take, connection included. |
+| `probe.redis.port` | 6379 | Port of Redis checks. |
+| `probe.redis.tls` | `implicit` | TLS mode of the checks. |
+| `probe.redis.ip_version` | `auto` | IP version of Redis checks. |
+| `probe.redis.source_address` | empty | Source address of Redis checks. |
+| `probe.redis.verify_certificate` | `on` | Check the certificate of the server. |
+| `probe.redis.lookup` | `include` | `include` counts the name lookup in the time of Redis checks, `exclude` leaves it out. |
+| `probe.postgres.count` | 3 | Sign-ins per round (1 to 10). |
+| `probe.postgres.interval_ms` | 1000 | Pause between two sign-ins. |
+| `probe.postgres.timeout_ms` | 10000 | Time one sign-in may take, connection included. |
+| `probe.postgres.port` | 5432 | Port of PostgreSQL checks. |
+| `probe.postgres.tls` | `starttls` | TLS mode of the checks. |
+| `probe.postgres.database` | empty | The database a check opens after the sign-in. Empty: the user name for PostgreSQL, none for MySQL. |
+| `probe.postgres.ip_version` | `auto` | IP version of PostgreSQL checks. |
+| `probe.postgres.source_address` | empty | Source address of PostgreSQL checks. |
+| `probe.postgres.verify_certificate` | `on` | Check the certificate of the server. |
+| `probe.postgres.lookup` | `include` | `include` counts the name lookup in the time of PostgreSQL checks, `exclude` leaves it out. |
+| `probe.mysql.count` | 3 | Sign-ins per round (1 to 10). |
+| `probe.mysql.interval_ms` | 1000 | Pause between two sign-ins. |
+| `probe.mysql.timeout_ms` | 10000 | Time one sign-in may take, connection included. |
+| `probe.mysql.port` | 3306 | Port of MySQL checks. |
+| `probe.mysql.tls` | `starttls` | TLS mode of the checks. |
+| `probe.mysql.database` | empty | The database a check opens after the sign-in. Empty: the user name for PostgreSQL, none for MySQL. |
+| `probe.mysql.ip_version` | `auto` | IP version of MySQL checks. |
+| `probe.mysql.source_address` | empty | Source address of MySQL checks. |
+| `probe.mysql.verify_certificate` | `on` | Check the certificate of the server. |
+| `probe.mysql.lookup` | `include` | `include` counts the name lookup in the time of MySQL checks, `exclude` leaves it out. |
+| `probe.ldap.count` | 3 | Sign-ins per round (1 to 10). |
+| `probe.ldap.interval_ms` | 1000 | Pause between two sign-ins. |
+| `probe.ldap.timeout_ms` | 10000 | Time one sign-in may take, connection included. |
+| `probe.ldap.port` | 389 | Port of LDAP checks. |
+| `probe.ldap.tls` | `starttls` | TLS mode of the checks. |
+| `probe.ldap.ip_version` | `auto` | IP version of LDAP checks. |
+| `probe.ldap.source_address` | empty | Source address of LDAP checks. |
+| `probe.ldap.verify_certificate` | `on` | Check the certificate of the server. |
+| `probe.ldap.lookup` | `include` | `include` counts the name lookup in the time of LDAP checks, `exclude` leaves it out. |
+| `probe.ntp.count` | 3 | Requests per round (1 to 10). |
+| `probe.ntp.interval_ms` | 1000 | Pause between two requests. Public time servers answer a client that asks more often with a kiss code. |
+| `probe.ntp.timeout_ms` | 3000 | Time one request may take. |
+| `probe.ntp.port` | 123 | UDP port of NTP checks. |
+| `probe.ntp.max_stratum` | 15 | The highest stratum a server may have (1 to 15). |
+| `probe.ntp.ip_version` | `auto` | IP version of NTP checks. |
+| `probe.ntp.source_address` | empty | Source address of NTP checks. |
+| `probe.ntp.lookup` | `include` | `include` counts the name lookup in the time of NTP checks, `exclude` leaves it out. |
 | `probe.tls.count` | 3 | Handshakes per round (1 to 20). |
 | `probe.tls.interval_ms` | 500 | Pause between two handshakes. |
 | `probe.tls.timeout_ms` | 5000 | Time one handshake may take. |
@@ -251,10 +303,10 @@ on the same connections as the time itself:
 | Name lookup (`lookup`) | The name server turns the host name into an address. Missing when the host is an IP address. | TCP, HTTP and every sign-in check |
 | Connection (`connect`) | Opening the TCP connection. | TCP, HTTP and every sign-in check |
 | TLS handshake (`tls`) | Agreeing on the encryption and checking the certificate. | HTTPS and every sign-in check |
-| Greeting (`greeting`) | The banner the server sends first. | IMAP, POP3, SMTP, FTP, SSH, SFTP, TLS with STARTTLS, socket checks that wait for a banner |
+| Greeting (`greeting`) | The banner the server sends first. | IMAP, POP3, SMTP, FTP, SSH, SFTP, MySQL, TLS with STARTTLS, socket checks that wait for a banner |
 | Protocol setup (`setup`) | Capabilities, EHLO, the command that starts TLS (STARTTLS, STLS, AUTH TLS) and the key exchange of SSH. | IMAP, POP3, SMTP, FTP, SSH, SFTP, TLS with STARTTLS |
 | Sign-in (`login`) | The server accepts or refuses the sign-in. | Every sign-in check at the depth `login` or `reject` |
-| Server answer (`work`) | From sending the request until the answer header arrives. For the sign-in checks it is the step after the sign-in (**Open INBOX**, `STAT`, `PWD`); for SFTP the start of the subsystem; for a socket check the wait for the answer. | HTTP, sign-in checks with a step after the sign-in, SFTP, socket checks that send a text |
+| Server answer (`work`) | From sending the request until the answer header arrives. For the sign-in checks it is the step after the sign-in (**Open INBOX**, `STAT`, `PWD`, `PING`, `SELECT 1`, reading the root of a directory); for an NTP check the whole round trip; for SFTP the start of the subsystem; for a socket check the wait for the answer. | HTTP, sign-in checks with a step after the sign-in, SFTP, socket checks that send a text |
 
 The stages add up to the time of the check. For every round the server stores the median of each stage over the
 requests of the round. Under the graph of a check the panel **Where the time goes** shows one bar with the median of
@@ -381,6 +433,71 @@ encrypted by the protocol itself, so there is no TLS mode and no certificate.
 - **Host key.** `hostKey` holds the fingerprint the server must have, as `ssh-keygen -l` prints it (`SHA256:…`).
   With a different key the round is lost with the note that the host key changed, and no password is sent. Without a
   fingerprint any key is accepted. Keys for signing in are not supported; the checks sign in with a password.
+
+### Redis, PostgreSQL, MySQL and LDAP
+
+Checks for Redis (`redis`), PostgreSQL (`postgres`), MySQL and MariaDB (`mysql`) and LDAP (`ldap`) exist since version
+@@VERSION@@. They measure how long the server needs for a sign-in and for the refusal of a wrong one. They work like the
+other sign-in checks: the depths `ready`, `login` and `reject`, the credentials sealed in the database, the time per stage,
+the wrong credentials of `probe.login.*`, the pause after a refusal and the rule that no password goes over a
+connection without encryption. The clients are written for this program, so every stage is measured at the moment it
+ends. They need no library.
+
+| Kind | Port | TLS modes (`tls`) | After the sign-in (`openMailbox`) |
+| --- | --- | --- | --- |
+| `redis` | 6379 | `implicit` (the default), `none`. Redis has no STARTTLS. | `PING` |
+| `postgres` | 5432 | `starttls` (the default: the server is asked for TLS with the request of the protocol), `none` | `SELECT 1` |
+| `mysql` | 3306 | `starttls` (the default: TLS is agreed in the handshake), `none` | `SELECT 1` |
+| `ldap` | 389 | `starttls` (the default), `implicit` (LDAPS, usually port 636), `none` | reads the root entry of the directory |
+
+- **`ready`** goes as far as the server is ready for a sign-in and sends no password. Redis asks `PING` (an answer
+  `NOAUTH` also shows a server that waits for a sign-in). PostgreSQL agrees on TLS, sends the start-up message and
+  stops when the server asks for the password; the start-up message holds a user name, which is the name of the check or
+  else `probe.login.invalid_username`, and the server may log that the connection ended during the sign-in. LDAP starts
+  TLS and reads the root entry of the directory without a bind. **MySQL has no depth `ready`**: a MySQL server counts a
+  connection that ends before the sign-in as a connection error and blocks the machine after `max_connect_errors` of
+  them (100 by default). A check that stops early would block itself after a day. The form hides the depth for MySQL,
+  its ladder starts every rung with a sign-in (and has no rung for the open port), and the API refuses it with that reason.
+- **`login`** signs in with the user name and the password of the check and measures the time until the server
+  accepts. The stage **Sign-in** covers everything the protocol needs for it: for PostgreSQL the whole exchange up to the
+  message that the server is ready for queries, for MySQL the handshake with the answer to the challenge of the server.
+  The methods are those the server asks for: PostgreSQL `scram-sha-256`, `md5` and plain password, MySQL
+  `mysql_native_password` and `caching_sha2_password` (also after a switch of the method by the server). The password
+  goes over TLS only; a MySQL server without TLS makes the round lost with the note that no password was sent. **Run a query after the sign-in** (`openMailbox`) adds the stage
+  **After sign-in**.
+- **`reject`** signs in as an unknown user or with a wrong password and measures the time until the refusal. A refusal
+  is the expected result: Redis `WRONGPASS`, PostgreSQL `28P01` or `28000`, MySQL 1045, LDAP `invalidCredentials`. An error
+  that is no refusal of the credentials (the server has no entry for this address, a missing database, too many
+  connections) makes the round lost and the note names it.
+- **PostgreSQL and MySQL** open the database `database` (`probe.postgres.database`, `probe.mysql.database`). PostgreSQL
+  without a name opens the database named like the user; MySQL without a name opens none.
+- **Redis** signs in with `AUTH password`, or `AUTH user password` when the check has a user name (Redis 6 and later). A
+  server without a password refuses the sign-in with a note, because there is nothing to measure at the depth `login`.
+- **LDAP** signs in with a simple bind: the user name of the check is the name of the bind, usually a DN such as
+  `uid=probe,ou=people,dc=example,dc=org`. A bind with an empty password counts as anonymous at most servers and would
+  succeed, so the depth `login` demands a password. At the depth `reject` with `unknown_user` the name keeps the shape
+  of the real one: the first value of the DN is replaced (`uid=smokeping-ng-probe,ou=people,…`), `user@example.org`
+  becomes `smokeping-ng-probe@example.org`, `DOMAIN\user` becomes `DOMAIN\smokeping-ng-probe`. A name of another shape
+  would be refused with "invalid DN" and not with the answer of a wrong sign-in.
+- The stages are the lookup, the connection, **TLS handshake** (also the one after STARTTLS), **Protocol setup**
+  (PostgreSQL: the request for TLS; LDAP: StartTLS and the first read of the directory), **Sign-in** and **After
+  sign-in**.
+
+### NTP checks
+
+An NTP check (`ntp`) exists since version @@VERSION@@. It sends the request of an NTP client over UDP (version 4) and
+measures the time until the answer arrives. It sets no clock and changes nothing on the server.
+
+- The time is the time of the round trip of the request. It does not show how far a clock is off, because the clock of
+  this machine is not the reference.
+- A round is lost when no answer arrives, the answer does not belong to the request (every request carries a random
+  time that the server must send back), the answer is cut off, the server is not synchronised (stratum 0 or 16, or the
+  alarm flag of the leap indicator), or its stratum is above `maxStratum` (`probe.ntp.max_stratum`, 15). A server that
+  sends a kiss code (`RATE`, `DENY`, `RSTR`) asks the client to stop: the round ends with the note and the remaining
+  requests of the round are not sent.
+- Public servers allow a client a request about every few seconds. The default of three requests a second apart per
+  round is gentle; a short step for a check against a public pool can lead to `RATE` answers.
+- Stages: the lookup and **Server answer** (the whole round trip).
 
 ### TLS checks
 

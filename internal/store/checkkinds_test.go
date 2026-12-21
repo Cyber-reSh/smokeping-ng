@@ -34,7 +34,7 @@ func TestCreateCheckRejectsAnUnknownKindWithTheList(t *testing.T) {
 	if !errors.As(err, &ae) || ae.Code != "invalid_kind" {
 		t.Fatalf("err = %v, want invalid_kind", err)
 	}
-	if ae.Message != `The check kind "gopher" is not available.` || ae.Hint != "Use one of: icmp, tcp, http, dns, imap, jmap, pop3, smtp, ftp, ssh, sftp, tls, socket." {
+	if ae.Message != `The check kind "gopher" is not available.` || ae.Hint != "Use one of: icmp, tcp, http, dns, imap, jmap, pop3, smtp, ftp, ssh, sftp, redis, postgres, mysql, ldap, ntp, tls, socket." {
 		t.Errorf("message = %q, hint = %q", ae.Message, ae.Hint)
 	}
 }
