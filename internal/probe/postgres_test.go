@@ -289,7 +289,14 @@ func (f *fakePostgres) scram(conn net.Conn, password string) bool {
 	return true
 }
 
+// pgOpts builds the options of a check that may use the old sign-in methods, so that the tests of the protocol can run
+// against a server with md5 passwords; the tests of the refusal use pgStrictOpts.
 func pgOpts(port int, m MailLogin) Options {
+	m.LegacyLogin = true
+	return pgStrictOpts(port, m)
+}
+
+func pgStrictOpts(port int, m MailLogin) Options {
 	m.Port = port
 	if m.TLS == "" {
 		m.TLS = TLSStart
@@ -363,6 +370,37 @@ func TestPostgresSignsInWithEveryMethod(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestPostgresRefusesTheMD5PasswordUnlessTheOldMethodsAreAllowed(t *testing.T) {
+	f := &fakePostgres{auth: "md5", user: "probe", pass: "s3cret"}
+	port := f.start(t)
+	o := pgStrictOpts(port, MailLogin{Username: "probe", Password: "s3cret"})
+	o.Count = 1
+	res, err := NewPostgres().Run(context.Background(), "127.0.0.1", o)
+	if err != nil || len(res.RTTs) != 0 {
+		t.Fatalf("result = %+v, err = %v, want a lost round with a note", res, err)
+	}
+	for _, want := range []string{"md5", "MD5", "no password was sent", "scram-sha-256", "allow the old sign-in methods"} {
+		if !strings.Contains(res.Note, want) {
+			t.Errorf("note = %q, want %q in it", res.Note, want)
+		}
+	}
+	if _, got, _ := f.snapshot(); len(got) != 0 {
+		t.Errorf("%d passwords reached the server although the md5 form was refused", len(got))
+	}
+	// The depth ready sends no password, so the old method is no reason to refuse it.
+	o = pgStrictOpts(port, MailLogin{Depth: DepthReady})
+	o.Count = 1
+	if res, err := NewPostgres().Run(context.Background(), "127.0.0.1", o); err != nil || len(res.RTTs) != 1 || res.Note != "" {
+		t.Errorf("depth ready: result = %+v, err = %v, want one measurement", res, err)
+	}
+	// SCRAM works without the allowance.
+	g := &fakePostgres{auth: "scram", user: "probe", pass: "s3cret"}
+	o = pgStrictOpts(g.start(t), MailLogin{Username: "probe", Password: "s3cret"})
+	if res, err := NewPostgres().Run(context.Background(), "127.0.0.1", o); err != nil || len(res.RTTs) != 2 || res.Note != "" {
+		t.Errorf("scram: result = %+v, err = %v, want two measurements", res, err)
 	}
 }
 

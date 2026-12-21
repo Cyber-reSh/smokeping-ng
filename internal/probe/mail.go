@@ -48,6 +48,10 @@ type MailLogin struct {
 	HostKey string
 	// Database is the database a PostgreSQL or MySQL check opens; empty takes the user name (PostgreSQL) or none (MySQL).
 	Database string
+	// LegacyLogin allows the outdated sign-in methods of a database: the md5 password of PostgreSQL and
+	// mysql_native_password of MySQL. Both rest on hashes (MD5, SHA-1) that are no longer safe. Without it a check
+	// stops before it sends anything, and the note says how to move the user to the modern method.
+	LegacyLogin bool
 	// InvalidUsername is the user name RejectUnknownUser signs in as.
 	InvalidUsername string
 	// RejectMinInterval is the shortest time between two rounds of a check of the depth reject; zero sets no limit.

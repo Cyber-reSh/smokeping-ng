@@ -16,7 +16,8 @@ type loginKind struct {
 	help  string // what the protocol is, for the help texts of the TLS mode
 	// modes are the TLS modes the protocol has; empty means implicit, starttls and none.
 	modes    []string
-	database bool // the kind opens a database, which a check can name
+	database bool   // the kind opens a database, which a check can name; such a kind also has outdated sign-in methods
+	legacy   string // what the outdated sign-in methods of the kind are, for the help text
 }
 
 // tlsModes returns the TLS modes of the kind.
@@ -61,9 +62,11 @@ var loginKinds = []loginKind{
 	{kind: "redis", label: "Redis", port: 6379, tls: "implicit", modes: []string{"implicit", "none"}, plain: true,
 		help: "implicit starts TLS right away (the usual way for Redis, port 6379 or 6380); Redis has no STARTTLS"},
 	{kind: "postgres", label: "PostgreSQL", port: 5432, tls: "starttls", modes: []string{"starttls", "none"}, plain: true, database: true,
-		help: "starttls asks the server for TLS with the request of the protocol (the usual way, port 5432)"},
+		legacy: "the md5 password, which rests on MD5",
+		help:   "starttls asks the server for TLS with the request of the protocol (the usual way, port 5432)"},
 	{kind: "mysql", label: "MySQL", port: 3306, tls: "starttls", modes: []string{"starttls", "none"}, plain: true, database: true,
-		help: "starttls asks the server for TLS in the handshake (the usual way for MySQL and MariaDB, port 3306)"},
+		legacy: "mysql_native_password, which rests on SHA-1 and is the default of MariaDB",
+		help:   "starttls asks the server for TLS in the handshake (the usual way for MySQL and MariaDB, port 3306)"},
 	{kind: "ldap", label: "LDAP", port: 389, tls: "starttls", plain: true,
 		help: "implicit starts TLS right away (LDAPS, port 636), starttls upgrades the connection with StartTLS (port 389)"},
 }
@@ -101,8 +104,11 @@ func loginSettings() []Setting {
 				Help: fmt.Sprintf("Checks the certificate of the %s server. An invalid certificate counts as a lost sign-in with the reason, and the password is not sent. Single checks can override this.", k.label)},
 		)
 		if k.database {
-			out = append(out, Setting{Key: p + "database", Default: "", Kind: KindString, AllowEmpty: true, rule: ruleDatabaseName,
-				Help: fmt.Sprintf("The database a %s check opens when the sign-in works. Empty takes the user name for PostgreSQL and opens none for MySQL. Single checks can override this.", k.label)})
+			out = append(out,
+				Setting{Key: p + "database", Default: "", Kind: KindString, AllowEmpty: true, rule: ruleDatabaseName,
+					Help: fmt.Sprintf("The database a %s check opens when the sign-in works. Empty takes the user name for PostgreSQL and opens none for MySQL. Single checks can override this.", k.label)},
+				Setting{Key: p + "legacy_login", Default: "off", Kind: KindString, Options: []string{"on", "off"},
+					Help: fmt.Sprintf("Whether %s checks may use the outdated sign-in method: %s. off refuses it before any password is sent, and the note of the check says how to move the user to the modern method. Turn it on for a server that cannot do better. Single checks can override this.", k.label, k.legacy)})
 		}
 	}
 	out = append(out, moreSettings()...)

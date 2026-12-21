@@ -110,6 +110,7 @@ function followed(kind: string, key: string, depth = ''): string {
     case 'invalidUsername': return 'probe.login.invalid_username'
     case 'port': return LOGIN_KINDS.has(kind) || kind === 'tls' || kind === 'ntp' ? `probe.${kind}.port` : ''
     case 'database': return DATABASE_KINDS.has(kind) ? `probe.${kind}.database` : ''
+    case 'legacyLogin': return DATABASE_KINDS.has(kind) ? `probe.${kind}.legacy_login` : ''
     case 'maxStratum': return 'probe.ntp.max_stratum'
     case 'path': return kind === 'jmap' ? 'probe.jmap.path' : ''
     case 'server': return 'probe.dns.resolver'
@@ -348,6 +349,9 @@ export function CheckForm({ target, check, source, globals, onClose }: Props) {
     invalidUsername: text('invalidUsername', t('Name of the unknown user'), { placeholder: 'smokeping-ng-probe' }),
     username: text('username', t(USER_LABELS[kind]?.label ?? 'User name'), { autocomplete: 'username', placeholder: USER_LABELS[kind]?.placeholder ?? 'probe@example.org' }),
     database: text('database', t('Database'), { placeholder: kind === 'postgres' ? t('the user name') : '' }),
+    legacyLogin: choice('legacyLogin', t('Old sign-in method'), [follow,
+      { id: 'off', label: t(kind === 'postgres' ? 'Refuse the md5 password (MD5)' : 'Refuse mysql_native_password (SHA-1)') },
+      { id: 'on', label: t(kind === 'postgres' ? 'Allow the md5 password' : 'Allow mysql_native_password (MariaDB needs it)') }]),
     maxStratum: number('maxStratum', t('Highest stratum accepted'), { min: 1, max: 15 }),
     password: secret('password', kind === 'jmap' && f.auth === 'bearer' ? t('Password or token') : t('Password'), t('A saved password is shown as •••••• and stays as it is until you type a new one.')),
     openMailbox: choice('openMailbox', AFTER_LOGIN[kind]?.label ?? t('After the sign-in'), [{ id: '', label: t('Off: measure the sign-in only') }, { id: 'on', label: t(AFTER_LOGIN[kind]?.on ?? 'On: also measure the next step') }]),

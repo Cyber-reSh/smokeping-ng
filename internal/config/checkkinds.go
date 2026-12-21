@@ -56,15 +56,16 @@ const (
 	CheckDepth             = "depth"  // how far a sign-in check goes: "ready", "login" or "reject"
 	CheckRejectWith        = "rejectWith"
 	CheckInvalidUsername   = "invalidUsername"
-	CheckHostKey           = "hostKey"    // SSH, SFTP: the fingerprint the server must have
-	CheckStartTLS          = "starttls"   // TLS: the protocol whose command starts TLS, or none
-	CheckMinVersion        = "minVersion" // TLS: the oldest TLS version the check accepts
-	CheckALPN              = "alpn"       // TLS: the protocols offered in the handshake, separated by commas
-	CheckProtocol          = "protocol"   // socket: tcp or udp
-	CheckDatabase          = "database"   // PostgreSQL, MySQL: the database a sign-in opens
-	CheckMaxStratum        = "maxStratum" // NTP: the highest stratum of a server the check accepts
-	CheckSend              = "send"       // socket: the text sent after the connection
-	CheckBodyType          = "bodyType"   // HTTP: raw, json or form; decides the Content-Type of the body
+	CheckHostKey           = "hostKey"     // SSH, SFTP: the fingerprint the server must have
+	CheckStartTLS          = "starttls"    // TLS: the protocol whose command starts TLS, or none
+	CheckMinVersion        = "minVersion"  // TLS: the oldest TLS version the check accepts
+	CheckALPN              = "alpn"        // TLS: the protocols offered in the handshake, separated by commas
+	CheckProtocol          = "protocol"    // socket: tcp or udp
+	CheckDatabase          = "database"    // PostgreSQL, MySQL: the database a sign-in opens
+	CheckLegacyLogin       = "legacyLogin" // PostgreSQL, MySQL: "on" allows the outdated sign-in methods (md5, mysql_native_password)
+	CheckMaxStratum        = "maxStratum"  // NTP: the highest stratum of a server the check accepts
+	CheckSend              = "send"        // socket: the text sent after the connection
+	CheckBodyType          = "bodyType"    // HTTP: raw, json or form; decides the Content-Type of the body
 	CheckHTTPVersion       = "httpVersion"
 	CheckExpectRegex       = "expectRegex"
 	CheckExpectJSON        = "expectJson"   // HTTP: lines "path" or "path=value"
@@ -187,6 +188,7 @@ func buildKindKeys() map[string]map[string]keyDef {
 		}
 		if k.database {
 			keys[CheckDatabase] = keyDef{label: "The database", custom: databaseValue}
+			keys[CheckLegacyLogin] = keyDef{label: "The old sign-in methods", global: "probe." + k.kind + ".legacy_login"}
 		}
 		if k.kind != "smtp" && k.kind != "ssh" { // these have nothing to do after the sign-in
 			keys[CheckOpenMailbox] = keyDef{label: "The step after the sign-in", custom: onOffNamed("The step after the sign-in")}
@@ -801,6 +803,7 @@ type MailCheck struct {
 	SSHAuth           string // SSH, SFTP: password, keyboard or both
 	HostKey           string // SSH, SFTP: the fingerprint the server must have; empty accepts any
 	Database          string // PostgreSQL, MySQL: the database a sign-in opens
+	LegacyLogin       bool   // PostgreSQL, MySQL: the outdated sign-in methods are allowed
 }
 
 // SendsPassword reports whether the check sends its password to the server: only at the depth login. A check that
@@ -835,6 +838,7 @@ func ResolveMail(kind string, own map[string]any, v Values) MailCheck {
 	}
 	if kind == "postgres" || kind == "mysql" {
 		m.Database = firstNonEmpty(ownString(own, CheckDatabase), v.String(prefix+"database"))
+		m.LegacyLogin = firstNonEmpty(ownString(own, CheckLegacyLogin), v.String(prefix+"legacy_login")) == "on"
 	}
 	if kind == "ssh" || kind == "sftp" {
 		m.SSHAuth = firstNonEmpty(ownString(own, CheckAuth), v.String(prefix+"auth"))

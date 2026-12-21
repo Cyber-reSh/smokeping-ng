@@ -150,8 +150,11 @@ func parseMyHandshake(p []byte) (myHandshake, error) {
 }
 
 // myScramble is the answer to the salt of the server for a sign-in method, or false for a method this check does not
-// speak.
-func myScramble(plugin, pass string, salt []byte) ([]byte, bool) {
+// speak. mysql_native_password counts as spoken only when legacy is set: it rests on SHA-1.
+func myScramble(plugin, pass string, salt []byte, legacy bool) ([]byte, bool) {
+	if plugin == pluginNative && !legacy {
+		return nil, false
+	}
 	if pass == "" {
 		return nil, plugin == pluginNative || plugin == pluginCachingSHA
 	}
@@ -233,11 +236,17 @@ func mysqlSignIn(ctx context.Context, d *net.Dialer, address string, o Options) 
 
 	user, pass, _ := m.credentials()
 	l.password = pass
+	// The first answer uses the method the server offers. Without the old methods allowed, a server that offers
+	// mysql_native_password first still gets the answer of caching_sha2_password: a user with the modern method signs
+	// in, and for a user with the old one the server asks to switch, which the check refuses before it sends a hash.
 	plugin := h.plugin
 	if plugin != pluginNative && plugin != pluginCachingSHA {
 		plugin = pluginNative
 	}
-	auth, _ := myScramble(plugin, pass, h.salt)
+	if plugin == pluginNative && !m.LegacyLogin {
+		plugin = pluginCachingSHA
+	}
+	auth, _ := myScramble(plugin, pass, h.salt, m.LegacyLogin)
 	resp := make([]byte, 32, 128)
 	binary.LittleEndian.PutUint32(resp[0:], flags)
 	binary.LittleEndian.PutUint32(resp[4:], 1<<24)
@@ -289,9 +298,9 @@ func mysqlSignIn(ctx context.Context, d *net.Dialer, address string, o Options) 
 				l.a.note = "The server asks for the old password format of MySQL before 4.1, which this check does not speak."
 				return l.a
 			}
-			next, ok := myScramble(string(name), pass, bytes.TrimRight(data, "\x00"))
+			next, ok := myScramble(string(name), pass, bytes.TrimRight(data, "\x00"), m.LegacyLogin)
 			if !ok {
-				l.a.note = fmt.Sprintf("The server asks for the sign-in method %s, which this check does not speak. Use a user with mysql_native_password or caching_sha2_password.", serverWords(string(name), pass))
+				l.a.note = myMethodNote(string(name), pass, m.LegacyLogin)
 				return l.a
 			}
 			plugin = string(name)
@@ -310,13 +319,22 @@ func mysqlSignIn(ctx context.Context, d *net.Dialer, address string, o Options) 
 					return l.fail(err)
 				}
 			default:
-				l.a.note = "The server answered the sign-in in a way this check does not understand. Use a user with mysql_native_password or caching_sha2_password."
+				l.a.note = "The server answered the sign-in in a way this check does not understand. Use a user with caching_sha2_password."
 				return l.a
 			}
 		default:
 			return l.fail(errReplyUnreadable)
 		}
 	}
+}
+
+// myMethodNote says why a check refuses the sign-in method a server asks for, and what to do about it.
+func myMethodNote(name, pass string, legacy bool) string {
+	if name == pluginNative && !legacy {
+		return "The server asks for the sign-in method mysql_native_password, which rests on SHA-1 and is outdated, so no password was sent. " +
+			"Move the user to caching_sha2_password at the server, or allow the old sign-in methods in this check (MariaDB servers need that)."
+	}
+	return fmt.Sprintf("The server asks for the sign-in method %s, which this check does not speak. Use a user with caching_sha2_password.", serverWords(name, pass))
 }
 
 // myQuery runs SELECT 1 after the sign-in and returns a note when it fails; the time goes to the stage work.

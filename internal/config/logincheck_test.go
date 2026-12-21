@@ -402,3 +402,42 @@ func TestLabelsOfTheDatabaseAndDirectoryKinds(t *testing.T) {
 		t.Error("ntp is a check kind that does not sign in")
 	}
 }
+
+func TestTheOldLoginMethodsAreOffUnlessSettingOrCheckAllowThem(t *testing.T) {
+	v, err := Load("", noEnv, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, kind := range []string{"postgres", "mysql"} {
+		if m := ResolveMail(kind, nil, v); m.LegacyLogin {
+			t.Errorf("%s: the old methods must be off by default", kind)
+		}
+		if m := ResolveMail(kind, map[string]any{"legacyLogin": "on"}, v); !m.LegacyLogin {
+			t.Errorf("%s: the check must be able to allow the old methods", kind)
+		}
+	}
+	on, err := Load("", noEnv, map[string]string{"probe.mysql.legacy_login": "on"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := ResolveMail("mysql", nil, on); !m.LegacyLogin {
+		t.Error("mysql: the global setting must allow the old methods")
+	}
+	if m := ResolveMail("mysql", map[string]any{"legacyLogin": "off"}, on); m.LegacyLogin {
+		t.Error("mysql: a check must be able to turn the old methods off again")
+	}
+	if m := ResolveMail("postgres", nil, on); m.LegacyLogin {
+		t.Error("postgres: the setting of MySQL must not reach PostgreSQL")
+	}
+	for _, kind := range []string{"redis", "ldap", "imap"} {
+		if _, err := NormalizeCheckSettings(kind, map[string]any{"legacyLogin": "on"}); err == nil {
+			t.Errorf("%s has no old sign-in methods and must refuse the setting", kind)
+		}
+	}
+	if _, err := NormalizeCheckSettings("postgres", map[string]any{"legacyLogin": "maybe"}); err == nil {
+		t.Error("a value other than on and off must be refused")
+	}
+	if _, err := Load("", noEnv, map[string]string{"probe.postgres.legacy_login": "sometimes"}); err == nil {
+		t.Error("a global value other than on and off must be refused")
+	}
+}

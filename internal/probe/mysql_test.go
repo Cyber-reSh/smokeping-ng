@@ -156,7 +156,7 @@ func (f *fakeMySQL) serve(t *testing.T, raw net.Conn) {
 			auth = np
 			next++
 		}
-		want, _ := myScramble(plugin, f.pass, fakeSalt)
+		want, _ := myScramble(plugin, f.pass, fakeSalt, true)
 		switch {
 		case plugin == pluginCachingSHA && f.full:
 			_, _ = conn.Write(myFrame(next, []byte{0x01, 0x04}))
@@ -220,7 +220,14 @@ func (f *fakeMySQL) serve(t *testing.T, raw net.Conn) {
 	}
 }
 
+// myOpts builds the options of a check that may use the old sign-in methods, so that the tests of the protocol can
+// run against a server with mysql_native_password; the tests of the refusal use myStrictOpts.
 func myOpts(port int, m MailLogin) Options {
+	m.LegacyLogin = true
+	return myStrictOpts(port, m)
+}
+
+func myStrictOpts(port int, m MailLogin) Options {
 	m.Port = port
 	if m.TLS == "" {
 		m.TLS = TLSStart
@@ -236,16 +243,55 @@ func TestMySQLScramblesAnswerTheSaltTheWayOtherClientsDo(t *testing.T) {
 		pluginNative:     "b32bb3a583e1340c0a1108d58b1be49781ad8c2f",
 		pluginCachingSHA: "746ebe205d56a0707acb3e796e834e0dd7b1d61743b26bd5202c7a623230c7c9",
 	} {
-		got, ok := myScramble(plugin, "secret", salt)
+		got, ok := myScramble(plugin, "secret", salt, true)
 		if !ok || hex.EncodeToString(got) != want {
 			t.Errorf("%s: scramble = %x, want %s", plugin, got, want)
 		}
-		if empty, ok := myScramble(plugin, "", salt); !ok || len(empty) != 0 {
+		if empty, ok := myScramble(plugin, "", salt, true); !ok || len(empty) != 0 {
 			t.Errorf("%s: an empty password sends nothing, got %x", plugin, empty)
 		}
 	}
-	if _, ok := myScramble("sha256_password", "x", salt); ok {
+	if _, ok := myScramble("sha256_password", "x", salt, true); ok {
 		t.Error("a method this check does not speak was accepted")
+	}
+	if _, ok := myScramble(pluginNative, "secret", salt, false); ok {
+		t.Error("mysql_native_password was answered although the old methods are not allowed")
+	}
+	if _, ok := myScramble(pluginCachingSHA, "secret", salt, false); !ok {
+		t.Error("caching_sha2_password must work without the old methods")
+	}
+}
+
+func TestMySQLRefusesTheOldMethodBeforeAnyHashIsSent(t *testing.T) {
+	for name, f := range map[string]*fakeMySQL{
+		"server and user native": {plugin: pluginNative, userPlug: pluginNative},
+		"switch to native":       {plugin: pluginCachingSHA, userPlug: pluginNative},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f.user, f.pass = "probe", "s3cret"
+			o := myStrictOpts(f.start(t), MailLogin{Username: "probe", Password: "s3cret"})
+			o.Count = 1
+			res, err := NewMySQL().Run(context.Background(), "127.0.0.1", o)
+			if err != nil || len(res.RTTs) != 0 {
+				t.Fatalf("result = %+v, err = %v, want a lost round with a note", res, err)
+			}
+			for _, want := range []string{"mysql_native_password", "SHA-1", "no password was sent", "caching_sha2_password", "allow the old sign-in methods"} {
+				if !strings.Contains(res.Note, want) {
+					t.Errorf("note = %q, want %q in it", res.Note, want)
+				}
+			}
+		})
+	}
+}
+
+func TestMySQLWithoutTheOldMethodsStillSignsInWithTheModernOne(t *testing.T) {
+	// A server whose default is the old method, with a user that has the modern one: the check answers the modern way
+	// from the start and the server asks for the switch it needs.
+	f := &fakeMySQL{plugin: pluginNative, userPlug: pluginCachingSHA, user: "probe", pass: "s3cret"}
+	o := myStrictOpts(f.start(t), MailLogin{Username: "probe", Password: "s3cret"})
+	res, err := NewMySQL().Run(context.Background(), "127.0.0.1", o)
+	if err != nil || len(res.RTTs) != 2 || res.Note != "" {
+		t.Fatalf("result = %+v, err = %v, want two measurements", res, err)
 	}
 }
 

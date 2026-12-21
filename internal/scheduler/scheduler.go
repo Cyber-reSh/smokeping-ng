@@ -557,7 +557,7 @@ func (s *Scheduler) kindOptions(kind, address string, settings map[string]any) (
 				UserAgent:         strings.ReplaceAll(v.String("probe.http.user_agent"), "{version}", version),
 				PauseAfterRefusal: v.Duration("probe.mail.pause_after_refusal_minutes"),
 				Depth:             c.Depth, RejectWith: c.RejectWith, InvalidUsername: c.InvalidUsername, HelloName: c.HelloName,
-				SSHAuth: c.SSHAuth, HostKey: c.HostKey, Database: c.Database,
+				SSHAuth: c.SSHAuth, HostKey: c.HostKey, Database: c.Database, LegacyLogin: c.LegacyLogin,
 				RejectMinInterval: time.Duration(v.Int("probe.login.reject_min_interval_seconds")) * time.Second,
 			},
 		}
