@@ -58,6 +58,11 @@ func (s *server) checkStages(w http.ResponseWriter, r *http.Request, _ auth.User
 		writeError(w, r, err)
 		return
 	}
+	for _, p := range series.Points {
+		for stage, v := range p.Values {
+			p.Values[stage] = rounded(v, 3)
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"checkId": check.ID, "from": from, "to": to, "bucketSeconds": series.BucketSeconds,
 		"stages": series.Stages, "median": series.Median, "rounds": series.Rounds, "points": series.Points,

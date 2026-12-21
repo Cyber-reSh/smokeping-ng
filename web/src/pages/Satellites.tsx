@@ -11,6 +11,7 @@ import { useApp } from '../state'
 import { Icon } from '../components/Icon'
 import { Button, cn } from '../ui/Button'
 import { Empty, Skeleton } from '../ui/Controls'
+import { refreshEvery } from '../refresh'
 import { Dialog } from '../ui/Dialog'
 import { confirmAction, Field, inputClass, toast } from '../ui/Feedback'
 import { Menu } from '../ui/Menu'
@@ -246,8 +247,7 @@ export function Satellites() {
   const waiting = satellites.some((p) => p.hasToken && !p.lastSeen)
   useEffect(() => { void load() }, [load])
   useEffect(() => {
-    const timer = setInterval(() => void load(), (waiting ? SATELLITE_WAIT_REFRESH_SECONDS : SATELLITES_REFRESH_SECONDS) * 1000)
-    return () => clearInterval(timer)
+    return refreshEvery(waiting ? SATELLITE_WAIT_REFRESH_SECONDS : SATELLITES_REFRESH_SECONDS, () => void load())
   }, [load, waiting])
   const changed = async () => { await load(); await app.reload() }
   const remove = async (path: Path) => {

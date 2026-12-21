@@ -74,6 +74,7 @@ type server struct {
 	Deps
 	setupDone atomic.Bool
 	actions   *actionLimiter // tests, traces and port searches per account
+	files     assetFiles     // the compressed files of the interface
 	proxyNote sync.Once      // the hint about an ignored X-Forwarded-For is said once
 }
 
@@ -185,7 +186,7 @@ func NewServer(d Deps) http.Handler {
 	mux.HandleFunc("/setup", s.index)
 	mux.HandleFunc("/", s.index)
 
-	return s.recoverPanics(s.setupGate(s.requireJSON(mux)))
+	return s.compress(s.recoverPanics(s.setupGate(s.requireJSON(mux))))
 }
 
 func (s *server) recoverPanics(next http.Handler) http.Handler {
@@ -363,17 +364,6 @@ func (s *server) index(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
 	_, _ = w.Write(body)
-}
-
-func (s *server) assets(w http.ResponseWriter, r *http.Request) {
-	if !onlyRead(w, r) {
-		return
-	}
-	if s.Web == nil {
-		http.NotFound(w, r)
-		return
-	}
-	http.FileServerFS(s.Web).ServeHTTP(w, r)
 }
 
 func parseID(r *http.Request) (int64, error) {

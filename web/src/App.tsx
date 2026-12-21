@@ -28,6 +28,7 @@ import { Trash } from './pages/Trash'
 import { Account } from './pages/Account'
 import { Settings } from './pages/Settings'
 import { TargetDetail } from './pages/TargetDetail'
+import { refreshEvery } from './refresh'
 import { linkClick, navigate, usePath } from './router'
 import { AppContext, targetByKey } from './state'
 
@@ -145,9 +146,7 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
   useEffect(() => {
     void reload()
     void reloadSettings()
-    if (TARGETS_REFRESH_SECONDS <= 0) return
-    const timer = setInterval(reload, TARGETS_REFRESH_SECONDS * 1000)
-    return () => clearInterval(timer)
+    return refreshEvery(TARGETS_REFRESH_SECONDS, () => void reload())
   }, [reload, reloadSettings])
   useEffect(() => setMenu(false), [path])
 

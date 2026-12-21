@@ -683,6 +683,7 @@ func (s *server) series(w http.ResponseWriter, r *http.Request, _ auth.User) {
 		writeError(w, r, err)
 		return
 	}
+	roundPoints(series.Points)
 	lastErr, _ := s.Scheduler.LastError(chosen.ID)
 	// A path row measures with the kind, settings and step of its check and the source address of its path.
 	described, pathID := *chosen, store.ServerPathID
@@ -713,6 +714,21 @@ func (s *server) series(w http.ResponseWriter, r *http.Request, _ auth.User) {
 		// What the check measures, for the legend under the graph: "20 ICMP echo pings every 30 s".
 		"probe": probe,
 	})
+}
+
+// roundPoints cuts the times to microseconds and the loss to thousandths of a percent.
+func roundPoints(points []store.Point) {
+	for i := range points {
+		p := &points[i]
+		p.Loss = rounded(p.Loss, 5)
+		if p.Median != nil {
+			m := rounded(*p.Median, 3)
+			p.Median = &m
+		}
+		for j, v := range p.Ranks {
+			p.Ranks[j] = rounded(v, 3)
+		}
+	}
 }
 
 // probeView describes what a check measures: its own settings where it has them, the global ones otherwise.
