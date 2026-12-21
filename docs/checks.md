@@ -14,6 +14,11 @@ Kinds beyond ping exist since version 0.13.0.
 | `dns` | The duration of one query. | No answer, an error code, an empty answer, expected value missing. |
 | `imap` (Mail sign-in) | The time from the start of the connection, TLS included, to the server's OK on the sign-in (or on opening INBOX). | Connection or TLS error, invalid certificate, timeout, refused sign-in. |
 | `jmap` (Mail sign-in) | The time from the start of the connection, TLS included, to the complete JMAP session (or the answer to `Mailbox/get`). | Connection or TLS error, invalid certificate, timeout, status 401 or 403, an answer that is no JMAP session. |
+| `pop3`, `smtp`, `ftp` (Sign-in, FTPS included) | The time from the start of the connection, TLS included, to the answer of the server to the sign-in. | Connection or TLS error, invalid certificate, timeout, refused sign-in. |
+
+IMAP, JMAP, POP3, SMTP and FTP checks go as far as you choose: until the server is **ready**, until a **sign-in with
+the credentials of the check** works, or until the server **refuses wrong credentials**. See
+[Sign-in checks](#sign-in-checks-and-their-depth).
 
 The label of a check follows from its kind and settings: "Ping", "TCP 443", "HTTPS /health", "DNS A example.org",
 "IMAP probe@example.org".
@@ -48,8 +53,10 @@ An empty value follows the global setting. `stepSeconds` (5 to 3600) applies to 
 | `tcp` | `port` (required, 1 to 65535), `lookup` |
 | `http` | `scheme` (`http`, `https`), `port`, `path`, `method` (`GET`, `HEAD`, `POST`), `body`, `headers`, `serverName`, `okStatus`, `expectText`, `followRedirects`, `verifyCertificate` (`on`, `off`), `lookup` |
 | `dns` | `name`, `type` (`A`, `AAAA`, `MX`, `TXT`, `CNAME`, `NS`, `SOA`, `SRV`, `PTR`), `server`, `expect` |
-| `imap` | `tls` (`implicit`, `starttls`), `port`, `username`, `password`, `openMailbox` (`on`, `off`), `serverName`, `verifyCertificate`, `lookup` |
-| `jmap` | `auth` (`basic`, `bearer`), `port`, `path`, `username`, `password`, `openMailbox`, `serverName`, `followRedirects`, `verifyCertificate`, `lookup` |
+| `imap` | `tls` (`implicit`, `starttls`), `port`, `username`, `password`, `openMailbox` (`on`, `off`), `serverName`, `verifyCertificate`, `lookup`, `depth`, `rejectWith`, `invalidUsername` |
+| `jmap` | `auth` (`basic`, `bearer`), `port`, `path`, `username`, `password`, `openMailbox`, `serverName`, `followRedirects`, `verifyCertificate`, `lookup`, `depth`, `rejectWith`, `invalidUsername` |
+| `pop3`, `ftp` | `tls` (`implicit`, `starttls`, `none`), `port`, `username`, `password`, `openMailbox` (POP3 `STAT`, FTP `PWD`), `serverName`, `verifyCertificate`, `lookup`, `depth`, `rejectWith`, `invalidUsername` |
+| `smtp` | `tls` (`implicit`, `starttls`, `none`), `port`, `username`, `password`, `serverName`, `verifyCertificate`, `lookup`, `depth`, `rejectWith`, `invalidUsername` |
 
 - The host of an HTTP request is the address of the host. `serverName` sets the Host header and the TLS name when the
   address is an IP address.
@@ -113,7 +120,39 @@ All settings can be changed under **Settings**, in the configuration file or wit
 | `probe.jmap.ip_version` | `auto` | IP version of JMAP checks. |
 | `probe.jmap.source_address` | empty | Source address of JMAP checks. |
 | `probe.jmap.lookup` | `include` | `include` counts the name lookup in the time of JMAP checks, `exclude` leaves it out. |
-| `probe.mail.pause_after_refusal_minutes` | 30 | Minutes an IMAP or JMAP check stops signing in after the server refused a sign-in; 5 to 1440. |
+| `probe.pop3.count` | 3 | Sign-ins per round (1 to 10). |
+| `probe.pop3.interval_ms` | 1000 | Pause between two sign-ins. |
+| `probe.pop3.timeout_ms` | 10000 | Time one sign-in may take, connection and TLS included. |
+| `probe.pop3.port` | 995 | Port of POP3 checks. |
+| `probe.pop3.tls` | `implicit` | `implicit` starts TLS at once (port 995), `starttls` upgrades with STLS (port 110), `none` sends no encryption and is allowed only when no password is sent. |
+| `probe.pop3.verify_certificate` | `on` | Check the certificate of the server. |
+| `probe.pop3.ip_version` | `auto` | IP version of POP3 checks. |
+| `probe.pop3.source_address` | empty | Source address of POP3 checks. |
+| `probe.pop3.lookup` | `include` | `include` counts the name lookup in the time of POP3 checks, `exclude` leaves it out. |
+| `probe.smtp.count` | 3 | Sign-ins per round (1 to 10). |
+| `probe.smtp.interval_ms` | 1000 | Pause between two sign-ins. |
+| `probe.smtp.timeout_ms` | 10000 | Time one sign-in may take, connection and TLS included. |
+| `probe.smtp.port` | 587 | Port of SMTP checks. |
+| `probe.smtp.tls` | `starttls` | `implicit` starts TLS at once (port 465), `starttls` upgrades with STARTTLS (ports 587 and 25), `none` is allowed only when no password is sent. |
+| `probe.smtp.verify_certificate` | `on` | Check the certificate of the server. |
+| `probe.smtp.ip_version` | `auto` | IP version of SMTP checks. |
+| `probe.smtp.source_address` | empty | Source address of SMTP checks. |
+| `probe.smtp.lookup` | `include` | `include` counts the name lookup in the time of SMTP checks, `exclude` leaves it out. |
+| `probe.smtp.ehlo_name` | `smokeping-ng.invalid` | The name an SMTP check gives in its greeting (EHLO). |
+| `probe.ftp.count` | 3 | Sign-ins per round (1 to 10). |
+| `probe.ftp.interval_ms` | 1000 | Pause between two sign-ins. |
+| `probe.ftp.timeout_ms` | 10000 | Time one sign-in may take, connection and TLS included. |
+| `probe.ftp.port` | 21 | Port of FTP checks. |
+| `probe.ftp.tls` | `starttls` | `implicit` starts TLS at once (FTPS, port 990), `starttls` upgrades with AUTH TLS (port 21), `none` is allowed only when no password is sent. |
+| `probe.ftp.verify_certificate` | `on` | Check the certificate of the server. |
+| `probe.ftp.ip_version` | `auto` | IP version of FTP checks. |
+| `probe.ftp.source_address` | empty | Source address of FTP checks. |
+| `probe.ftp.lookup` | `include` | `include` counts the name lookup in the time of FTP checks, `exclude` leaves it out. |
+| `probe.login.reject_with` | `unknown_user` | How a check of the depth `reject` chooses wrong credentials: `unknown_user` or `wrong_password`. |
+| `probe.login.invalid_username` | `smokeping-ng-probe` | The user name `unknown_user` signs in as. |
+| `probe.login.reject_count` | 1 | Wrong sign-ins per round of a check of the depth `reject` (1 to 5). |
+| `probe.login.reject_min_interval_seconds` | 300 | The shortest time between two rounds of such a check, and so its shortest step; 0 switches the limit off. |
+| `probe.mail.pause_after_refusal_minutes` | 30 | Minutes a sign-in check with the credentials of the check stops signing in after the server refused a sign-in; 5 to 1440. |
 | `target.allowed_networks` | empty | Networks that may be monitored; empty allows every network that is not denied. |
 | `target.denied_networks` | loopback, `0.0.0.0/8`, link-local | Networks that are never monitored; they win over the allowed ones. |
 | `target.max_packets_per_second` | 100 | Ping packets of all checks together to one address per second; 0 switches the limit off. |
@@ -152,18 +191,18 @@ The body of the MCP preset is the `initialize` request of JSON-RPC. An MCP serve
 Breakdown of the time exists since version 0.36.0.
 
 The time of a check is one number, and one number cannot say whether the name server, the network, the encryption or
-the service itself got slower. TCP, HTTP, IMAP and JMAP checks therefore also record **where the time went**, measured
+the service itself got slower. TCP, HTTP and every sign-in check therefore also record **where the time went**, measured
 on the same connections as the time itself:
 
 | Stage | What it covers | Which checks have it |
 | --- | --- | --- |
-| Name lookup (`lookup`) | The name server turns the host name into an address. Missing when the host is an IP address. | TCP, HTTP, IMAP, JMAP |
-| Connection (`connect`) | Opening the TCP connection. | TCP, HTTP, IMAP, JMAP |
-| TLS handshake (`tls`) | Agreeing on the encryption and checking the certificate. | HTTPS, IMAP, JMAP |
-| Greeting (`greeting`) | The banner the server sends first. | IMAP |
-| Protocol setup (`setup`) | Capabilities and STARTTLS. | IMAP |
-| Sign-in (`login`) | The server accepts or refuses the sign-in. | IMAP, JMAP |
-| Server answer (`work`) | From sending the request until the answer header arrives. For IMAP and JMAP it is the opening of the mailbox. | HTTP, IMAP and JMAP with **Open INBOX** |
+| Name lookup (`lookup`) | The name server turns the host name into an address. Missing when the host is an IP address. | TCP, HTTP and every sign-in check |
+| Connection (`connect`) | Opening the TCP connection. | TCP, HTTP and every sign-in check |
+| TLS handshake (`tls`) | Agreeing on the encryption and checking the certificate. | HTTPS and every sign-in check |
+| Greeting (`greeting`) | The banner the server sends first. | IMAP, POP3, SMTP, FTP |
+| Protocol setup (`setup`) | Capabilities, EHLO and the command that starts TLS (STARTTLS, STLS, AUTH TLS). | IMAP, POP3, SMTP, FTP |
+| Sign-in (`login`) | The server accepts or refuses the sign-in. | Every sign-in check at the depth `login` or `reject` |
+| Server answer (`work`) | From sending the request until the answer header arrives. For the sign-in checks it is the step after the sign-in (**Open INBOX**, `STAT`, `PWD`). | HTTP and sign-in checks with **Open INBOX** |
 
 The stages add up to the time of the check. For every round the server stores the median of each stage over the
 requests of the round. Under the graph of a check the panel **Where the time goes** shows one bar with the median of
@@ -200,7 +239,7 @@ so and you enter the headers again.
 
 Mail sign-in checks exist since version 0.23.0.
 
-An IMAP or JMAP check signs in to a real mailbox with every request, so its graph shows when signing in grows slower:
+An IMAP or JMAP check (like the checks for POP3, SMTP and FTP) signs in to a real mailbox with every request, so its graph shows when signing in grows slower:
 a busy server, a slow directory behind it or slow storage. Every sign-in uses a new connection, so the time includes
 the connection and the TLS handshake. To tell the network from the mail server, add a TCP check on the same port
 next to it: when only the sign-in grows slower, the server is the cause.
@@ -229,6 +268,48 @@ not pause the check.
 and a clone keeps it too. The password and the token go only to the host and port of the check: a JMAP redirect or an
 `apiUrl` on another host is not followed, and the row of the check says why. Texts of the server in a note are cut to
 200 characters, with the password masked.
+
+## Sign-in checks and their depth
+
+Checks for POP3, SMTP and FTP, and the depths of all sign-in checks, exist since version @@VERSION@@.
+
+A sign-in check does not ask whether signing in works. It measures **how long the server needs**, and that holds for
+a wrong sign-in as well: a server that takes three seconds to refuse a wrong password shows a problem with its
+directory or its storage before a real user notices. A check therefore has a **depth** (`depth`):
+
+| Depth | What the check does | What its time covers | Needs |
+| --- | --- | --- | --- |
+| `ready` | Connects, starts TLS, reads the greeting and the capabilities. Sends no user name and no password. | Connection up to the moment the server is ready for a sign-in. | Nothing. |
+| `login` (default, and what every check was before) | Signs in with the credentials of the check. | Connection up to the answer of the server to the sign-in. | User name and password. |
+| `reject` | Signs in with credentials that must fail. | Connection up to the refusal of the server. | Nothing; **wrong password** (`rejectWith`) needs the user name of the check. |
+
+Together they form a ladder of rising depth: a ping, a TCP check on the port, a check at the depth `ready`, a check at
+the depth `login` and a check at the depth `reject`. Every rung is a check of its own with its own step, its own
+graph and its own alarm, so a drop shows the rung where the time gets lost: ping and port are fine, the server is
+ready quickly, only the sign-in takes long.
+
+- **Wrong credentials.** By default (`unknown_user`) the check signs in as a user that does not exist
+  (`probe.login.invalid_username`, or `invalidUsername` on the check) with a new random password every time, so no
+  real account is touched. `wrong_password` signs in as the user of the check with a wrong password; that counts as a
+  failed login for that user, and a server may lock the account after a few. The real password never goes to the
+  server in a check at the depth `reject`.
+- **What counts as lost.** A refusal is the result the check measures, so it counts as an answer. A server that
+  **accepts** the wrong credentials makes the round lost, with the note "The server accepted the sign-in of …, which
+  should have failed."
+- **Careful with the server.** Every round of a `reject` check is a failed login in the log of the server, and a
+  server or a tool such as fail2ban may block this machine after a few. Such a check signs in once per round
+  (`probe.login.reject_count`), and its step must be at least `probe.login.reject_min_interval_seconds` (300 seconds by
+  default; saving a shorter step is refused with the limit named). **Test now** keeps the same limit on its own, so a second test within it waits, and a test does not hold back the first round of the saved check.
+  Allow the address of Smokeping-ng in the protection of the server when it starts to block.
+- **Without encryption.** The TLS mode `none` exists for POP3, SMTP and FTP and is allowed only when no secret is
+  sent: the depth `ready`, or `reject` as an unknown user. A check that would send a password over a connection
+  without encryption is refused before it connects, and so is a STARTTLS that the server does not offer.
+- **POP3** (`STLS`, `USER` and `PASS`), **SMTP** (`STARTTLS`, `AUTH PLAIN` or `AUTH LOGIN`; no mail is sent) and
+  **FTP** (`AUTH TLS` or TLS at once, `USER` and `PASS`; no file is transferred). FTPS is FTP with the TLS mode
+  `implicit` (port 990) or `starttls`. **Open INBOX** is `STAT` for POP3 and `PWD` for FTP, the step after the
+  sign-in.
+- The pause after a refusal (`probe.mail.pause_after_refusal_minutes`) applies to the depth `login` only: there a
+  refusal means that the credentials of the check are wrong.
 
 ## Cloning
 
@@ -303,7 +384,7 @@ The expiry date of a certificate is shown in the row of the check and does not r
 | `PATCH /api/v1/checks/{id}` | Change `stepSeconds`, `enabled` or `settings`; `settings` replaces all own settings. |
 | `DELETE /api/v1/checks/{id}` | Move a check to the [trash](trash.md). |
 | `GET /api/v1/checks/{id}/stages?from=&to=&max_points=` | Where the time of a check went over a range: `stages` (the ones that occur, in order), `median` (milliseconds per stage), `rounds`, `points` (mean per stage and moment), `bucketSeconds` and `keepDays`. |
-| `POST /api/v1/checks/test` | Measure one round without saving: `{"targetId": 2, "kind": "tcp", "settings": {"port": 22}}`. Add `checkId` to keep the saved headers of a check. The answer holds `sent`, `rtts`, `lossPercent`, `note`, `certExpires` and, for TCP, HTTP, IMAP and JMAP, `stages`. |
+| `POST /api/v1/checks/test` | Measure one round without saving: `{"targetId": 2, "kind": "tcp", "settings": {"port": 22}}`. Add `checkId` to keep the saved headers of a check. The answer holds `sent`, `rtts`, `lossPercent`, `note`, `certExpires` and, for TCP, HTTP and the sign-in checks, `stages`. |
 | `GET /api/v1/targets/{id}/series?check=` | The values of one check; without `check` the first active check answers. |
 
 `GET /api/v1/targets` lists `label`, `note` (the reason of the latest lost request) and `certExpires` per check.

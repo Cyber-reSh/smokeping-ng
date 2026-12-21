@@ -102,11 +102,11 @@ func TestDNSSettingsAreChecked(t *testing.T) {
 }
 
 func TestUnknownKindListsAllKinds(t *testing.T) {
-	_, err := NormalizeCheckSettings("ftp", nil)
+	_, err := NormalizeCheckSettings("gopher", nil)
 	if err == nil || !strings.Contains(err.Error(), "icmp, tcp, http, dns") {
 		t.Errorf("err = %v, want the list of kinds", err)
 	}
-	if !ValidCheckKind("http") || ValidCheckKind("ftp") {
+	if !ValidCheckKind("http") || ValidCheckKind("gopher") {
 		t.Error("ValidCheckKind is wrong")
 	}
 }

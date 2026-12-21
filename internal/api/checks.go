@@ -210,7 +210,7 @@ func (s *server) prepareSettings(kind, address string, in, stored map[string]any
 			return nil, apperr.New("invalid_dns_name", "A DNS check on an IP address needs the name to ask for.", "Enter the name in the field name.")
 		}
 	}
-	if config.IsMailKind(kind) {
+	if config.IsLoginKind(kind) {
 		return s.preparePassword(own, stored, seal)
 	}
 	lines, _ := own[config.CheckHeaders].([]string)
@@ -309,6 +309,29 @@ func (s *server) preparePassword(own, stored map[string]any, seal bool) (map[str
 	return own, nil
 }
 
+// checkRejectStep refuses a check of the depth reject whose step is shorter than probe.login.reject_min_interval_seconds:
+// every round is a failed login in the log of the server, and a server or a tool such as fail2ban may block this
+// machine after a few. step is the step of the check in seconds, 0 for the step of the setting check.step_seconds.
+func (s *server) checkRejectStep(kind string, own map[string]any, step int) error {
+	if !config.IsLoginKind(kind) {
+		return nil
+	}
+	if depth, _ := own[config.CheckDepth].(string); depth != config.DepthReject {
+		return nil
+	}
+	vals := s.Settings.Current()
+	least := vals.Int("probe.login.reject_min_interval_seconds")
+	if step == 0 {
+		step = vals.Int("check.step_seconds")
+	}
+	if least <= 0 || step >= least {
+		return nil
+	}
+	return apperr.New("step_too_short",
+		fmt.Sprintf("A check with wrong credentials needs a step of at least %d seconds, and this one has %d. Every round is a failed login at the server, and a server may block an address that fails too often.", least, step),
+		fmt.Sprintf("Set the step of the check to %d seconds or more. The limit is the setting probe.login.reject_min_interval_seconds.", least))
+}
+
 // normalizeStep checks a step in seconds; a step equal to the setting is stored as 0 so the check keeps following it.
 func (s *server) normalizeStep(step int) (int, error) {
 	if step == 0 {
@@ -405,6 +428,10 @@ func (s *server) addCheck(w http.ResponseWriter, r *http.Request, _ auth.User) {
 	}
 	own, err := s.prepareSettings(req.Kind, host.Address, req.Settings, stored, true)
 	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	if err := s.checkRejectStep(req.Kind, own, step); err != nil {
 		writeError(w, r, err)
 		return
 	}

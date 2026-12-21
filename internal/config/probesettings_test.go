@@ -116,7 +116,7 @@ func TestDefaultCheckKindAllowsEmptyAndKnownKinds(t *testing.T) {
 			t.Errorf("%q must be accepted: %v", ok, err)
 		}
 	}
-	err := Validate("alerts.default_check_kind", "ftp")
+	err := Validate("alerts.default_check_kind", "gopher")
 	if err == nil || !strings.Contains(err.Error(), "icmp, tcp, http, dns") {
 		t.Errorf("err = %v, want the list of kinds", err)
 	}

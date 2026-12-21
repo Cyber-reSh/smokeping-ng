@@ -13,7 +13,7 @@ import (
 )
 
 func allKinds(f probe.Probe) map[string]probe.Probe {
-	return map[string]probe.Probe{"icmp": f, "tcp": f, "http": f, "dns": f, "imap": f, "jmap": f}
+	return map[string]probe.Probe{"icmp": f, "tcp": f, "http": f, "dns": f, "imap": f, "jmap": f, "pop3": f, "smtp": f, "ftp": f}
 }
 
 // addCheck adds a host with one check of the given kind and own settings.
@@ -258,8 +258,8 @@ func TestTestRunsOneRoundWithoutStoring(t *testing.T) {
 		t.Errorf("a test must not create anything, found %d checks", len(cs))
 	}
 
-	_, err = e.sched.Test(context.Background(), "ftp", "127.0.0.1", nil)
-	if err == nil || !strings.Contains(err.Error(), "ftp") {
+	_, err = e.sched.Test(context.Background(), "gopher", "127.0.0.1", nil)
+	if err == nil || !strings.Contains(err.Error(), "gopher") {
 		t.Errorf("err = %v, want unknown_check_kind naming the kind", err)
 	}
 }
@@ -450,6 +450,79 @@ func TestTheLookupSettingReachesTheProbe(t *testing.T) {
 			e.oneRound(t, f)
 			if got := f.LastOptions().ExcludeLookup; got != c.want {
 				t.Errorf("ExcludeLookup = %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+func TestTheDepthAndTheWrongCredentialsReachTheProbe(t *testing.T) {
+	cases := []struct {
+		name   string
+		kind   string
+		global map[string]string
+		own    map[string]any
+		check  func(t *testing.T, m *probe.MailLogin, o probe.Options)
+	}{
+		{"a check without a depth signs in", "pop3", nil, map[string]any{"username": "u"}, func(t *testing.T, m *probe.MailLogin, o probe.Options) {
+			if m.Depth != "login" || m.TLS != "implicit" || m.Port != 995 || o.Count != 3 {
+				t.Errorf("mail = %+v, count %d", m, o.Count)
+			}
+		}},
+		{"ready", "smtp", nil, map[string]any{"depth": "ready"}, func(t *testing.T, m *probe.MailLogin, o probe.Options) {
+			if m.Depth != "ready" || m.HelloName != "smokeping-ng.invalid" || m.TLS != "starttls" {
+				t.Errorf("mail = %+v", m)
+			}
+		}},
+		{"wrong credentials with the settings", "ftp", map[string]string{
+			"probe.login.reject_with": "wrong_password", "probe.login.invalid_username": "nobody", "probe.login.reject_min_interval_seconds": "120", "probe.login.reject_count": "2",
+		}, map[string]any{"depth": "reject", "username": "u"}, func(t *testing.T, m *probe.MailLogin, o probe.Options) {
+			if m.Depth != "reject" || m.RejectWith != "wrong_password" || m.InvalidUsername != "nobody" || m.RejectMinInterval != 2*time.Minute || o.Count != 2 {
+				t.Errorf("mail = %+v, count %d", m, o.Count)
+			}
+		}},
+		{"wrong credentials with the defaults", "imap", nil, map[string]any{"depth": "reject"}, func(t *testing.T, m *probe.MailLogin, o probe.Options) {
+			if m.RejectWith != "unknown_user" || m.InvalidUsername != "smokeping-ng-probe" || m.RejectMinInterval != 5*time.Minute || o.Count != 1 {
+				t.Errorf("mail = %+v, count %d", m, o.Count)
+			}
+		}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f := &probe.Fake{Results: []probe.Result{ok3}}
+			e := newEnv(t, allKinds(f), c.global)
+			e.addCheck(t, c.kind, "192.0.2.2", c.own)
+			e.oneRound(t, f)
+			o := f.LastOptions()
+			if o.Mail == nil {
+				t.Fatal("the probe got no sign-in")
+			}
+			c.check(t, o.Mail, o)
+		})
+	}
+}
+
+func TestACheckThatSendsNoPasswordDoesNotHandItToTheProbe(t *testing.T) {
+	own := func(depth, with string) map[string]any {
+		return map[string]any{"depth": depth, "rejectWith": with, "username": "real-user", "password": "real-pw"}
+	}
+	for _, c := range []struct {
+		name         string
+		own          map[string]any
+		user, passwd string
+	}{
+		{"login", own("login", ""), "real-user", "real-pw"},
+		{"ready", own("ready", ""), "", ""},
+		{"unknown user", own("reject", "unknown_user"), "", ""},
+		{"wrong password", own("reject", "wrong_password"), "real-user", ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := &probe.Fake{Results: []probe.Result{ok3}}
+			e := newEnv(t, allKinds(f), nil)
+			e.addCheck(t, "pop3", "192.0.2.2", c.own)
+			e.oneRound(t, f)
+			m := f.LastOptions().Mail
+			if m == nil || m.Username != c.user || m.Password != c.passwd {
+				t.Errorf("mail = %+v, want user %q and password %q", m, c.user, c.passwd)
 			}
 		})
 	}

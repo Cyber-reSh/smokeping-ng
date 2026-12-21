@@ -107,7 +107,7 @@ All pages with navigation and search: [spng.dev/docs](https://spng.dev/docs/).
 | [Installing](docs/install.md) | Docker, service install, first start, configuration, sizing |
 | [Two-step sign-in](docs/two-step-sign-in.md) | Codes from an authenticator app, recovery codes, reset by the operator |
 | [The smoke graph](docs/graph.md) | Reading the graph, zoom, compare, export |
-| [Checks](docs/checks.md) and [ping settings](docs/ping-settings.md) | Ping, TCP, HTTP, DNS, IMAP and JMAP, presets, cloning |
+| [Checks](docs/checks.md) and [ping settings](docs/ping-settings.md) | Ping, TCP, HTTP, DNS, IMAP, JMAP, POP3, SMTP and FTP, depths of a sign-in, presets, cloning |
 | [Folders](docs/folders.md) and [overview](docs/overview.md) | Host groups, inherited checks, states |
 | [Trash](docs/trash.md) | Restoring deleted folders, hosts and checks |
 | [Alerts](docs/alerts.md) and [notifications](docs/notifications.md) | Rules, channels, grouped messages |

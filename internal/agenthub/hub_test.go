@@ -363,3 +363,26 @@ func TestStagesOfASatelliteAreKeptWhenTheyAreKnownAndPlausible(t *testing.T) {
 		t.Errorf("stages = %v %v, want only lookup and connect: the others are unknown, negative or absurd", got.Stages, got.Median)
 	}
 }
+
+func TestOnlyASignInThatSendsASecretNeedsTheSwitchForCredentials(t *testing.T) {
+	vals, err := config.Load("", func(string) string { return "" }, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		kind     string
+		settings map[string]any
+		want     bool
+	}{
+		{"imap", nil, true},
+		{"pop3", map[string]any{"depth": "login"}, true},
+		{"smtp", map[string]any{"depth": "ready"}, false},
+		{"ftp", map[string]any{"depth": "reject"}, false},
+		{"ftp", map[string]any{"depth": "reject", "rejectWith": "wrong_password"}, true},
+		{"tcp", nil, false},
+	} {
+		if got := sendsCredentials(store.Check{Kind: c.kind, Settings: c.settings}, vals); got != c.want {
+			t.Errorf("%s %v: sendsCredentials = %v, want %v", c.kind, c.settings, got, c.want)
+		}
+	}
+}

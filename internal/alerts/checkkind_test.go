@@ -131,14 +131,14 @@ func TestChangingTheKindEndsTheAlarm(t *testing.T) {
 func TestValidateChecksTheKindOfCheck(t *testing.T) {
 	vals := values(t, nil)
 	ok := store.AlertRule{Metric: store.MetricLoss, RaiseAbove: 20, RaiseRounds: 3, ClearBelow: 5, ClearRounds: 3}
-	for _, kind := range []string{"", "icmp", "tcp", "http", "dns", "imap", "jmap"} {
+	for _, kind := range []string{"", "icmp", "tcp", "http", "dns", "imap", "jmap", "pop3", "smtp", "ftp"} {
 		r := ok
 		r.CheckKind = kind
 		if err := Validate(r, vals); err != nil {
 			t.Errorf("kind %q must be accepted: %v", kind, err)
 		}
 	}
-	ok.CheckKind = "ftp"
+	ok.CheckKind = "gopher"
 	err := Validate(ok, vals)
 	if err == nil || !strings.Contains(err.Error(), "icmp, tcp, http, dns") {
 		t.Errorf("err = %v, want it to list the kinds", err)
@@ -161,7 +161,7 @@ func TestSentenceNamesTheScope(t *testing.T) {
 }
 
 func TestMailChecksSendSignIns(t *testing.T) {
-	for _, kind := range []string{"imap", "jmap"} {
+	for _, kind := range []string{"imap", "jmap", "pop3", "smtp", "ftp"} {
 		if got := sentNoun(kind); got != "sign-in" {
 			t.Errorf("%s: noun = %q, want sign-in", kind, got)
 		}

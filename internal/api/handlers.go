@@ -226,6 +226,10 @@ func (s *server) createTarget(w http.ResponseWriter, r *http.Request, _ auth.Use
 				writeError(w, r, err)
 				return
 			}
+			if err := s.checkRejectStep(p.Kind, own, step); err != nil {
+				writeError(w, r, err)
+				return
+			}
 			checks = append(checks, store.Check{Kind: p.Kind, StepSeconds: step, Enabled: true, Settings: own})
 		}
 	default:
@@ -481,6 +485,7 @@ func (s *server) patchCheck(w http.ResponseWriter, r *http.Request, _ auth.User)
 		}
 	}
 	update := store.CheckUpdate{Enabled: req.Enabled}
+	var newOwn map[string]any
 	if req.StepSeconds != nil {
 		step, err := s.normalizeStep(*req.StepSeconds)
 		if err != nil {
@@ -506,6 +511,25 @@ func (s *server) patchCheck(w http.ResponseWriter, r *http.Request, _ auth.User)
 			return
 		}
 		update.Settings = &own
+		newOwn = own
+	}
+	if req.StepSeconds != nil || req.Settings != nil {
+		current, err := s.Store.GetCheck(r.Context(), id)
+		if err != nil {
+			writeError(w, r, err)
+			return
+		}
+		step, own := current.StepSeconds, current.Settings
+		if update.StepSeconds != nil {
+			step = *update.StepSeconds
+		}
+		if newOwn != nil {
+			own = newOwn
+		}
+		if err := s.checkRejectStep(current.Kind, own, step); err != nil {
+			writeError(w, r, err)
+			return
+		}
 	}
 	c, err := s.Store.UpdateCheck(r.Context(), id, update)
 	if err != nil {
@@ -702,12 +726,16 @@ func probeView(c store.Check, vals config.Values, step int, address string) map[
 			count = config.ResolveHTTP(c.Settings, vals).Count
 		case "dns":
 			count = config.ResolveDNS(c.Settings, vals).Count
-		case "imap", "jmap":
+		case "imap", "jmap", "pop3", "smtp", "ftp":
 			count = config.ResolveMail(c.Kind, c.Settings, vals).Count
 		}
-		return map[string]any{
+		view := map[string]any{
 			"kind": c.Kind, "count": count, "stepSeconds": step, "label": config.CheckLabel(c.Kind, c.Settings, address),
 		}
+		if config.IsLoginKind(c.Kind) {
+			view["depth"] = config.ResolveMail(c.Kind, c.Settings, vals).Depth
+		}
+		return view
 	}
 	eff := config.ParseCheckSettings(c.Settings).Resolve(vals)
 	version := "auto"

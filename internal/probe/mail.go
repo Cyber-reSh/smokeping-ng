@@ -20,7 +20,7 @@ import (
 // an agent that may run checks with credentials); it never appears in a note.
 type MailLogin struct {
 	Port              int
-	TLS               string // IMAP: "implicit" or "starttls"
+	TLS               string // IMAP, POP3, SMTP, FTP: "implicit", "starttls" or, without a secret, "none"
 	Path              string // JMAP: the path of the session resource
 	Auth              string // JMAP: "basic" or "bearer"; bearer sends the password as token
 	Username          string
@@ -31,6 +31,21 @@ type MailLogin struct {
 	FollowRedirects   int // JMAP
 	MaxBodyBytes      int // JMAP: the most that is read of an answer
 	UserAgent         string
+	// Depth is how far the check goes: DepthReady, DepthLogin or DepthReject. Empty means DepthLogin, which is what
+	// every check did before depths existed.
+	Depth string
+	// RejectWith says how a check of the depth reject chooses its wrong credentials: RejectUnknownUser (default)
+	// or RejectWrongPassword.
+	RejectWith string
+	// Trial marks a test round typed in a form. It has its own limit and its own pause, so that a test does not hold
+	// back the first round of the check it was a test for.
+	Trial bool
+	// HelloName is the name an SMTP check gives in EHLO.
+	HelloName string
+	// InvalidUsername is the user name RejectUnknownUser signs in as.
+	InvalidUsername string
+	// RejectMinInterval is the shortest time between two rounds of a check of the depth reject; zero sets no limit.
+	RejectMinInterval time.Duration
 	// PauseAfterRefusal is how long a check stops signing in after the server refused a sign-in; zero never pauses.
 	PauseAfterRefusal time.Duration
 }

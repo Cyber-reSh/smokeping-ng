@@ -287,7 +287,7 @@ export interface SeriesResponse {
   /** The path the measurements came over. */
   path?: string
   /** What the check measures; absent when talking to an older server. */
-  probe?: { kind: string; count: number; stepSeconds: number; label?: string; packetSize?: number; ipVersion?: string; sourceAddress?: string }
+  probe?: { kind: string; count: number; stepSeconds: number; label?: string; packetSize?: number; ipVersion?: string; sourceAddress?: string; depth?: string }
 }
 export interface Health {
   checks: number
