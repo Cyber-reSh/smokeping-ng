@@ -26,6 +26,7 @@ describe('the ladder of a service', () => {
     const form = await add()
     fireEvent.change(form.getByLabelText('Kind'), { target: { value: 'imap' } })
     expect((rung(/Sign-in works/) as HTMLInputElement).checked).toBe(true) // what every IMAP check did before
+    await screen.findByText(/Its step is at least 300 seconds/) // the global settings have arrived
     for (const name of [/^1\.\s*Ping/, /Port is open/, /Server is ready/, /Wrong sign-in is refused/]) fireEvent.click(rung(name))
     fireEvent.change(form.getByLabelText(/^Encryption/), { target: { value: 'starttls' } })
     fireEvent.input(field(/^Port/), { target: { value: '143' } })
