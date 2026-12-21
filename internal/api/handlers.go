@@ -726,8 +726,12 @@ func probeView(c store.Check, vals config.Values, step int, address string) map[
 			count = config.ResolveHTTP(c.Settings, vals).Count
 		case "dns":
 			count = config.ResolveDNS(c.Settings, vals).Count
-		case "imap", "jmap", "pop3", "smtp", "ftp":
+		case "imap", "jmap", "pop3", "smtp", "ftp", "ssh", "sftp":
 			count = config.ResolveMail(c.Kind, c.Settings, vals).Count
+		case "tls":
+			count = config.ResolveTLS(c.Settings, vals).Count
+		case "socket":
+			count = config.ResolveSocket(c.Settings, vals).Count
 		}
 		view := map[string]any{
 			"kind": c.Kind, "count": count, "stepSeconds": step, "label": config.CheckLabel(c.Kind, c.Settings, address),

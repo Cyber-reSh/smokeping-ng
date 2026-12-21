@@ -25,7 +25,7 @@ const SCHEMES = ['https', 'http']
 /** How far a sign-in check goes. The empty one is what every check did before depths existed. */
 const DEPTHS: Array<{ id: string; label: string; help: string }> = [
   { id: '', label: 'Sign in with the credentials below', help: 'Measures the time until the server accepts the sign-in.' },
-  { id: 'ready', label: 'Stop when the server is ready', help: 'Connects, starts encryption and reads the greeting. Sends no user name and no password.' },
+  { id: 'ready', label: 'Stop when the server is ready', help: 'Connects and goes as far as the server is ready for a sign-in: encryption, greeting or host key. Sends no user name and no password.' },
   { id: 'reject', label: 'Sign in with wrong credentials', help: 'Measures how long the server needs to refuse. A refusal is the expected result; a server that accepts makes the round lost.' },
 ]
 
@@ -36,6 +36,22 @@ const TLS_CHOICES: Record<string, Array<{ id: string; label: string }>> = {
   smtp: [{ id: 'implicit', label: 'TLS from the start (port 465)' }, { id: 'starttls', label: 'STARTTLS (ports 587 and 25)' }, { id: 'none', label: 'None (no password is sent)' }],
   ftp: [{ id: 'implicit', label: 'FTPS from the start (port 990)' }, { id: 'starttls', label: 'AUTH TLS (port 21)' }, { id: 'none', label: 'None (no password is sent)' }],
 }
+
+/** How a TLS check starts TLS: right away, or with the command of a protocol, which also decides the port. */
+const STARTTLS_CHOICES = [
+  { id: '', label: 'Follow the first byte: TLS right away' },
+  { id: 'smtp', label: 'STARTTLS of SMTP (port 25 or 587)' },
+  { id: 'imap', label: 'STARTTLS of IMAP (port 143)' },
+  { id: 'pop3', label: 'STLS of POP3 (port 110)' },
+  { id: 'ftp', label: 'AUTH TLS of FTP (port 21)' },
+]
+const STARTTLS_PORTS: Record<string, string> = { '': '443', smtp: '587', imap: '143', pop3: '110', ftp: '21' }
+const TLS_VERSIONS = ['1.0', '1.1', '1.2', '1.3']
+const SSH_METHODS = [
+  { id: 'password', label: 'Password' },
+  { id: 'keyboard', label: 'Keyboard-interactive' },
+  { id: 'both', label: 'Both (a refusal counts as two failed logins)' },
+]
 
 /** The port each encryption mode usually uses, shown as the placeholder of the port field. */
 const PORTS: Record<string, Record<string, string>> = {
@@ -65,9 +81,11 @@ function followed(kind: string, key: string, depth = ''): string {
     case 'verifyCertificate': return `probe.${kind}.verify_certificate`
     case 'lookup': return `probe.${kind}.lookup`
     case 'tls': return `probe.${kind}.tls`
+    case 'auth': return kind === 'ssh' || kind === 'sftp' ? `probe.${kind}.auth` : ''
+    case 'minVersion': return 'probe.tls.min_version'
     case 'rejectWith': return 'probe.login.reject_with'
     case 'invalidUsername': return 'probe.login.invalid_username'
-    case 'port': return LOGIN_KINDS.has(kind) ? `probe.${kind}.port` : ''
+    case 'port': return LOGIN_KINDS.has(kind) || kind === 'tls' ? `probe.${kind}.port` : ''
     case 'path': return kind === 'jmap' ? 'probe.jmap.path' : ''
     case 'server': return 'probe.dns.resolver'
     default: return ''
@@ -208,10 +226,10 @@ export function CheckForm({ target, check, source, globals, onClose }: Props) {
   const depth = f.depth ?? ''
   const countLabel = login
     ? (depth === 'reject' ? t('Wrong sign-ins per round') : depth === 'ready' ? t('Connections per round') : t('Sign-ins per round'))
-    : ({ icmp: t('Pings per round'), tcp: t('Connections per round'), http: t('Requests per round'), dns: t('Queries per round') }[kind] ?? t('Attempts per round'))
+    : ({ icmp: t('Pings per round'), tcp: t('Connections per round'), http: t('Requests per round'), dns: t('Queries per round'), tls: t('Handshakes per round'), socket: t('Exchanges per round') }[kind] ?? t('Attempts per round'))
   const tlsOptions = TLS_CHOICES[kind] ?? []
   const tlsMode = f.tls || global(`probe.${kind}.tls`)
-  const portHint = kind === 'http' ? (f.scheme === 'http' ? '80' : '443') : (PORTS[kind]?.[tlsMode] ?? (kind === 'jmap' ? '443' : '22'))
+  const portHint = kind === 'http' ? (f.scheme === 'http' ? '80' : '443') : kind === 'tls' ? (STARTTLS_PORTS[f.starttls ?? ''] ?? '443') : (PORTS[kind]?.[tlsMode] ?? (kind === 'jmap' ? '443' : '22'))
   const rejectMin = Number(global('probe.login.reject_min_interval_seconds')) || 0
   const plain = (list: string[]) => list.map((x) => ({ id: x, label: x }))
 
@@ -256,7 +274,14 @@ export function CheckForm({ target, check, source, globals, onClose }: Props) {
           </div>
         )}
         {choice('tls', t('Encryption'), [{ id: '', label: t('Follow the setting') }, ...tlsOptions.map((o) => ({ id: o.id, label: t(o.label) }))])}
-        {choice('auth', t('Sign-in method'), [{ id: 'basic', label: t('User name and password') }, { id: 'bearer', label: t('Token (Bearer)') }])}
+        {kind === 'jmap'
+          ? choice('auth', t('Sign-in method'), [{ id: 'basic', label: t('User name and password') }, { id: 'bearer', label: t('Token (Bearer)') }])
+          : choice('auth', t('Sign-in method'), [{ id: '', label: t('Follow the setting') }, ...SSH_METHODS.map((o) => ({ id: o.id, label: t(o.label) }))])}
+        {choice('protocol', t('Protocol'), [{ id: 'tcp', label: 'TCP' }, { id: 'udp', label: 'UDP' }])}
+        {choice('starttls', t('Start TLS'), STARTTLS_CHOICES.map((o) => ({ id: o.id, label: t(o.label) })))}
+        {choice('minVersion', t('Oldest TLS version'), [{ id: '', label: t('Follow the setting') }, ...TLS_VERSIONS.map((v) => ({ id: v, label: 'TLS ' + v }))])}
+        {text('alpn', t('Protocols offered (ALPN)'), { placeholder: 'h2, http/1.1' })}
+        {text('hostKey', t('Fingerprint of the host key'), { placeholder: 'SHA256:…' })}
         {number('port', t('Port'), { min: 1, max: 65535, placeholder: portHint })}
         {text('path', t('Path'), { placeholder: kind === 'jmap' ? '/.well-known/jmap' : '/' })}
         {choice('rejectWith', t('Wrong credentials'), [{ id: '', label: t('Follow the setting') }, { id: 'unknown_user', label: t('A user that does not exist') }, { id: 'wrong_password', label: t('The user of this check, with a wrong password') }])}
@@ -268,14 +293,14 @@ export function CheckForm({ target, check, source, globals, onClose }: Props) {
         {text('name', t('Name'), { placeholder: onHost.address })}
         {choice('type', t('Record type'), plain(DNS_TYPES))}
         {text('server', t('Server'), { placeholder: '192.0.2.53' })}
-        {text('expect', t('Expected value'), { placeholder: '192.0.2.10' })}
+        {text('expect', kind === 'socket' ? t('Expected in the answer') : t('Expected value'), { placeholder: kind === 'socket' ? '+PONG' : '192.0.2.10' })}
         {text('serverName', t('Server name'), { placeholder: 'www.example.org' })}
         {text('okStatus', t('Accepted statuses'), { placeholder: '200-399, 401' })}
         {text('expectText', t('Expected text'))}
         {number('followRedirects', t('Redirects to follow'), { min: 0, max: 20 })}
         {choice('verifyCertificate', t('Certificate check'), [{ id: '', label: t('Follow the setting') }, { id: 'on', label: t('On') }, { id: 'off', label: t('Off') }])}
         {choice('lookup', t('Name lookup in the time'), [{ id: '', label: t('Follow the setting') }, { id: 'include', label: t('Counts in the time') }, { id: 'exclude', label: t('Left out of the time') }])}
-        {number('count', countLabel, { min: 1, max: login ? (depth === 'reject' ? 5 : 10) : 100 })}
+        {number('count', countLabel, { min: 1, max: login ? (depth === 'reject' ? 5 : 10) : kind === 'tls' || kind === 'socket' ? 20 : 100 })}
         {number('packetSize', t('Packet size in bytes'), { min: 16, max: 1400 })}
         {choice('ipVersion', t('IP version'), VERSIONS.map((v) => ({ id: v.id, label: t(v.label) })))}
         {text('sourceAddress', t('Source address'), { placeholder: '192.0.2.10' })}
@@ -292,6 +317,7 @@ export function CheckForm({ target, check, source, globals, onClose }: Props) {
       )}
       {area('headers', t('Headers'), 3, t('One header per line, written Name: value. A saved value is shown as •••••• and stays as it is until you type a new one.'))}
       {area('body', t('Body'), 4, t('Sent with the request. Use it with the method POST.'))}
+      {area('send', t('Text to send'), 3, t('Sent after the connection. Write \\r, \\n, \\t, \\\\ and \\xNN for special characters, for example PING\\r\\n. A UDP check needs it; a TCP check without it waits for the greeting of the server.'))}
       {depth === 'reject' && has('rejectWith') && (
         <p class="rounded-lg border border-warn/25 bg-warn-soft px-3 py-2 text-[13px] text-warn" role="note">
           {t('Every round is a failed sign-in in the log of the server, and a server or a tool such as fail2ban may block this machine after a few. The step of this check must be at least {seconds} seconds.', { seconds: rejectMin })}{' '}

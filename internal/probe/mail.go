@@ -42,6 +42,10 @@ type MailLogin struct {
 	Trial bool
 	// HelloName is the name an SMTP check gives in EHLO.
 	HelloName string
+	// SSHAuth is how an SSH or SFTP check proves who it is: SSHPassword, SSHKeyboard or SSHBoth.
+	SSHAuth string
+	// HostKey is the fingerprint (SHA256:...) the server of an SSH or SFTP check must have; empty accepts any key.
+	HostKey string
 	// InvalidUsername is the user name RejectUnknownUser signs in as.
 	InvalidUsername string
 	// RejectMinInterval is the shortest time between two rounds of a check of the depth reject; zero sets no limit.

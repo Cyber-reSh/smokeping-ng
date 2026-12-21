@@ -152,7 +152,7 @@ func runAgent(ctx context.Context, cfg agent.Config, out io.Writer) int {
 	if c, ok := icmp.(io.Closer); ok {
 		defer c.Close()
 	}
-	probes := map[string]probe.Probe{"icmp": icmp, "tcp": probe.NewTCP(), "http": probe.NewHTTP(), "dns": probe.NewDNS(), "imap": probe.NewIMAP(), "jmap": probe.NewJMAP(), "pop3": probe.NewPOP3(), "smtp": probe.NewSMTP(), "ftp": probe.NewFTP()}
+	probes := map[string]probe.Probe{"icmp": icmp, "tcp": probe.NewTCP(), "http": probe.NewHTTP(), "dns": probe.NewDNS(), "imap": probe.NewIMAP(), "jmap": probe.NewJMAP(), "pop3": probe.NewPOP3(), "smtp": probe.NewSMTP(), "ftp": probe.NewFTP(), "ssh": probe.NewSSH(), "sftp": probe.NewSFTP(), "tls": probe.NewTLS(), "socket": probe.NewSocket()}
 	client := agent.NewClient(cfg, version, agentRequestTimeout)
 	runner := agent.NewRunner(client, probes, trace.NewRaw(), local, scheduler.RealClock{}, version)
 	if cfg.Status != "" {

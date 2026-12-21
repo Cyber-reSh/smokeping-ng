@@ -61,6 +61,7 @@ type lineAttempt struct {
 	last     time.Time
 	a        attempt
 	cleanup  []func()
+	tlsCfg   *tls.Config // replaces the setup of the sign-in checks, for a TLS check
 }
 
 // openLine dials and returns the attempt; when the dial fails it returns nil and the attempt it left.
@@ -117,7 +118,11 @@ func (l *lineAttempt) finish() attempt {
 // startTLS turns the connection into a TLS connection and notes the end of the server certificate.
 func (l *lineAttempt) startTLS() error {
 	l.phase = "TLS handshake"
-	tc := tls.Client(l.conn, mailTLSConfig(l.address, l.m))
+	cfg := l.tlsCfg
+	if cfg == nil {
+		cfg = mailTLSConfig(l.address, l.m)
+	}
+	tc := tls.Client(l.conn, cfg)
 	if err := tc.HandshakeContext(l.dctx); err != nil {
 		return err
 	}
@@ -200,21 +205,27 @@ func (l *lineAttempt) ask(cmd string) (int, []string, error) {
 
 // describe says in words why a step failed.
 func (l *lineAttempt) describe(err error) string {
+	return describeStepError(err, l.phase, l.timeout, l.password)
+}
+
+// describeStepError says in words why the step phase of a connection failed. The password is masked wherever the
+// error repeats it.
+func describeStepError(err error, phase string, timeout time.Duration, password string) string {
 	var ne net.Error
 	switch {
 	case errors.Is(err, errReplyTooLong):
-		return fmt.Sprintf("The server sent a reply longer than 64 KiB during the %s.", l.phase)
+		return fmt.Sprintf("The server sent a reply longer than 64 KiB during the %s.", phase)
 	case errors.Is(err, errReplyUnreadable):
-		return fmt.Sprintf("The server sent an answer this check does not understand during the %s. Check the port and the TLS mode of the check.", l.phase)
+		return fmt.Sprintf("The server sent an answer this check does not understand during the %s. Check the port and the TLS mode of the check.", phase)
 	case errors.Is(err, os.ErrDeadlineExceeded) || errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &ne) && ne.Timeout()):
-		return fmt.Sprintf("No answer within %s while waiting for the %s.", seconds(l.timeout), l.phase)
+		return fmt.Sprintf("No answer within %s while waiting for the %s.", seconds(timeout), phase)
 	case errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, net.ErrClosed):
-		return fmt.Sprintf("The server closed the connection during the %s.", l.phase)
+		return fmt.Sprintf("The server closed the connection during the %s.", phase)
 	}
 	if note := describeTLSError(err); note != "" {
 		return note
 	}
-	return fmt.Sprintf("The %s failed: %s.", l.phase, serverWords(strings.TrimSuffix(err.Error(), "."), l.password))
+	return fmt.Sprintf("The %s failed: %s.", phase, serverWords(strings.TrimSuffix(err.Error(), "."), password))
 }
 
 // checkLoginSetup refuses a check that cannot run before any connection is made.

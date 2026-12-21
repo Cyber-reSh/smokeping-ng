@@ -13,7 +13,7 @@ describe('the fields a sign-in check shows for its depth', () => {
   })
   it('stops at ready without credentials', () => {
     const list = names('imap', { depth: 'ready' })
-    for (const gone of ['username', 'password', 'openMailbox', 'rejectWith', 'invalidUsername']) expect(list).not.toContain(gone)
+    for (const gone of ['auth', 'username', 'password', 'openMailbox', 'rejectWith', 'invalidUsername']) expect(list).not.toContain(gone)
     expect(list).toContain('tls')
   })
   it('signs in with wrong credentials: an unknown user, or the real user with a wrong password', () => {

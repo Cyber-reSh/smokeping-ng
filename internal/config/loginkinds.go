@@ -11,6 +11,7 @@ type loginKind struct {
 	label string // the name for people, in the help texts
 	port  int    // the port of the usual way in (see tls)
 	tls   string // how the checks of this kind encrypt when nothing else is said
+	ssh   bool   // an SSH based kind: encrypted by the protocol, no TLS mode and no certificate
 	plain bool   // whether the kind may talk without encryption when it sends no secret
 	help  string // what the protocol is, for the help texts of the TLS mode
 }
@@ -24,6 +25,8 @@ var loginKinds = []loginKind{
 		help: "implicit starts TLS right away (port 465), starttls upgrades a plain connection with STARTTLS (ports 587 and 25)"},
 	{kind: "ftp", label: "FTP", port: 21, tls: "starttls", plain: true,
 		help: "implicit starts TLS right away (FTPS, port 990), starttls upgrades the connection with AUTH TLS (port 21)"},
+	{kind: "ssh", label: "SSH", port: 22, ssh: true},
+	{kind: "sftp", label: "SFTP", port: 22, ssh: true},
 }
 
 // loginSettings are the global settings of the kinds above and of the depths of all sign-in checks.
@@ -40,10 +43,6 @@ func loginSettings() []Setting {
 				Help: fmt.Sprintf("How long one sign-in of a %s check may take in milliseconds, connection and TLS included, before it counts as lost.", k.label)},
 			Setting{Key: p + "port", Default: fmt.Sprint(k.port), Kind: KindInt, Min: bound(1), Max: bound(65535),
 				Help: fmt.Sprintf("The port a %s check connects to. Single checks can override this.", k.label)},
-			Setting{Key: p + "tls", Default: k.tls, Kind: KindString, Options: []string{"implicit", "starttls", "none"},
-				Help: fmt.Sprintf("How %s checks encrypt: %s. none talks without encryption and is only allowed for checks that send no password (the depth ready, or wrong credentials of an unknown user). Single checks can override this.", k.label, k.help)},
-			Setting{Key: p + "verify_certificate", Default: "on", Kind: KindString, Options: []string{"on", "off"},
-				Help: fmt.Sprintf("Checks the certificate of the %s server. An invalid certificate counts as a lost sign-in with the reason, and the password is not sent. Single checks can override this.", k.label)},
 			Setting{Key: p + "ip_version", Default: "auto", Kind: KindString, Options: []string{"auto", "4", "6"},
 				Help: fmt.Sprintf("Which IP version %s checks use. auto takes the first address the name resolves to. Single checks can override this.", k.label)},
 			Setting{Key: p + "source_address", Default: "", Kind: KindString, AllowEmpty: true, rule: ruleIPAddress,
@@ -51,7 +50,19 @@ func loginSettings() []Setting {
 			Setting{Key: p + "lookup", Default: "include", Kind: KindString, Options: []string{"include", "exclude"},
 				Help: fmt.Sprintf("Whether the time of the name lookup counts in the time of %s checks. include counts it. exclude leaves it out, so that a slow name server does not move the graph; the breakdown of the time still shows it. Single checks can override this.", k.label)},
 		)
+		if k.ssh {
+			out = append(out, Setting{Key: p + "auth", Default: "password", Kind: KindString, Options: []string{"password", "keyboard", "both"},
+				Help: fmt.Sprintf("How %s checks prove who they are. password offers the password method. keyboard offers keyboard-interactive, which some servers use instead. both offers both, and a server that refuses the credentials then counts two failed logins. Single checks can override this.", k.label)})
+			continue
+		}
+		out = append(out,
+			Setting{Key: p + "tls", Default: k.tls, Kind: KindString, Options: []string{"implicit", "starttls", "none"},
+				Help: fmt.Sprintf("How %s checks encrypt: %s. none talks without encryption and is only allowed for checks that send no password (the depth ready, or wrong credentials of an unknown user). Single checks can override this.", k.label, k.help)},
+			Setting{Key: p + "verify_certificate", Default: "on", Kind: KindString, Options: []string{"on", "off"},
+				Help: fmt.Sprintf("Checks the certificate of the %s server. An invalid certificate counts as a lost sign-in with the reason, and the password is not sent. Single checks can override this.", k.label)},
+		)
 	}
+	out = append(out, moreSettings()...)
 	out = append(out,
 		Setting{Key: "probe.smtp.ehlo_name", Default: "smokeping-ng.invalid", Kind: KindString, rule: ruleHostName,
 			Help: "The name an SMTP check gives the server in its greeting (EHLO). Some servers refuse a greeting without a name that looks like a host name."},
@@ -79,4 +90,39 @@ func ruleUserName(value string) *ruleError {
 		return nil
 	}
 	return &ruleError{"The user name must be one line of text.", fmt.Sprintf("Enter a name without control characters, at most %d characters.", maxUserLength)}
+}
+
+// moreSettings are the global settings of the TLS and the socket checks.
+func moreSettings() []Setting {
+	var out []Setting
+	for _, k := range []struct{ kind, label, noun, count, interval, timeout string }{
+		{"tls", "TLS", "handshakes", "3", "500", "5000"},
+		{"socket", "socket", "exchanges", "3", "500", "3000"},
+	} {
+		p := "probe." + k.kind + "."
+		out = append(out,
+			Setting{Key: p + "count", Default: k.count, Kind: KindInt, Min: bound(1), Max: bound(20),
+				Help: fmt.Sprintf("Number of %s per round of a %s check. Each one that succeeds gives one value in the graph.", k.noun, k.label)},
+			Setting{Key: p + "interval_ms", Default: k.interval, Kind: KindInt, Unit: "ms", Min: bound(10), Max: bound(60000),
+				Help: fmt.Sprintf("Pause between two %s of one round of a %s check in milliseconds.", k.noun, k.label)},
+			Setting{Key: p + "timeout_ms", Default: k.timeout, Kind: KindInt, Unit: "ms", Min: bound(100), Max: bound(60000),
+				Help: fmt.Sprintf("How long one of the %s of a %s check may take in milliseconds before it counts as lost.", k.noun, k.label)},
+			Setting{Key: p + "ip_version", Default: "auto", Kind: KindString, Options: []string{"auto", "4", "6"},
+				Help: fmt.Sprintf("Which IP version %s checks use. auto takes the first address the name resolves to. Single checks can override this.", k.label)},
+			Setting{Key: p + "source_address", Default: "", Kind: KindString, AllowEmpty: true, rule: ruleIPAddress,
+				Help: fmt.Sprintf("IP address of this machine that %s checks leave from. Empty lets the system choose. Single checks can override this.", k.label)},
+			Setting{Key: p + "lookup", Default: "include", Kind: KindString, Options: []string{"include", "exclude"},
+				Help: fmt.Sprintf("Whether the time of the name lookup counts in the time of %s checks. include counts it. exclude leaves it out, so that a slow name server does not move the graph; the breakdown of the time still shows it. Single checks can override this.", k.label)},
+		)
+	}
+	return append(out,
+		Setting{Key: "probe.tls.port", Default: "443", Kind: KindInt, Min: bound(1), Max: bound(65535),
+			Help: "The port a TLS check connects to. Single checks can override this."},
+		Setting{Key: "probe.tls.min_version", Default: "1.2", Kind: KindString, Options: []string{"1.0", "1.1", "1.2", "1.3"},
+			Help: "The oldest TLS version a TLS check accepts. A server that speaks only an older version counts as lost with the reason. Single checks can override this."},
+		Setting{Key: "probe.tls.verify_certificate", Default: "on", Kind: KindString, Options: []string{"on", "off"},
+			Help: "Checks the certificate of the server. An invalid certificate counts as a lost handshake with the reason. Single checks can override this."},
+		Setting{Key: "probe.socket.max_read_kb", Default: "64", Kind: KindInt, Unit: "KiB", Min: bound(1), Max: bound(4096),
+			Help: "How many kilobytes of an answer a socket check reads while it looks for the expected text."},
+	)
 }

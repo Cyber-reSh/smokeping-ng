@@ -25,6 +25,10 @@ const GROUP_TITLES: Record<string, string> = {
   'probe.pop3': 'POP3 sign-in checks',
   'probe.smtp': 'SMTP sign-in checks',
   'probe.ftp': 'FTP sign-in checks',
+  'probe.ssh': 'SSH sign-in checks',
+  'probe.sftp': 'SFTP sign-in checks',
+  'probe.tls': 'TLS checks',
+  'probe.socket': 'Socket checks',
   'probe.login': 'Wrong sign-ins',
   'probe.mail': 'Mail sign-in checks',
   store: 'Writing measurements',
@@ -50,7 +54,7 @@ const GROUP_TITLES: Record<string, string> = {
 const UNIT_ENDINGS = ['seconds', 'ms', 'kb', 'mb', 'hours', 'days', 'minutes', 'percent']
 
 /** Words that keep their capitals in a readable name. */
-const ACRONYMS = new Set(['ip', 'icmp', 'tcp', 'udp', 'http', 'https', 'dns', 'tls', 'ttl', 'mtu', 'api', 'url', 'mcp', 'ui', 'id', 'imap', 'jmap', 'pop3', 'smtp', 'ftp', 'ehlo', 'totp'])
+const ACRONYMS = new Set(['ip', 'icmp', 'tcp', 'udp', 'http', 'https', 'dns', 'tls', 'ttl', 'mtu', 'api', 'url', 'mcp', 'ui', 'id', 'imap', 'jmap', 'pop3', 'smtp', 'ftp', 'ssh', 'sftp', 'tls', 'alpn', 'ehlo', 'totp'])
 
 export function groupOf(key: string): string {
   const parts = key.split('.')

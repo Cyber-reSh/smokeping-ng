@@ -12,7 +12,7 @@ import (
 )
 
 // CheckKinds lists the kinds of checks in the order the interface offers them.
-var CheckKinds = []string{"icmp", "tcp", "http", "dns", "imap", "jmap", "pop3", "smtp", "ftp"}
+var CheckKinds = []string{"icmp", "tcp", "http", "dns", "imap", "jmap", "pop3", "smtp", "ftp", "ssh", "sftp", "tls", "socket"}
 
 // ValidCheckKind reports whether kind is one of CheckKinds.
 func ValidCheckKind(kind string) bool {
@@ -55,6 +55,12 @@ const (
 	CheckDepth             = "depth"  // how far a sign-in check goes: "ready", "login" or "reject"
 	CheckRejectWith        = "rejectWith"
 	CheckInvalidUsername   = "invalidUsername"
+	CheckHostKey           = "hostKey"    // SSH, SFTP: the fingerprint the server must have
+	CheckStartTLS          = "starttls"   // TLS: the protocol whose command starts TLS, or none
+	CheckMinVersion        = "minVersion" // TLS: the oldest TLS version the check accepts
+	CheckALPN              = "alpn"       // TLS: the protocols offered in the handshake, separated by commas
+	CheckProtocol          = "protocol"   // socket: tcp or udp
+	CheckSend              = "send"       // socket: the text sent after the connection
 )
 
 // The depths of a sign-in check. The depth decides what the check sends and what its time covers.
@@ -72,7 +78,7 @@ const (
 var Depths = []string{DepthReady, DepthLogin, DepthReject}
 
 // LoginKinds are the kinds that can sign in to a service. Their password is sealed like the headers of an HTTP check.
-var LoginKinds = []string{"imap", "jmap", "pop3", "smtp", "ftp"}
+var LoginKinds = []string{"imap", "jmap", "pop3", "smtp", "ftp", "ssh", "sftp"}
 
 // IsLoginKind reports whether kind can sign in to a service.
 func IsLoginKind(kind string) bool {
@@ -157,12 +163,37 @@ func buildKindKeys() map[string]map[string]keyDef {
 	kinds := map[string]map[string]keyDef{"icmp": icmp, "tcp": tcp, "http": http, "dns": dns, "imap": imap, "jmap": jmap}
 	for _, k := range loginKinds {
 		keys := mailKeys(k.kind)
-		keys[CheckTLS] = keyDef{label: "The TLS mode", custom: enumValue("The TLS mode", "implicit", "starttls", "none")}
-		if k.kind != "smtp" { // an SMTP check has nothing to open after the sign-in
+		if k.ssh { // the connection is encrypted by the protocol itself: no TLS mode and no certificate
+			delete(keys, CheckVerifyCertificate)
+			delete(keys, CheckServerName)
+			keys[CheckAuth] = keyDef{label: "The sign-in method", custom: enumValue("The sign-in method", "password", "keyboard", "both")}
+			keys[CheckHostKey] = keyDef{label: "The host key", custom: hostKeyValue}
+		} else {
+			keys[CheckTLS] = keyDef{label: "The TLS mode", custom: enumValue("The TLS mode", "implicit", "starttls", "none")}
+		}
+		if k.kind != "smtp" && k.kind != "ssh" { // these have nothing to do after the sign-in
 			keys[CheckOpenMailbox] = keyDef{label: "The step after the sign-in", custom: onOffNamed("The step after the sign-in")}
 		}
 		kinds[k.kind] = keys
 	}
+
+	tlsKeys := commonKeys("tls", "The number of handshakes")
+	tlsKeys[CheckLookup] = lookupKey("tls")
+	tlsKeys[CheckPort] = keyDef{label: "The port", custom: portValue("The port")}
+	tlsKeys[CheckServerName] = keyDef{label: "The server name", custom: hostValue("The server name")}
+	tlsKeys[CheckStartTLS] = keyDef{label: "The protocol that starts TLS", custom: enumValue("The protocol that starts TLS", "none", "smtp", "imap", "pop3", "ftp")}
+	tlsKeys[CheckMinVersion] = keyDef{label: "The oldest TLS version", global: "probe.tls.min_version"}
+	tlsKeys[CheckALPN] = keyDef{label: "The protocols offered", custom: alpnValue}
+	tlsKeys[CheckVerifyCertificate] = keyDef{label: "The certificate check", global: "probe.tls.verify_certificate"}
+	kinds["tls"] = tlsKeys
+
+	socket := commonKeys("socket", "The number of exchanges")
+	socket[CheckLookup] = lookupKey("socket")
+	socket[CheckPort] = keyDef{label: "The port", custom: portValue("The port")}
+	socket[CheckProtocol] = keyDef{label: "The protocol", custom: enumValue("The protocol", "tcp", "udp")}
+	socket[CheckSend] = keyDef{label: "The text to send", custom: socketTextValue("The text to send")}
+	socket[CheckExpect] = keyDef{label: "The expected answer", custom: socketTextValue("The expected answer")}
+	kinds["socket"] = socket
 	return kinds
 }
 
@@ -246,6 +277,15 @@ func NormalizeCheckSettings(kind string, in map[string]any) (map[string]any, err
 	}
 	if kind == "tcp" && out[CheckPort] == nil {
 		return nil, portError("A TCP check needs a port.")
+	}
+	if kind == "socket" {
+		if out[CheckPort] == nil {
+			return nil, portError("A socket check needs a port.")
+		}
+		if out[CheckProtocol] == "udp" && out[CheckSend] == nil {
+			return nil, apperr.New("udp_needs_text", "A UDP check needs a text to send, because a UDP server answers only to a datagram.",
+				"Enter the text the check sends, or choose TCP to test the port.")
+		}
 	}
 	if out[CheckBody] != nil && out[CheckMethod] != "POST" {
 		return nil, apperr.New("body_needs_post", "A body can only be sent with the method POST.", "Set the method to POST or remove the body.")
@@ -467,6 +507,74 @@ func passwordValue(raw any) (any, error) {
 	return text, nil
 }
 
+// hostKeyValue checks the fingerprint an SSH check expects, in the form ssh-keygen -l prints it.
+func hostKeyValue(raw any) (any, error) {
+	text, err := settingText("The host key", raw)
+	if err != nil || text == "" {
+		return nil, err
+	}
+	if !probe.ValidFingerprint(text) {
+		return nil, apperr.New("invalid_setting", "The host key is not a fingerprint.",
+			"Enter it as ssh-keygen -l prints it, SHA256: and 43 characters, for example SHA256:uNiVztksCsDhcc0u9e8BujQXVUpKZIDTMczCvj3tD2s. Clear the field to accept any key.")
+	}
+	return text, nil
+}
+
+// maxALPN is the most protocols a TLS check offers.
+const maxALPN = 8
+
+var alpnPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9./+_-]{0,63}$`)
+
+// alpnValue checks the protocols a TLS check offers: names separated by commas, in the order of preference.
+func alpnValue(raw any) (any, error) {
+	text, err := settingText("The protocols offered", raw)
+	if err != nil || text == "" {
+		return nil, err
+	}
+	var names []string
+	for _, n := range strings.Split(text, ",") {
+		n = strings.TrimSpace(n)
+		if n == "" {
+			continue
+		}
+		if !alpnPattern.MatchString(n) {
+			return nil, apperr.New("invalid_setting", fmt.Sprintf("%q is not a protocol name.", n), "Write names like h2 or http/1.1, separated by commas.")
+		}
+		names = append(names, n)
+	}
+	if len(names) > maxALPN {
+		return nil, apperr.New("invalid_setting", fmt.Sprintf("A check offers at most %d protocols, got %d.", maxALPN, len(names)), "Remove the protocols you do not need.")
+	}
+	if len(names) == 0 {
+		return nil, nil
+	}
+	return strings.Join(names, ","), nil
+}
+
+// socketTextValue checks a text of a socket check: it must be readable in the notation of probe.ParseSocketText.
+func socketTextValue(label string) func(any) (any, error) {
+	return func(raw any) (any, error) {
+		text, ok := raw.(string)
+		if raw == nil || (ok && text == "") {
+			return nil, nil
+		}
+		if !ok {
+			return nil, apperr.New("invalid_setting", label+" has a value of the wrong type.", "Use a text.")
+		}
+		if len(text) > maxBodyLength {
+			return nil, apperr.New("invalid_setting", fmt.Sprintf("%s is longer than %d characters.", label, maxBodyLength), "Shorten the text.")
+		}
+		b, err := probe.ParseSocketText(text)
+		if err != nil {
+			return nil, apperr.New("invalid_setting", label+" cannot be read: "+err.Error()+".", "Use \\r, \\n, \\t, \\\\ and \\xNN for special characters.")
+		}
+		if len(b) > probe.MaxSocketSend {
+			return nil, apperr.New("invalid_setting", fmt.Sprintf("%s is longer than %d bytes.", label, probe.MaxSocketSend), "Shorten the text.")
+		}
+		return text, nil
+	}
+}
+
 func serverValue(raw any) (any, error) {
 	text, err := settingText("The server", raw)
 	if err != nil || text == "" {
@@ -540,6 +648,8 @@ type MailCheck struct {
 	RejectWith        string // reject: unknown_user or wrong_password
 	InvalidUsername   string // reject: the user name of unknown_user
 	HelloName         string // SMTP: the name in EHLO
+	SSHAuth           string // SSH, SFTP: password, keyboard or both
+	HostKey           string // SSH, SFTP: the fingerprint the server must have; empty accepts any
 }
 
 // SendsPassword reports whether the check sends its password to the server: only at the depth login. A check that
@@ -566,13 +676,18 @@ func ResolveMail(kind string, own map[string]any, v Values) MailCheck {
 		IPVersion:      versionOf(firstNonEmpty(ownString(own, CheckIPVersion), v.String(prefix+"ip_version"))),
 		SourceAddress:  firstNonEmpty(ownString(own, CheckSourceAddress), v.String(prefix+"source_address")),
 	}
-	m.VerifyCertificate = firstNonEmpty(ownString(own, CheckVerifyCertificate), v.String(prefix+"verify_certificate")) == "on"
 	m.Depth = firstNonEmpty(ownString(own, CheckDepth), DepthLogin)
 	m.RejectWith = firstNonEmpty(ownString(own, CheckRejectWith), v.String("probe.login.reject_with"))
 	m.InvalidUsername = firstNonEmpty(ownString(own, CheckInvalidUsername), v.String("probe.login.invalid_username"))
 	if m.Depth == DepthReject && ownInt(own, CheckCount) == 0 {
 		m.Count = v.Int("probe.login.reject_count") // a wrong sign-in is a failed login in the log of the server
 	}
+	if kind == "ssh" || kind == "sftp" {
+		m.SSHAuth = firstNonEmpty(ownString(own, CheckAuth), v.String(prefix+"auth"))
+		m.HostKey = ownString(own, CheckHostKey)
+		return m
+	}
+	m.VerifyCertificate = firstNonEmpty(ownString(own, CheckVerifyCertificate), v.String(prefix+"verify_certificate")) == "on"
 	if kind != "jmap" {
 		m.TLS = firstNonEmpty(ownString(own, CheckTLS), v.String(prefix+"tls"))
 		m.HelloName = v.String("probe.smtp.ehlo_name")
@@ -592,7 +707,7 @@ func ResolveMail(kind string, own map[string]any, v Values) MailCheck {
 // setting, else probe.<kind>.lookup.
 func ExcludesLookup(kind string, own map[string]any, v Values) bool {
 	switch {
-	case kind == "tcp" || kind == "http" || IsLoginKind(kind):
+	case kind == "tcp" || kind == "http" || kind == "tls" || kind == "socket" || IsLoginKind(kind):
 	default:
 		return false // a ping and a DNS check have no lookup of their own to leave out
 	}
@@ -649,6 +764,70 @@ func firstPositive(a, b int) int {
 		return a
 	}
 	return b
+}
+
+// TLSCheck is what a TLS check measures with.
+type TLSCheck struct {
+	Port              int
+	ServerName        string
+	StartTLS          string // none, smtp, imap, pop3 or ftp
+	MinVersion        string
+	ALPN              []string
+	VerifyCertificate bool
+	HelloName         string
+	Count             int
+	IPVersion         int
+	SourceAddress     string
+}
+
+// ResolveTLS combines the own settings of a TLS check with the global ones.
+func ResolveTLS(own map[string]any, v Values) TLSCheck {
+	c := TLSCheck{
+		Port:          firstPositive(ownInt(own, CheckPort), v.Int("probe.tls.port")),
+		ServerName:    ownString(own, CheckServerName),
+		StartTLS:      ownString(own, CheckStartTLS),
+		MinVersion:    firstNonEmpty(ownString(own, CheckMinVersion), v.String("probe.tls.min_version")),
+		HelloName:     v.String("probe.smtp.ehlo_name"),
+		Count:         firstPositive(ownInt(own, CheckCount), v.Int("probe.tls.count")),
+		IPVersion:     versionOf(firstNonEmpty(ownString(own, CheckIPVersion), v.String("probe.tls.ip_version"))),
+		SourceAddress: firstNonEmpty(ownString(own, CheckSourceAddress), v.String("probe.tls.source_address")),
+	}
+	if c.StartTLS == "none" {
+		c.StartTLS = ""
+	}
+	for _, n := range strings.Split(ownString(own, CheckALPN), ",") {
+		if n = strings.TrimSpace(n); n != "" {
+			c.ALPN = append(c.ALPN, n)
+		}
+	}
+	c.VerifyCertificate = firstNonEmpty(ownString(own, CheckVerifyCertificate), v.String("probe.tls.verify_certificate")) == "on"
+	return c
+}
+
+// SocketCheck is what a socket check measures with.
+type SocketCheck struct {
+	Protocol      string // tcp or udp
+	Port          int
+	Send          string
+	Expect        string
+	MaxReadBytes  int
+	Count         int
+	IPVersion     int
+	SourceAddress string
+}
+
+// ResolveSocket combines the own settings of a socket check with the global ones.
+func ResolveSocket(own map[string]any, v Values) SocketCheck {
+	return SocketCheck{
+		Protocol:      firstNonEmpty(ownString(own, CheckProtocol), "tcp"),
+		Port:          ownInt(own, CheckPort),
+		Send:          ownString(own, CheckSend),
+		Expect:        ownString(own, CheckExpect),
+		MaxReadBytes:  v.Int("probe.socket.max_read_kb") * 1024,
+		Count:         firstPositive(ownInt(own, CheckCount), v.Int("probe.socket.count")),
+		IPVersion:     versionOf(firstNonEmpty(ownString(own, CheckIPVersion), v.String("probe.socket.ip_version"))),
+		SourceAddress: firstNonEmpty(ownString(own, CheckSourceAddress), v.String("probe.socket.source_address")),
+	}
 }
 
 // ResolveTCP combines the own settings of a TCP check with the global ones.
@@ -727,7 +906,15 @@ func CheckLabel(kind string, own map[string]any, address string) string {
 		return label + " " + firstNonEmpty(ownString(own, CheckPath), "/")
 	case "dns":
 		return "DNS " + firstNonEmpty(ownString(own, CheckType), "A") + " " + firstNonEmpty(ownString(own, CheckName), address)
-	case "imap", "jmap", "pop3", "smtp", "ftp":
+	case "tls":
+		label := fmt.Sprintf("TLS %d", firstPositive(ownInt(own, CheckPort), 443))
+		if p := ownString(own, CheckStartTLS); p != "" && p != "none" {
+			label += " " + strings.ToUpper(p)
+		}
+		return label
+	case "socket":
+		return fmt.Sprintf("Socket %s %d", strings.ToUpper(firstNonEmpty(ownString(own, CheckProtocol), "tcp")), ownInt(own, CheckPort))
+	case "imap", "jmap", "pop3", "smtp", "ftp", "ssh", "sftp":
 		label := strings.ToUpper(kind)
 		switch ownString(own, CheckDepth) {
 		case DepthReady:

@@ -507,7 +507,24 @@ func (s *Scheduler) kindOptions(kind, address string, settings map[string]any) (
 				UserAgent: strings.ReplaceAll(v.String("probe.http.user_agent"), "{version}", version),
 			},
 		}
-	case "imap", "jmap", "pop3", "smtp", "ftp":
+	case "tls":
+		c := config.ResolveTLS(settings, v)
+		o = probe.Options{
+			Count: c.Count, IPVersion: c.IPVersion, SourceAddress: c.SourceAddress,
+			PacketInterval: v.Duration("probe.tls.interval_ms"), Timeout: v.Duration("probe.tls.timeout_ms"),
+			TLS: &probe.TLSHandshake{
+				Port: c.Port, ServerName: c.ServerName, StartTLS: c.StartTLS, MinVersion: c.MinVersion, ALPN: c.ALPN,
+				VerifyCertificate: c.VerifyCertificate, HelloName: c.HelloName,
+			},
+		}
+	case "socket":
+		c := config.ResolveSocket(settings, v)
+		o = probe.Options{
+			Count: c.Count, IPVersion: c.IPVersion, SourceAddress: c.SourceAddress,
+			PacketInterval: v.Duration("probe.socket.interval_ms"), Timeout: v.Duration("probe.socket.timeout_ms"),
+			Socket: &probe.SocketExchange{Protocol: c.Protocol, Port: c.Port, Send: c.Send, Expect: c.Expect, MaxReadBytes: c.MaxReadBytes},
+		}
+	case "imap", "jmap", "pop3", "smtp", "ftp", "ssh", "sftp":
 		c := config.ResolveMail(kind, settings, v)
 		password := ""
 		if c.SendsPassword() { // a check that sends none must not fail on a password it cannot open
@@ -532,6 +549,7 @@ func (s *Scheduler) kindOptions(kind, address string, settings map[string]any) (
 				UserAgent:         strings.ReplaceAll(v.String("probe.http.user_agent"), "{version}", version),
 				PauseAfterRefusal: v.Duration("probe.mail.pause_after_refusal_minutes"),
 				Depth:             c.Depth, RejectWith: c.RejectWith, InvalidUsername: c.InvalidUsername, HelloName: c.HelloName,
+				SSHAuth: c.SSHAuth, HostKey: c.HostKey,
 				RejectMinInterval: time.Duration(v.Int("probe.login.reject_min_interval_seconds")) * time.Second,
 			},
 		}

@@ -38,7 +38,7 @@ func (h *harness) openedPassword(check int64) string {
 }
 
 func TestMailCheckPasswordIsSealedAndMasked(t *testing.T) {
-	for _, kind := range []string{"imap", "jmap", "pop3", "smtp", "ftp"} {
+	for _, kind := range []string{"imap", "jmap", "pop3", "smtp", "ftp", "ssh", "sftp"} {
 		t.Run(kind, func(t *testing.T) {
 			h := newHarness(t)
 			h.setup()

@@ -16,10 +16,14 @@ export const KIND_FIELDS: Record<string, string[]> = {
   pop3: ['depth', 'tls', 'port', 'rejectWith', 'invalidUsername', 'username', 'password', 'openMailbox', 'serverName', 'verifyCertificate', 'lookup', 'count', 'ipVersion', 'sourceAddress'],
   smtp: ['depth', 'tls', 'port', 'rejectWith', 'invalidUsername', 'username', 'password', 'serverName', 'verifyCertificate', 'lookup', 'count', 'ipVersion', 'sourceAddress'],
   ftp: ['depth', 'tls', 'port', 'rejectWith', 'invalidUsername', 'username', 'password', 'openMailbox', 'serverName', 'verifyCertificate', 'lookup', 'count', 'ipVersion', 'sourceAddress'],
+  ssh: ['depth', 'auth', 'port', 'hostKey', 'rejectWith', 'invalidUsername', 'username', 'password', 'lookup', 'count', 'ipVersion', 'sourceAddress'],
+  sftp: ['depth', 'auth', 'port', 'hostKey', 'rejectWith', 'invalidUsername', 'username', 'password', 'openMailbox', 'lookup', 'count', 'ipVersion', 'sourceAddress'],
+  tls: ['port', 'starttls', 'serverName', 'minVersion', 'alpn', 'verifyCertificate', 'lookup', 'count', 'ipVersion', 'sourceAddress'],
+  socket: ['protocol', 'port', 'send', 'expect', 'lookup', 'count', 'ipVersion', 'sourceAddress'],
 }
 
 /** The kinds that sign in to a service. A check of these kinds goes as far as its depth says. */
-export const LOGIN_KINDS = new Set(['imap', 'jmap', 'pop3', 'smtp', 'ftp'])
+export const LOGIN_KINDS = new Set(['imap', 'jmap', 'pop3', 'smtp', 'ftp', 'ssh', 'sftp'])
 
 /** The depths of a sign-in check: how far it goes. The empty one is what every check was before depths existed. */
 export type Depth = '' | 'ready' | 'reject'
@@ -35,7 +39,7 @@ export function visibleFields(kind: string, f: Fields, rejectWith = ''): string[
   const depth = (f.depth ?? '') as Depth
   const way = f.rejectWith || rejectWith || 'unknown_user'
   const drop = new Set<string>()
-  if (depth === 'ready') ['username', 'password', 'openMailbox', 'rejectWith', 'invalidUsername'].forEach((k) => drop.add(k))
+  if (depth === 'ready') ['auth', 'username', 'password', 'openMailbox', 'rejectWith', 'invalidUsername'].forEach((k) => drop.add(k))
   else if (depth === 'reject') {
     drop.add('password')
     drop.add('openMailbox')
@@ -52,6 +56,7 @@ export function defaultFields(kind: string): Fields {
   if (kind === 'http') return { scheme: 'https', method: 'GET' }
   if (kind === 'dns') return { type: 'A' }
   if (kind === 'jmap') return { auth: 'basic' }
+  if (kind === 'socket') return { protocol: 'tcp' }
   return {}
 }
 
@@ -76,8 +81,8 @@ export function settingsOf(kind: string, f: Fields): CheckSettings {
       if (lines.length) out[key] = lines
       continue
     }
-    if (key === 'body' || key === 'password') {
-      // Sent as typed: spaces at the ends of a password count.
+    if (key === 'body' || key === 'password' || key === 'send' || (kind === 'socket' && key === 'expect')) {
+      // Sent as typed: spaces at the ends of a password or of a text to send count.
       if ((f[key] ?? '').trim()) out[key] = f[key]
       continue
     }
