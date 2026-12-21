@@ -3,6 +3,10 @@
 Every release with the pull request that made it. Longer notes are on the
 [releases page](https://github.com/brightcolor/spng/releases). CI adds the entry when a pull request is merged.
 
+## 0.41.0 (2026-12-21)
+
+- Refuse the outdated sign-in methods of PostgreSQL and MySQL by default ([#124](https://github.com/brightcolor/spng/pull/124))
+
 ## 0.40.0 (2026-12-21)
 
 - Add Redis, PostgreSQL, MySQL, LDAP and NTP checks ([#120](https://github.com/brightcolor/spng/pull/120))
