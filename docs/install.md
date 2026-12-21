@@ -101,6 +101,13 @@ The web interface and `GET /api/v1/health` warn before it gets that far. The war
 - a round was missed within the last `health.window_minutes` (default 15) and shows as a gap in the graph, or
 - the slots are used to `health.utilization_warning_percent` (default 80) or more.
 
+A warning also appears when finished rounds cannot be saved, for example because the disk is full. The rounds wait in
+memory, up to `store.write_queue_rounds`, and are saved as soon as the database takes them.
+
+For a monitor, `GET /healthz` answers without a sign-in: `{"status":"ok"}`, or `{"status":"degraded"}` while one of these
+warnings is active. The status code stays 200 in both cases, so that a proxy keeps showing the interface that explains the
+problem; it is 503 when the database does not answer at all.
+
 The warning names the next step: raise `check.max_parallel` (it takes effect after a restart), lengthen
 `check.step_seconds` or remove checks.
 

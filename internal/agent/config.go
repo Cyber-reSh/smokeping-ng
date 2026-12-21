@@ -18,6 +18,7 @@ type Config struct {
 	Token  string
 	Allow  []string // networks in CIDR notation; empty allows what the server allows
 	Status string   // path of the status file; empty writes none
+	Buffer string   // path of the file for rounds that wait for the server; empty keeps them in memory only
 }
 
 // The keys of the configuration file and the environment variables that override them.
@@ -26,6 +27,7 @@ const (
 	EnvToken  = "SPNG_SATELLITE_TOKEN"
 	EnvAllow  = "SPNG_SATELLITE_ALLOW"
 	EnvStatus = "SPNG_SATELLITE_STATUS"
+	EnvBuffer = "SPNG_SATELLITE_BUFFER"
 )
 
 // legacyEnv names the variables of the time the satellite was called agent; they keep working.
@@ -41,7 +43,10 @@ func env(getenv func(string) string, name string) string {
 	if v := getenv(name); v != "" {
 		return v
 	}
-	return getenv(legacyEnv[name])
+	if former := legacyEnv[name]; former != "" {
+		return getenv(former)
+	}
+	return ""
 }
 
 func invalid(msg, hint string) error { return apperr.New("invalid_agent_config", msg, hint) }
@@ -79,8 +84,10 @@ func Parse(file string, getenv func(string) string, flags Config) (Config, error
 			c.Allow = splitList(value)
 		case "status":
 			c.Status = value
+		case "buffer":
+			c.Buffer = value
 		default:
-			return Config{}, invalid(fmt.Sprintf("The satellite configuration names the unknown setting %q in line %d.", key, n+1), "Use server, token, allow and status.")
+			return Config{}, invalid(fmt.Sprintf("The satellite configuration names the unknown setting %q in line %d.", key, n+1), "Use server, token, allow, status and buffer.")
 		}
 	}
 	if v := env(getenv, EnvServer); v != "" {
@@ -94,6 +101,9 @@ func Parse(file string, getenv func(string) string, flags Config) (Config, error
 	}
 	if v := env(getenv, EnvStatus); v != "" {
 		c.Status = v
+	}
+	if v := env(getenv, EnvBuffer); v != "" {
+		c.Buffer = v
 	}
 	if flags.Server != "" {
 		c.Server = flags.Server
@@ -141,6 +151,9 @@ func (c Config) Content() string {
 	}
 	if c.Status != "" {
 		fmt.Fprintf(&b, "status = %s\n", c.Status)
+	}
+	if c.Buffer != "" {
+		fmt.Fprintf(&b, "buffer = %s\n", c.Buffer)
 	}
 	return b.String()
 }

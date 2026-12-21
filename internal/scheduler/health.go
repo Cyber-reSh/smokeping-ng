@@ -2,6 +2,7 @@ package scheduler
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/brightcolor/spng/internal/config"
@@ -61,12 +62,16 @@ func (s *Scheduler) Health() Health {
 		stats[id] = *st
 	}
 	parallel := cap(s.sem)
-	vals := s.vals
+	vals, writeProblem := s.vals, s.writeProblem
 	s.mu.Unlock()
 	if parallel == 0 {
 		parallel = vals.Int("check.max_parallel")
 	}
-	return assess(stats, parallel, vals, s.clock.Now())
+	h := assess(stats, parallel, vals, s.clock.Now())
+	if writeProblem != "" {
+		h.Problems = append([]string{"Finished rounds cannot be saved: " + strings.TrimSuffix(writeProblem, ".") + ". They wait in memory and are saved as soon as the database takes them; a restart loses them. Check the disk space of the data folder and whether another program holds the database."}, h.Problems...)
+	}
+	return h
 }
 
 // assess judges the remembered state. It has no side effects, so tests can feed it any numbers.

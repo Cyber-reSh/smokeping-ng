@@ -27,6 +27,13 @@ func (b *Buffer) Len() int {
 	return len(b.rounds)
 }
 
+// All returns a copy of the waiting rounds, oldest first.
+func (b *Buffer) All() []agenthub.Round {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return append([]agenthub.Round(nil), b.rounds...)
+}
+
 // Take removes up to n of the oldest rounds and returns them.
 func (b *Buffer) Take(n int) []agenthub.Round {
 	b.mu.Lock()

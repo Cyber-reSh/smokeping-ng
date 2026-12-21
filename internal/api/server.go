@@ -285,7 +285,13 @@ func (s *server) health(w http.ResponseWriter, r *http.Request) {
 			"The database does not answer.", "Check the data folder and the server log.")})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	// The address answers 200 also while the measuring has a problem: a proxy that takes an unhealthy server out would
+	// hide the interface that explains it. A monitor reads the status; the details need a sign-in.
+	status := "ok"
+	if len(s.Scheduler.Health().Problems) > 0 {
+		status = "degraded"
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": status})
 }
 
 func (s *server) status(w http.ResponseWriter, r *http.Request) {

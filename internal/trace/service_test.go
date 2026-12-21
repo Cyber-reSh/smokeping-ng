@@ -517,3 +517,20 @@ func TestATraceToADeniedNetworkIsRefusedBeforeItRuns(t *testing.T) {
 		}
 	}
 }
+
+type crashingTracer struct{}
+
+func (crashingTracer) Trace(context.Context, string, Options) (Result, error) { panic("bug") }
+
+func TestACrashingTraceFreesItsPlace(t *testing.T) {
+	f := newSvcFixture(t, map[string]string{"trace.max_concurrent": "1"})
+	ev := f.raised(f.host("router", "192.0.2.1"))
+	f.svc.t = crashingTracer{}
+	f.svc.OnAlarm(ev)
+	if text := f.svc.Summary(context.Background(), ev.ID, 5*time.Second); text != "" {
+		t.Errorf("summary = %q, want none", text)
+	}
+	if err := f.svc.acquire(false); err != nil {
+		t.Errorf("the place of the crashed trace is still taken: %v", err)
+	}
+}

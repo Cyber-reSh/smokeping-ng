@@ -11,6 +11,7 @@ import (
 
 	"github.com/brightcolor/spng/internal/apperr"
 	"github.com/brightcolor/spng/internal/config"
+	"github.com/brightcolor/spng/internal/contain"
 	"github.com/brightcolor/spng/internal/probe"
 	"github.com/brightcolor/spng/internal/scheduler"
 	"github.com/brightcolor/spng/internal/store"
@@ -368,7 +369,7 @@ func (h *Hub) Watch(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-time.After(every):
-			h.CheckOffline(ctx)
+			_ = contain.Do("the watch over the satellites", func() { h.CheckOffline(ctx) })
 		}
 	}
 }

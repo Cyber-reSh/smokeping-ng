@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/brightcolor/spng/internal/apperr"
+	"github.com/brightcolor/spng/internal/contain"
 	"github.com/brightcolor/spng/internal/probe"
 	"golang.org/x/net/icmp"
 	"golang.org/x/net/ipv4"
@@ -387,6 +388,7 @@ func (t *rawTracer) resolveNames(ctx context.Context, res *Result, o Options) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			defer contain.Catch("the lookup of a router name")
 			c, cancel := context.WithTimeout(ctx, o.Timeout)
 			defer cancel()
 			if names, err := t.lookupAddr(c, h.Address); err == nil && len(names) > 0 {

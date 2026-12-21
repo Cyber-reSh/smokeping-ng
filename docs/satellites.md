@@ -68,14 +68,14 @@ connection test. See [OPNsense](opnsense.md).
 ### As a container
 
 ```sh
-docker run -d --name spng-satellite --restart unless-stopped --no-healthcheck \
+docker run -d --name spng-satellite --restart unless-stopped --no-healthcheck -v spng-satellite:/data \
   --sysctl net.ipv4.ping_group_range="0 2147483647" --cap-add NET_RAW \
   -e SPNG_SATELLITE_SERVER=https://spng.example.org -e SPNG_SATELLITE_TOKEN=spng_… \
   ghcr.io/brightcolor/spng:<version> satellite run
 ```
 
 `--sysctl` and `--cap-add` allow the pings, `--no-healthcheck` switches off the health check of the image, which asks
-the web interface of a server.
+the web interface of a server. The volume keeps the rounds that wait for the server when the container is replaced.
 
 ### Configuration of the satellite
 
@@ -88,6 +88,7 @@ wins.
 | `token` | `SPNG_SATELLITE_TOKEN` | `--token` | The token from the page Satellites. It starts with `spng_`. |
 | `allow` | `SPNG_SATELLITE_ALLOW` | `--allow` | Networks the satellite may measure, in CIDR notation and separated by commas, for example `192.0.2.0/24, 2001:db8::/32`. Empty allows what the server allows. |
 | `status` | `SPNG_SATELLITE_STATUS` | – | Optional. File the satellite writes its state to after every request and delivery: connected, checks, last contact, last delivery, waiting rounds, latest problem. It never holds the token. Empty writes none. |
+| `buffer` | `SPNG_SATELLITE_BUFFER` | – | File for the rounds that wait for the server, so that they survive a restart of the satellite. `spng satellite install` sets it to `buffer.jsonl` in the data folder, the container image to `/data/satellite-buffer.jsonl`, the OPNsense plugin to `/var/db/spng-agent/buffer.jsonl`. Empty keeps the rounds in memory only. |
 
 ## What the satellite measures
 
@@ -126,9 +127,11 @@ for example the `https://` one.
 
 ## When the server is away
 
-The satellite keeps its rounds in memory and delivers them when the server answers again. They arrive marked as late: they
-fill the graph and raise no alarms after the fact. Rounds older than `satellite.buffer_hours` are dropped; a restart of
-the satellite drops what it holds.
+The satellite keeps its rounds and delivers them when the server answers again. They arrive marked as late: they
+fill the graph and raise no alarms after the fact. Rounds older than `satellite.buffer_hours` are dropped. With the
+setting `buffer` the waiting rounds are also written to a file, and a restarted satellite delivers them; the file is
+removed once the server has everything. A satellite installed as a service by an earlier version gets the setting when you run
+`spng satellite install` again, or when you add the line `buffer = …` to its configuration file.
 
 The server checks the time of every round itself. It drops rounds older than the buffer can hold and rounds of checks
 that are switched off, raises no alarm for a round older than `satellite.push_seconds` plus

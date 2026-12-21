@@ -16,7 +16,7 @@ paths:
     get:
       operationId: health
       tags: [Status]
-      summary: "Whether the program runs and its database answers"
+      summary: "Whether the program runs and its database answers. The field status is ok, or degraded while the measuring has a problem that the overview explains"
       security: []
       responses:
         "2XX": {description: Done}
