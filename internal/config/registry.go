@@ -201,6 +201,10 @@ func baseRegistry() []Setting {
 			Help: "How many kilobytes of an answer are read to look for the expected text of a check.",
 		},
 		{
+			Key: "probe.http.version", Default: "1.1", Kind: KindString, Options: []string{"1.1", "2"},
+			Help: "The HTTP version HTTP checks speak. 1.1 is what every earlier version used; 2 needs https and negotiates HTTP/2 with the server. Single checks can override this.",
+		},
+		{
 			Key: "probe.http.user_agent", Default: "Smokeping-ng/{version}", Kind: KindString,
 			Help: "The name HTTP checks send as User-Agent. {version} is replaced by the version of Smokeping-ng.",
 		},

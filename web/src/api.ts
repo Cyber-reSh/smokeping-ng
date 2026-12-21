@@ -169,6 +169,8 @@ export interface CheckTestResult {
   certExpires?: string
   /** Milliseconds per stage of the time; absent for a ping and a DNS check. */
   stages?: Record<string, number>
+  /** What the last answer of an HTTP check looked like. */
+  answer?: { protocol: string; status: number; contentType: string; size: number; snippet: string }
 }
 /** Where the time of a check went over a range. */
 export interface StageSeriesResponse {

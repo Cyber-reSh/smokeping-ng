@@ -1,15 +1,18 @@
 import { useEffect, useState } from 'preact/hooks'
+import { Fragment, type ComponentChildren } from 'preact'
 import { Button, cn } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { inputClass } from '../ui/Feedback'
 import { api, type Check, type CheckTestResult, type Path, type PathGroup, type PathSelection, type SettingItem, type Target } from '../api'
 import { CHECK_KINDS, CHECK_PRESETS, DNS_TYPES } from '../defaults'
-import { fieldsOf, LOGIN_KINDS, labelOf, resultText, settingsOf, visibleFields, type Fields } from '../checks'
+import { defaultRungs, fieldsOf, ladderChecks, LOGIN_KINDS, labelOf, resultText, rungsOf, SECTIONS, settingsOf, visibleFields, type Fields, type RungId } from '../checks'
 import { fmtMs } from '../graph/legend'
 import { t } from '../i18n'
 import { pathOf, useApp } from '../state'
 import { Alert } from './Alert'
+import { AnswerPanel, RequestEditor } from './RequestEditor'
 import { PlacePicker } from './PlacePicker'
+import { ServiceLadder } from './ServiceLadder'
 import { StageBar } from './StageBar'
 import { selectionFrom } from '../selection'
 
@@ -19,7 +22,6 @@ const VERSIONS: Array<{ id: string; label: string }> = [
   { id: '4', label: 'IPv4 only' },
   { id: '6', label: 'IPv6 only' },
 ]
-const METHODS = ['GET', 'HEAD', 'POST']
 const SCHEMES = ['https', 'http']
 
 /** How far a sign-in check goes. The empty one is what every check did before depths existed. */
@@ -78,6 +80,7 @@ function followed(kind: string, key: string, depth = ''): string {
     case 'sourceAddress': return `probe.${kind}.source_address`
     case 'okStatus': return 'probe.http.ok_status'
     case 'followRedirects': return 'probe.http.follow_redirects'
+    case 'httpVersion': return 'probe.http.version'
     case 'verifyCertificate': return `probe.${kind}.verify_certificate`
     case 'lookup': return `probe.${kind}.lookup`
     case 'tls': return `probe.${kind}.tls`
@@ -92,6 +95,13 @@ function followed(kind: string, key: string, depth = ''): string {
   }
 }
 
+/** The title of a section; a few depend on the kind. */
+function sectionTitle(id: string, kind: string): string {
+  if (id === 'request') return kind === 'socket' ? 'What is sent' : 'Request'
+  if (id === 'answer') return kind === 'socket' ? 'The answer that counts' : 'A good answer'
+  return SECTIONS.find((s) => s.id === id)?.title ?? id
+}
+
 interface Props {
   target: Target
   /** The check to edit; a missing one means a new check. */
@@ -103,13 +113,20 @@ interface Props {
   onClose: () => void
 }
 
-/** Adds a check or edits one: the kind, the fields of the kind with the global setting each follows, a test round. */
+/**
+ * Adds a check or edits one. The form is built in sections: where the check connects, the sign-in, the request, what
+ * counts as a good answer and how it is measured. A new check of a service can add the whole ladder of checks at once.
+ * Test now shows the time per stage and, for a request, what the answer looked like.
+ */
 export function CheckForm({ target, check, source, globals, onClose }: Props) {
   const app = useApp()
   const start = check ?? source
+  const adding = !check && !source
   const [kind, setKind] = useState(start?.kind ?? 'icmp')
   const [step, setStep] = useState(start?.stepSeconds ? String(start.stepSeconds) : '')
   const [f, setF] = useState<Fields>(fieldsOf(start?.kind ?? 'icmp', start?.settings))
+  const [formKey, setFormKey] = useState(0)
+  const [ticked, setTicked] = useState<RungId[]>(defaultRungs(start?.kind ?? 'icmp'))
   const [hostId, setHostId] = useState(target.id)
   const hosts = app.targets.filter((x) => x.kind === 'host')
   const onHost = hosts.find((x) => x.id === hostId) ?? target
@@ -123,10 +140,17 @@ export function CheckForm({ target, check, source, globals, onClose }: Props) {
   useEffect(() => { api.paths().then(setChoices).catch(() => undefined) }, [])
   // The choice of paths shows once there is more than the server to choose from.
   const picking = choices.paths.length > 1 || choices.groups.length > 0
+  // A new check of a service adds rungs; editing or copying a check keeps its one depth.
+  const ladder = adding && rungsOf(kind).length > 0
 
   const global = (key: string) => globals.find((i) => i.key === key)?.value ?? ''
+  const login = LOGIN_KINDS.has(kind)
+  const rejectWith = global('probe.login.reject_with')
+  // In the ladder the depths come from the ticked rungs: the form shows the fields of all of them.
+  const ladderDepths = ticked.filter((r) => r === 'ready' || r === 'login' || r === 'reject').map((r) => (r === 'login' ? '' : r))
+  const depth = ladder && login ? (ladderDepths.includes('') ? '' : ladderDepths[0] ?? 'ready') : (f.depth ?? '')
   const hint = (key: string, unit = '') => {
-    const source = followed(kind, key, f.depth)
+    const source = followed(kind, key, depth)
     if (!source) return null
     const v = global(source)
     return <span class="text-xs font-normal text-muted-foreground">{v === '' ? t('empty: let the system choose') : t('empty: {value}{unit}', { value: v, unit })}</span>
@@ -137,6 +161,8 @@ export function CheckForm({ target, check, source, globals, onClose }: Props) {
   const changeKind = (next: string) => {
     setKind(next)
     setF(fieldsOf(next, undefined))
+    setTicked(defaultRungs(next))
+    setFormKey(formKey + 1)
     setResult(null)
     setError(null)
   }
@@ -145,9 +171,12 @@ export function CheckForm({ target, check, source, globals, onClose }: Props) {
     if (!p) return
     setKind('http')
     setF({ ...fieldsOf('http', undefined), ...p.fields })
+    setTicked(defaultRungs('http'))
+    setFormKey(formKey + 1)
     setResult(null)
     setError(null)
   }
+  const toggle = (id: RungId) => { setTicked(ticked.includes(id) ? ticked.filter((r) => r !== id) : [...ticked, id]); setResult(null) }
 
   const run = async (work: () => Promise<void>) => {
     setBusy(true)
@@ -161,13 +190,44 @@ export function CheckForm({ target, check, source, globals, onClose }: Props) {
     return n
   }
 
+  const tlsOptions = TLS_CHOICES[kind] ?? []
+  const tlsMode = f.tls || global(`probe.${kind}.tls`)
+  const portHint = kind === 'http' ? (f.scheme === 'http' ? '80' : '443') : kind === 'tls' ? (STARTTLS_PORTS[f.starttls ?? ''] ?? '443') : (PORTS[kind]?.[tlsMode] ?? (kind === 'jmap' ? '443' : '22'))
+  const rejectMin = Number(global('probe.login.reject_min_interval_seconds')) || 0
+
   const save = (e: Event) => {
     e.preventDefault()
     void run(async () => {
       if (picking && selection && selection.paths.length === 0 && selection.groups.length === 0) {
         throw new Error(t('Tick at least one place, or the check measures nothing.'))
       }
-      const body = { stepSeconds: stepNumber(), settings: settingsOf(kind, f), ...(picking ? { selection } : {}) }
+      const own = { ...(picking ? { selection } : {}) }
+      if (ladder) {
+        if (!ticked.length) throw new Error(t('Tick at least one check to add.'))
+        const seconds = stepNumber()
+        const port = Number(f.port) || Number(portHint) || 0
+        const made = ladderChecks(kind, f, ticked, port, rejectWith)
+        let added = 0
+        try {
+          for (const c of made) {
+            // A check with wrong sign-ins has its own shortest step; the others follow the step of the form.
+            const stepSeconds = c.wrongLogin ? Math.max(seconds, rejectMin) : seconds
+            await api.createCheck(target.id, { kind: c.kind, stepSeconds, settings: c.settings, ...own })
+            added++
+          }
+        } catch (err) {
+          if (added > 0) {
+            await app.reload()
+            const next = made[added]
+            throw new Error(`${t('{count} checks were added before the next one failed. Correct the form and add the rest; the ones added stay.', { count: added })} ${next ? `(${t(rungsOf(kind).find((r) => r.id === next.rung)?.label ?? '')}) ` : ''}${err instanceof Error ? err.message : ''}`.trim())
+          }
+          throw err
+        }
+        await app.reload()
+        onClose()
+        return
+      }
+      const body = { stepSeconds: stepNumber(), settings: settingsOf(kind, f), ...own }
       if (check) await api.patchCheck(check.id, body)
       else if (source) await api.createCheck(hostId, { kind, ...body, copyFrom: source.id })
       else await api.createCheck(target.id, { kind, ...body })
@@ -178,7 +238,9 @@ export function CheckForm({ target, check, source, globals, onClose }: Props) {
   const test = () => {
     setResult(null)
     void run(async () => {
-      setResult(await api.testCheck({ targetId: source ? hostId : target.id, checkId: (check ?? source)?.id, kind, settings: settingsOf(kind, f) }))
+      // In the ladder the test goes as far as the deepest rung that signs in correctly.
+      const settings = ladder && login ? settingsOf(kind, { ...f, depth }, visibleFields(kind, { ...f, depth }, rejectWith)) : settingsOf(kind, f)
+      setResult(await api.testCheck({ targetId: source ? hostId : target.id, checkId: (check ?? source)?.id, kind, settings }))
     })
   }
   const clear = () => run(async () => {
@@ -188,7 +250,11 @@ export function CheckForm({ target, check, source, globals, onClose }: Props) {
     onClose()
   })
 
-  const shown = visibleFields(kind, f, global('probe.login.reject_with'))
+  // The fields to show: those of the kind that make sense at this depth, or at all ticked depths of the ladder.
+  const depthFields = ladder && login && ladderDepths.length > 0
+    ? Array.from(new Set(ladderDepths.flatMap((d) => visibleFields(kind, { ...f, depth: d }, rejectWith))))
+    : visibleFields(kind, f, rejectWith)
+  const shown = ladder && login ? depthFields.filter((k) => k !== 'depth') : depthFields
   const has = (key: string) => shown.includes(key)
   const text = (key: string, label: string, props: Record<string, unknown> = {}) => has(key) && (
     <label class="grid content-start gap-1.5 text-sm font-medium">{label}
@@ -217,27 +283,91 @@ export function CheckForm({ target, check, source, globals, onClose }: Props) {
     </label>
   )
   const area = (key: string, label: string, rows: number, note: string) => has(key) && (
-    <label class="grid gap-1.5 text-sm font-medium">{label}
+    <label class="grid gap-1.5 text-sm font-medium sm:col-span-2">{label}
       <textarea class={cn(inputClass, 'h-auto py-2 font-mono text-xs')} rows={rows} value={f[key] ?? ''} spellcheck={false} onInput={input(key)} />
       <span class="text-xs font-normal text-muted-foreground">{note}</span>
     </label>
   )
-  const login = LOGIN_KINDS.has(kind)
-  const depth = f.depth ?? ''
   const countLabel = login
-    ? (depth === 'reject' ? t('Wrong sign-ins per round') : depth === 'ready' ? t('Connections per round') : t('Sign-ins per round'))
+    ? (ladder && ladderDepths.length > 1 ? t('Attempts per round') : depth === 'reject' ? t('Wrong sign-ins per round') : depth === 'ready' ? t('Connections per round') : t('Sign-ins per round'))
     : ({ icmp: t('Pings per round'), tcp: t('Connections per round'), http: t('Requests per round'), dns: t('Queries per round'), tls: t('Handshakes per round'), socket: t('Exchanges per round') }[kind] ?? t('Attempts per round'))
-  const tlsOptions = TLS_CHOICES[kind] ?? []
-  const tlsMode = f.tls || global(`probe.${kind}.tls`)
-  const portHint = kind === 'http' ? (f.scheme === 'http' ? '80' : '443') : kind === 'tls' ? (STARTTLS_PORTS[f.starttls ?? ''] ?? '443') : (PORTS[kind]?.[tlsMode] ?? (kind === 'jmap' ? '443' : '22'))
-  const rejectMin = Number(global('probe.login.reject_min_interval_seconds')) || 0
   const plain = (list: string[]) => list.map((x) => ({ id: x, label: x }))
+  const follow = { id: '', label: t('Follow the setting') }
+
+  /** The fields of each section, as far as the kind has them. */
+  const fields: Record<string, ComponentChildren> = {
+    name: text('name', t('Name'), { placeholder: onHost.address }),
+    type: choice('type', t('Record type'), plain(DNS_TYPES)),
+    server: text('server', t('Server'), { placeholder: '192.0.2.53' }),
+    scheme: choice('scheme', t('Scheme'), plain(SCHEMES)),
+    tls: choice('tls', t('Encryption'), [follow, ...tlsOptions.map((o) => ({ id: o.id, label: t(o.label) }))]),
+    auth: kind === 'jmap'
+      ? choice('auth', t('Sign-in method'), [{ id: 'basic', label: t('User name and password') }, { id: 'bearer', label: t('Token (Bearer)') }])
+      : choice('auth', t('Sign-in method'), [follow, ...SSH_METHODS.map((o) => ({ id: o.id, label: t(o.label) }))]),
+    protocol: choice('protocol', t('Protocol'), [{ id: 'tcp', label: 'TCP' }, { id: 'udp', label: 'UDP' }]),
+    starttls: choice('starttls', t('Start TLS'), STARTTLS_CHOICES.map((o) => ({ id: o.id, label: t(o.label) }))),
+    minVersion: choice('minVersion', t('Oldest TLS version'), [follow, ...TLS_VERSIONS.map((v) => ({ id: v, label: 'TLS ' + v }))]),
+    alpn: text('alpn', t('Protocols offered (ALPN)'), { placeholder: 'h2, http/1.1' }),
+    hostKey: text('hostKey', t('Fingerprint of the host key'), { placeholder: 'SHA256:…' }),
+    port: number('port', t('Port'), { min: 1, max: 65535, placeholder: portHint }),
+    serverName: text('serverName', t('Server name'), { placeholder: 'www.example.org' }),
+    path: kind === 'http' ? null : text('path', t('Path'), { placeholder: kind === 'jmap' ? '/.well-known/jmap' : '/' }),
+    depth: has('depth') && !ladder && (
+      <div class="sm:col-span-2">
+        <label class="grid content-start gap-1.5 text-sm font-medium">{t('How far the check goes')}
+          <select class={inputClass} value={depth} onChange={input('depth')}>
+            {DEPTHS.map((d) => <option key={d.id} value={d.id}>{t(d.label)}</option>)}
+          </select>
+        </label>
+        <p class="mt-1.5 text-xs text-muted-foreground">{t(DEPTHS.find((d) => d.id === depth)?.help ?? '')}</p>
+      </div>
+    ),
+    rejectWith: choice('rejectWith', t('Wrong credentials'), [follow, { id: 'unknown_user', label: t('A user that does not exist') }, { id: 'wrong_password', label: t('The user of this check, with a wrong password') }]),
+    invalidUsername: text('invalidUsername', t('Name of the unknown user'), { placeholder: 'smokeping-ng-probe' }),
+    username: text('username', t('User name'), { autocomplete: 'username', placeholder: 'probe@example.org' }),
+    password: secret('password', kind === 'jmap' && f.auth === 'bearer' ? t('Password or token') : t('Password'), t('A saved password is shown as •••••• and stays as it is until you type a new one.')),
+    openMailbox: choice('openMailbox', AFTER_LOGIN[kind]?.label ?? t('After the sign-in'), [{ id: '', label: t('Off: measure the sign-in only') }, { id: 'on', label: t(AFTER_LOGIN[kind]?.on ?? 'On: also measure the next step') }]),
+    send: area('send', t('Text to send'), 3, t('Sent after the connection. Write \\r, \\n, \\t, \\\\ and \\xNN for special characters, for example PING\\r\\n. A UDP check needs it; a TCP check without it waits for the greeting of the server.')),
+    okStatus: text('okStatus', t('Accepted statuses'), { placeholder: '200-399, 401' }),
+    expectText: text('expectText', t('Expected text')),
+    expectRegex: text('expectRegex', t('Pattern the answer must match'), { placeholder: '"status":\\s*"ok"' }),
+    expectJson: area('expectJson', t('Fields of a JSON answer'), 3, t('One check per line: a field such as data.status, or a field with its value such as data.status=ok. Lists count from 0: items[0].name.')),
+    expectHeader: area('expectHeader', t('Headers of the answer'), 2, t('One header per line: its name such as ETag, or its name with a part of the value such as Content-Type: json.')),
+    expect: text('expect', kind === 'socket' ? t('Expected in the answer') : t('Expected value'), { placeholder: kind === 'socket' ? '+PONG' : '192.0.2.10' }),
+    count: number('count', countLabel, { min: 1, max: login ? (depth === 'reject' ? 5 : 10) : kind === 'tls' || kind === 'socket' ? 20 : 100 }),
+    packetSize: number('packetSize', t('Packet size in bytes'), { min: 16, max: 1400 }),
+    lookup: choice('lookup', t('Name lookup in the time'), [follow, { id: 'include', label: t('Counts in the time') }, { id: 'exclude', label: t('Left out of the time') }]),
+    ipVersion: choice('ipVersion', t('IP version'), VERSIONS.map((v) => ({ id: v.id, label: t(v.label) }))),
+    sourceAddress: text('sourceAddress', t('Source address'), { placeholder: '192.0.2.10' }),
+    httpVersion: choice('httpVersion', t('HTTP version'), [follow, { id: '1.1', label: 'HTTP/1.1' }, { id: '2', label: 'HTTP/2 (https only)' }]),
+    verifyCertificate: choice('verifyCertificate', t('Certificate check'), [follow, { id: 'on', label: t('On') }, { id: 'off', label: t('Off') }]),
+    followRedirects: number('followRedirects', t('Redirects to follow'), { min: 0, max: 20 }),
+  }
+  const stepField = (
+    <label class="grid content-start gap-1.5 text-sm font-medium">{t('Step in seconds')}
+      <input class={inputClass} type="number" inputMode="numeric" value={step} min={5} onInput={(e) => { setStep((e.currentTarget as HTMLInputElement).value); setResult(null) }} />
+      <span class="text-xs font-normal text-muted-foreground">{t('empty: {value}{unit}', { value: global('check.step_seconds'), unit: ' s' })}</span>
+    </label>
+  )
+
+  const rejectOn = ladder ? ticked.includes('reject') : depth === 'reject'
+  const sections = SECTIONS.map((s) => {
+    const editor = s.id === 'request' && kind === 'http'
+    const nodes = s.keys.filter((k) => fields[k])
+    const grid = (
+      <div class="grid gap-4 sm:grid-cols-2">
+        {s.id === 'measuring' && stepField}
+        {nodes.map((k) => <Fragment key={k}>{fields[k]}</Fragment>)}
+      </div>
+    )
+    return { s, body: editor ? <RequestEditor key={formKey} f={f} set={set} pathPlaceholder="/" /> : grid, hasFields: editor || nodes.length > 0 }
+  })
 
   const title = check ? t('Edit {label}', { label: check.label || labelOf(check) }) : source ? t('Copy of {label}', { label: source.label }) : t('Add check')
   return (
     <Dialog wide title={title} description={t('Leave a field empty to follow the global setting named under it. Changes apply from the next round.')} onClose={onClose}>
     <form class="space-y-5" aria-label={t('Check settings')} onSubmit={save} noValidate>
-      {!check && !source && (
+      {adding && (
         <div class="flex flex-wrap items-center gap-2">
           <span class="text-xs text-muted-foreground">{t('Start from')}</span>
           {CHECK_PRESETS.map((p) => <Button size="sm" key={p.id} onClick={() => preset(p.id)}>{t(p.label)}</Button>)}
@@ -252,59 +382,20 @@ export function CheckForm({ target, check, source, globals, onClose }: Props) {
             </select>
           </div>
         )}
-        <div class="grid content-start gap-1.5 text-sm font-medium">
+        <div class="grid content-start gap-1.5 text-sm font-medium sm:col-span-2">
           <label for="check-kind">{t('Kind')}</label>
           <select class={inputClass} id="check-kind" value={kind} disabled={!!check || !!source} onChange={(e) => changeKind((e.currentTarget as HTMLSelectElement).value)}>
             {CHECK_KINDS.map((k) => <option key={k.id} value={k.id}>{t(k.label)}</option>)}
           </select>
         </div>
-        <label class="grid content-start gap-1.5 text-sm font-medium">{t('Step in seconds')}
-          <input class={inputClass} type="number" inputMode="numeric" value={step} min={5} onInput={(e) => { setStep((e.currentTarget as HTMLInputElement).value); setResult(null) }} />
-          <span class="text-xs font-normal text-muted-foreground">{t('empty: {value}{unit}', { value: global('check.step_seconds'), unit: ' s' })}</span>
-        </label>
-        {choice('scheme', t('Scheme'), plain(SCHEMES))}
-        {has('depth') && (
-          <div class="sm:col-span-2">
-            <label class="grid content-start gap-1.5 text-sm font-medium">{t('How far the check goes')}
-              <select class={inputClass} value={depth} onChange={input('depth')}>
-                {DEPTHS.map((d) => <option key={d.id} value={d.id}>{t(d.label)}</option>)}
-              </select>
-            </label>
-            <p class="mt-1.5 text-xs text-muted-foreground">{t(DEPTHS.find((d) => d.id === depth)?.help ?? '')}</p>
-          </div>
-        )}
-        {choice('tls', t('Encryption'), [{ id: '', label: t('Follow the setting') }, ...tlsOptions.map((o) => ({ id: o.id, label: t(o.label) }))])}
-        {kind === 'jmap'
-          ? choice('auth', t('Sign-in method'), [{ id: 'basic', label: t('User name and password') }, { id: 'bearer', label: t('Token (Bearer)') }])
-          : choice('auth', t('Sign-in method'), [{ id: '', label: t('Follow the setting') }, ...SSH_METHODS.map((o) => ({ id: o.id, label: t(o.label) }))])}
-        {choice('protocol', t('Protocol'), [{ id: 'tcp', label: 'TCP' }, { id: 'udp', label: 'UDP' }])}
-        {choice('starttls', t('Start TLS'), STARTTLS_CHOICES.map((o) => ({ id: o.id, label: t(o.label) })))}
-        {choice('minVersion', t('Oldest TLS version'), [{ id: '', label: t('Follow the setting') }, ...TLS_VERSIONS.map((v) => ({ id: v, label: 'TLS ' + v }))])}
-        {text('alpn', t('Protocols offered (ALPN)'), { placeholder: 'h2, http/1.1' })}
-        {text('hostKey', t('Fingerprint of the host key'), { placeholder: 'SHA256:…' })}
-        {number('port', t('Port'), { min: 1, max: 65535, placeholder: portHint })}
-        {text('path', t('Path'), { placeholder: kind === 'jmap' ? '/.well-known/jmap' : '/' })}
-        {choice('rejectWith', t('Wrong credentials'), [{ id: '', label: t('Follow the setting') }, { id: 'unknown_user', label: t('A user that does not exist') }, { id: 'wrong_password', label: t('The user of this check, with a wrong password') }])}
-        {text('invalidUsername', t('Name of the unknown user'), { placeholder: 'smokeping-ng-probe' })}
-        {text('username', t('User name'), { autocomplete: 'username', placeholder: 'probe@example.org' })}
-        {secret('password', kind === 'jmap' && f.auth === 'bearer' ? t('Password or token') : t('Password'), t('A saved password is shown as •••••• and stays as it is until you type a new one.'))}
-        {choice('openMailbox', AFTER_LOGIN[kind]?.label ?? t('After the sign-in'), [{ id: '', label: t('Off: measure the sign-in only') }, { id: 'on', label: t(AFTER_LOGIN[kind]?.on ?? 'On: also measure the next step') }])}
-        {choice('method', t('Method'), plain(METHODS))}
-        {text('name', t('Name'), { placeholder: onHost.address })}
-        {choice('type', t('Record type'), plain(DNS_TYPES))}
-        {text('server', t('Server'), { placeholder: '192.0.2.53' })}
-        {text('expect', kind === 'socket' ? t('Expected in the answer') : t('Expected value'), { placeholder: kind === 'socket' ? '+PONG' : '192.0.2.10' })}
-        {text('serverName', t('Server name'), { placeholder: 'www.example.org' })}
-        {text('okStatus', t('Accepted statuses'), { placeholder: '200-399, 401' })}
-        {text('expectText', t('Expected text'))}
-        {number('followRedirects', t('Redirects to follow'), { min: 0, max: 20 })}
-        {choice('verifyCertificate', t('Certificate check'), [{ id: '', label: t('Follow the setting') }, { id: 'on', label: t('On') }, { id: 'off', label: t('Off') }])}
-        {choice('lookup', t('Name lookup in the time'), [{ id: '', label: t('Follow the setting') }, { id: 'include', label: t('Counts in the time') }, { id: 'exclude', label: t('Left out of the time') }])}
-        {number('count', countLabel, { min: 1, max: login ? (depth === 'reject' ? 5 : 10) : kind === 'tls' || kind === 'socket' ? 20 : 100 })}
-        {number('packetSize', t('Packet size in bytes'), { min: 16, max: 1400 })}
-        {choice('ipVersion', t('IP version'), VERSIONS.map((v) => ({ id: v.id, label: t(v.label) })))}
-        {text('sourceAddress', t('Source address'), { placeholder: '192.0.2.10' })}
       </div>
+      {ladder && <ServiceLadder kind={kind} ticked={ticked} onToggle={toggle} rejectMin={rejectMin} />}
+      {sections.filter((x) => x.hasFields && x.s.id !== 'measuring').map(({ s, body }) => (
+        <fieldset key={s.id} class="space-y-3" aria-label={t(sectionTitle(s.id, kind))}>
+          <legend class="mb-1 text-[13px] font-semibold uppercase tracking-wide text-muted-foreground">{t(sectionTitle(s.id, kind))}</legend>
+          {body}
+        </fieldset>
+      ))}
       {picking && (
         <PlacePicker
           value={selection}
@@ -315,26 +406,28 @@ export function CheckForm({ target, check, source, globals, onClose }: Props) {
           inherited={selectionFrom(app.targets, onHost.id)}
         />
       )}
-      {area('headers', t('Headers'), 3, t('One header per line, written Name: value. A saved value is shown as •••••• and stays as it is until you type a new one.'))}
-      {area('body', t('Body'), 4, t('Sent with the request. Use it with the method POST.'))}
-      {area('send', t('Text to send'), 3, t('Sent after the connection. Write \\r, \\n, \\t, \\\\ and \\xNN for special characters, for example PING\\r\\n. A UDP check needs it; a TCP check without it waits for the greeting of the server.'))}
-      {depth === 'reject' && has('rejectWith') && (
+      <details class="rounded-lg border" open={!adding}>
+        <summary class="cursor-pointer select-none px-3 py-2 text-[13px] font-semibold uppercase tracking-wide text-muted-foreground">{t('Measuring')}</summary>
+        <div class="border-t p-3">{sections.find((x) => x.s.id === 'measuring')?.body}</div>
+      </details>
+      {rejectOn && (ladder || has('rejectWith')) && (
         <p class="rounded-lg border border-warn/25 bg-warn-soft px-3 py-2 text-[13px] text-warn" role="note">
           {t('Every round is a failed sign-in in the log of the server, and a server or a tool such as fail2ban may block this machine after a few. The step of this check must be at least {seconds} seconds.', { seconds: rejectMin })}{' '}
-          {(f.rejectWith || global('probe.login.reject_with')) === 'wrong_password' ? t('With the user of this check, the server may also lock that account.') : ''}
+          {(f.rejectWith || rejectWith) === 'wrong_password' ? t('With the user of this check, the server may also lock that account.') : ''}
         </p>
       )}
       {login && f.tls === 'none' && depth === '' && <p class="text-xs text-bad" role="alert">{t('A password is never sent without encryption. Choose TLS from the start or STARTTLS, or set the depth to ready.')}</p>}
       {onFolder && <p class="text-xs text-muted-foreground">{t('Test it on a host of the folder.')}</p>}
       {result && <p class={cn('rounded-lg border px-3 py-2 text-[13px]', result.rtts.length ? 'border-ok/25 bg-ok-soft text-ok' : 'border-bad/25 bg-bad-soft text-bad')} role="status">{resultText(result, fmtMs)}</p>}
       {result?.stages && Object.keys(result.stages).length > 0 && <StageBar stages={result.stages} kind={kind} label={t('Time per stage of the test')} />}
+      {result?.answer && <AnswerPanel answer={result.answer} />}
       <Alert error={error} />
       <div class="sticky -bottom-4 -mx-5 flex flex-wrap items-center gap-2 border-t bg-card px-5 py-3">
         {check && kind === 'icmp' && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void clear()}>{t('Follow the global settings')}</Button>}
         <div class="ml-auto flex flex-wrap gap-2">
           <Button disabled={busy} onClick={onClose}>{t('Cancel')}</Button>
           {!onFolder && <Button disabled={busy} onClick={test}>{t('Test now')}</Button>}
-          <Button type="submit" variant="default" disabled={busy}>{t('Save check')}</Button>
+          <Button type="submit" variant="default" disabled={busy}>{ladder && ticked.length > 1 ? t('Add {count} checks', { count: ticked.length }) : t('Save check')}</Button>
         </div>
       </div>
     </form>

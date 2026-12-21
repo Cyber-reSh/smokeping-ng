@@ -523,6 +523,9 @@ func (s *server) testCheck(w http.ResponseWriter, r *http.Request, _ auth.User) 
 	if len(res.Stages) > 0 {
 		result["stages"] = res.Stages
 	}
+	if a := res.Answer; a != nil {
+		result["answer"] = map[string]any{"protocol": a.Proto, "status": a.Status, "contentType": a.ContentType, "size": a.Size, "snippet": a.Snippet}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"result": result})
 }
 
