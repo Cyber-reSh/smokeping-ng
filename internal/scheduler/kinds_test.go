@@ -651,6 +651,25 @@ func TestTheDatabaseFollowsTheGlobalSetting(t *testing.T) {
 	}
 }
 
+func TestTheOldLoginMethodsReachTheProbeOnlyWhenAllowed(t *testing.T) {
+	for _, kind := range []string{"postgres", "mysql"} {
+		f := &probe.Fake{Results: []probe.Result{ok3}}
+		e := newEnv(t, allKinds(f), nil)
+		e.addCheck(t, kind, "192.0.2.44", map[string]any{"username": "probe", "password": "pw"})
+		e.oneRound(t, f)
+		if f.LastOptions().Mail.LegacyLogin {
+			t.Errorf("%s: the old methods must be off by default", kind)
+		}
+		g := &probe.Fake{Results: []probe.Result{ok3}}
+		e2 := newEnv(t, allKinds(g), map[string]string{"probe." + kind + ".legacy_login": "on"})
+		e2.addCheck(t, kind, "192.0.2.45", map[string]any{"username": "probe", "password": "pw"})
+		e2.oneRound(t, g)
+		if !g.LastOptions().Mail.LegacyLogin {
+			t.Errorf("%s: the global setting must reach the probe", kind)
+		}
+	}
+}
+
 func TestNTPOptionsCarryTheQuery(t *testing.T) {
 	f := &probe.Fake{Results: []probe.Result{ok3}}
 	e := newEnv(t, allKinds(f), map[string]string{"probe.ntp.max_stratum": "4", "probe.ntp.count": "2", "probe.ntp.timeout_ms": "800", "probe.ntp.port": "1123"})

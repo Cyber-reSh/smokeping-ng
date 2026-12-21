@@ -205,6 +205,7 @@ All settings can be changed under **Settings**, in the configuration file or wit
 | `probe.postgres.port` | 5432 | Port of PostgreSQL checks. |
 | `probe.postgres.tls` | `starttls` | TLS mode of the checks. |
 | `probe.postgres.database` | empty | The database a check opens after the sign-in. Empty: the user name for PostgreSQL, none for MySQL. |
+| `probe.postgres.legacy_login` | `off` | `on` lets checks answer the outdated md5 password (MD5). `off` refuses it before a password is sent. |
 | `probe.postgres.ip_version` | `auto` | IP version of PostgreSQL checks. |
 | `probe.postgres.source_address` | empty | Source address of PostgreSQL checks. |
 | `probe.postgres.verify_certificate` | `on` | Check the certificate of the server. |
@@ -215,6 +216,7 @@ All settings can be changed under **Settings**, in the configuration file or wit
 | `probe.mysql.port` | 3306 | Port of MySQL checks. |
 | `probe.mysql.tls` | `starttls` | TLS mode of the checks. |
 | `probe.mysql.database` | empty | The database a check opens after the sign-in. Empty: the user name for PostgreSQL, none for MySQL. |
+| `probe.mysql.legacy_login` | `off` | `on` lets checks answer `mysql_native_password` (SHA-1). `off` refuses it before a password is sent. |
 | `probe.mysql.ip_version` | `auto` | IP version of MySQL checks. |
 | `probe.mysql.source_address` | empty | Source address of MySQL checks. |
 | `probe.mysql.verify_certificate` | `on` | Check the certificate of the server. |
@@ -461,14 +463,20 @@ ends. They need no library.
 - **`login`** signs in with the user name and the password of the check and measures the time until the server
   accepts. The stage **Sign-in** covers everything the protocol needs for it: for PostgreSQL the whole exchange up to the
   message that the server is ready for queries, for MySQL the handshake with the answer to the challenge of the server.
-  The methods are those the server asks for: PostgreSQL `scram-sha-256`, `md5` and plain password, MySQL
-  `mysql_native_password` and `caching_sha2_password` (also after a switch of the method by the server). The password
-  goes over TLS only; a MySQL server without TLS makes the round lost with the note that no password was sent. **Run a query after the sign-in** (`openMailbox`) adds the stage
+  The methods are those the server asks for: PostgreSQL `scram-sha-256` and plain password, MySQL
+  `caching_sha2_password` (also after a switch of the method by the server). The password goes over TLS only; a MySQL server without TLS makes the round lost with the note that no password was sent. **Run a query after the sign-in** (`openMailbox`) adds the stage
   **After sign-in**.
 - **`reject`** signs in as an unknown user or with a wrong password and measures the time until the refusal. A refusal
   is the expected result: Redis `WRONGPASS`, PostgreSQL `28P01` or `28000`, MySQL 1045, LDAP `invalidCredentials`. An error
   that is no refusal of the credentials (the server has no entry for this address, a missing database, too many
   connections) makes the round lost and the note names it.
+- **Old sign-in methods.** The PostgreSQL `md5` password and the MySQL `mysql_native_password` rest on MD5 and SHA-1,
+  which are no longer safe. Checks refuse them by default (`probe.postgres.legacy_login`, `probe.mysql.legacy_login`
+  and the field *Old sign-in method* of a check): the round is lost, no password is sent, and the note says how to move
+  the user to `scram-sha-256` (`password_encryption`, `pg_hba.conf`) or to `caching_sha2_password`. A MySQL server whose
+  default is the old method still serves a user with the modern one: the check answers the modern way from the start.
+  MariaDB has no `caching_sha2_password`, so its checks need the setting `on`. At the depth `ready` the setting makes no
+  difference, because no password is sent.
 - **PostgreSQL and MySQL** open the database `database` (`probe.postgres.database`, `probe.mysql.database`). PostgreSQL
   without a name opens the database named like the user; MySQL without a name opens none.
 - **Redis** signs in with `AUTH password`, or `AUTH user password` when the check has a user name (Redis 6 and later). A

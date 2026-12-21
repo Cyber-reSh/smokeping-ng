@@ -20,8 +20,8 @@ export const KIND_FIELDS: Record<string, string[]> = {
   ssh: ['depth', 'auth', 'port', 'hostKey', 'rejectWith', 'invalidUsername', 'username', 'password', 'lookup', 'count', 'ipVersion', 'sourceAddress'],
   sftp: ['depth', 'auth', 'port', 'hostKey', 'rejectWith', 'invalidUsername', 'username', 'password', 'openMailbox', 'lookup', 'count', 'ipVersion', 'sourceAddress'],
   redis: ['depth', 'tls', 'port', 'rejectWith', 'invalidUsername', 'username', 'password', 'openMailbox', 'serverName', 'verifyCertificate', 'lookup', 'count', 'ipVersion', 'sourceAddress'],
-  postgres: ['depth', 'tls', 'port', 'database', 'rejectWith', 'invalidUsername', 'username', 'password', 'openMailbox', 'serverName', 'verifyCertificate', 'lookup', 'count', 'ipVersion', 'sourceAddress'],
-  mysql: ['depth', 'tls', 'port', 'database', 'rejectWith', 'invalidUsername', 'username', 'password', 'openMailbox', 'serverName', 'verifyCertificate', 'lookup', 'count', 'ipVersion', 'sourceAddress'],
+  postgres: ['depth', 'tls', 'port', 'database', 'legacyLogin', 'rejectWith', 'invalidUsername', 'username', 'password', 'openMailbox', 'serverName', 'verifyCertificate', 'lookup', 'count', 'ipVersion', 'sourceAddress'],
+  mysql: ['depth', 'tls', 'port', 'database', 'legacyLogin', 'rejectWith', 'invalidUsername', 'username', 'password', 'openMailbox', 'serverName', 'verifyCertificate', 'lookup', 'count', 'ipVersion', 'sourceAddress'],
   ldap: ['depth', 'tls', 'port', 'rejectWith', 'invalidUsername', 'username', 'password', 'openMailbox', 'serverName', 'verifyCertificate', 'lookup', 'count', 'ipVersion', 'sourceAddress'],
   ntp: ['port', 'maxStratum', 'lookup', 'count', 'ipVersion', 'sourceAddress'],
   tls: ['port', 'starttls', 'serverName', 'minVersion', 'alpn', 'verifyCertificate', 'lookup', 'count', 'ipVersion', 'sourceAddress'],
@@ -61,7 +61,7 @@ export function visibleFields(kind: string, f: Fields, rejectWith = ''): string[
   const depth = (f.depth ?? '') as Depth
   const way = f.rejectWith || rejectWith || 'unknown_user'
   const drop = new Set<string>()
-  if (depth === 'ready') ['auth', 'username', 'password', 'openMailbox', 'rejectWith', 'invalidUsername', 'database'].forEach((k) => drop.add(k))
+  if (depth === 'ready') ['auth', 'username', 'password', 'openMailbox', 'rejectWith', 'invalidUsername', 'database', 'legacyLogin'].forEach((k) => drop.add(k))
   else if (depth === 'reject') {
     drop.add('password')
     drop.add('openMailbox')
@@ -132,7 +132,7 @@ export function settingsOf(kind: string, f: Fields, only?: string[]): CheckSetti
 export const SECTIONS: Array<{ id: string; title: string; keys: string[] }> = [
   { id: 'question', title: 'The question', keys: ['name', 'type', 'server'] },
   { id: 'where', title: 'Where it connects', keys: ['scheme', 'tls', 'starttls', 'protocol', 'port', 'serverName', 'hostKey', 'minVersion', 'alpn'] },
-  { id: 'signin', title: 'Sign-in', keys: ['depth', 'auth', 'username', 'password', 'database', 'rejectWith', 'invalidUsername', 'openMailbox'] },
+  { id: 'signin', title: 'Sign-in', keys: ['depth', 'auth', 'username', 'password', 'database', 'legacyLogin', 'rejectWith', 'invalidUsername', 'openMailbox'] },
   { id: 'request', title: 'Request', keys: ['method', 'path', 'headers', 'bodyType', 'body', 'send'] },
   { id: 'answer', title: 'A good answer', keys: ['okStatus', 'expectText', 'expectRegex', 'expectJson', 'expectHeader', 'expect'] },
   { id: 'measuring', title: 'Measuring', keys: ['maxStratum', 'count', 'packetSize', 'lookup', 'ipVersion', 'sourceAddress', 'httpVersion', 'verifyCertificate', 'followRedirects'] },

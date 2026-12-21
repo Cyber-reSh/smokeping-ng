@@ -234,6 +234,11 @@ func pgSignIn(ctx context.Context, d *net.Dialer, address string, o Options) att
 					return l.fail(err)
 				}
 			case pgAuthMD5:
+				if !m.LegacyLogin {
+					l.a.note = "The server asks for the password in the outdated md5 form, which rests on MD5, so no password was sent. " +
+						"Set the password of the user again with password_encryption = scram-sha-256 and move its entry in pg_hba.conf to scram-sha-256, or allow the old sign-in methods in this check."
+					return l.a
+				}
 				if len(body) < 8 {
 					return l.fail(errReplyUnreadable)
 				}
@@ -274,7 +279,7 @@ func pgSignIn(ctx context.Context, d *net.Dialer, address string, o Options) att
 					return l.a
 				}
 			default:
-				l.a.note = fmt.Sprintf("The server wants a sign-in method this check does not speak (code %d). Use a user with a password (SCRAM-SHA-256 or md5).", code)
+				l.a.note = fmt.Sprintf("The server wants a sign-in method this check does not speak (code %d). Use a user with a SCRAM-SHA-256 password.", code)
 				return l.a
 			}
 		case 'Z': // ready for the first query: the sign-in is done

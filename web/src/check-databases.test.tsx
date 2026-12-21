@@ -106,6 +106,26 @@ describe('the forms of the database, directory and time checks', () => {
     ])
   })
 
+  it('the old sign-in method follows the setting and a check can allow it', async () => {
+    const calls = serve({ checks: [ping] })
+    render(<App />)
+    const form = await add()
+    fireEvent.change(form.getByLabelText('Kind'), { target: { value: 'mysql' } })
+    await form.findByText('empty: off')
+    expect(options(form.getByLabelText(/^Old sign-in method/))).toEqual(['Follow the setting', 'Refuse mysql_native_password (SHA-1)', 'Allow mysql_native_password (MariaDB needs it)'])
+    fireEvent.click(rung(/^1\.\s*Ping/))
+    fireEvent.change(form.getByLabelText(/^Old sign-in method/), { target: { value: 'on' } })
+    fireEvent.input(field(/^User name/), { target: { value: 'probe' } })
+    fireEvent.input(field(/^Password/), { target: { value: 'secret' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Add 2 checks' }))
+    await waitFor(() => expect(created(calls)).toHaveLength(2))
+    expect(created(calls).find((c) => (c as { kind: string }).kind === 'mysql')).toMatchObject({ settings: { legacyLogin: 'on', username: 'probe' } })
+    cleanup()
+    const pg = await open('postgres')
+    expect(options(pg.getByLabelText(/^Old sign-in method/))).toEqual(['Follow the setting', 'Refuse the md5 password (MD5)', 'Allow the md5 password'])
+    for (const kind of ['redis', 'ldap', 'imap']) expect(visibleFields(kind, { depth: '' })).not.toContain('legacyLogin')
+  })
+
   it('an NTP check saves its own limit', async () => {
     const calls = serve({ checks: [ping] })
     render(<App />)
@@ -125,6 +145,12 @@ describe('the fields of the new kinds by depth', () => {
     expect(visibleFields('postgres', { depth: 'ready' })).not.toContain('database')
     expect(visibleFields('mysql', { depth: 'reject' })).not.toContain('database')
     expect(visibleFields('redis', { depth: '' })).not.toContain('database')
+  })
+
+  it('the old sign-in method matters wherever a password is answered, not at ready', () => {
+    expect(visibleFields('postgres', { depth: '' })).toContain('legacyLogin')
+    expect(visibleFields('mysql', { depth: 'reject' })).toContain('legacyLogin')
+    expect(visibleFields('postgres', { depth: 'ready' })).not.toContain('legacyLogin')
   })
 
   it('the MySQL ladder never makes a check that stops at ready', () => {
