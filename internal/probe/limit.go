@@ -16,7 +16,8 @@ import (
 // and holds the rate times the window. A round takes its count from the bucket before it starts; a round that finds
 // too little leaves a gap with the reason, so many checks on one address cannot flood it.
 type Limiter struct {
-	now func() time.Time
+	now    func() time.Time
+	lookup func(ctx context.Context, address string) (netip.Addr, bool)
 
 	mu          sync.Mutex
 	packets     float64 // per second; 0 is no limit
@@ -24,6 +25,17 @@ type Limiter struct {
 	window      time.Duration
 	buckets     map[limitKey]*bucket
 	swept       time.Time
+
+	// names holds the address of every named host, so that the budget needs no question to the name server per round.
+	names       map[string]*knownName
+	keep        time.Duration // how long an address counts as fresh; 0 remembers none
+	namesPruned time.Time
+}
+
+type knownName struct {
+	ip       netip.Addr
+	fresh    time.Time // until then the address is taken without a new question
+	renewing bool
 }
 
 type limitKey struct {
@@ -41,7 +53,7 @@ func NewLimiter(now func() time.Time) *Limiter {
 	if now == nil {
 		now = time.Now
 	}
-	return &Limiter{now: now, window: time.Second, buckets: map[limitKey]*bucket{}}
+	return &Limiter{now: now, lookup: FirstAddress, window: time.Second, buckets: map[limitKey]*bucket{}, names: map[string]*knownName{}}
 }
 
 // Set takes the settings target.max_packets_per_second, target.max_connections_per_second and
@@ -54,6 +66,16 @@ func (l *Limiter) Set(packetsPerSecond, connectionsPerSecond int, window time.Du
 	defer l.mu.Unlock()
 	l.packets, l.connections, l.window = float64(max(packetsPerSecond, 0)), float64(max(connectionsPerSecond, 0)), window
 	clear(l.buckets)
+}
+
+// RememberNames takes the setting target.dns_cache_seconds: how long the address of a named host counts as fresh. 0
+// asks the name server before every round.
+func (l *Limiter) RememberNames(keep time.Duration) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.keep = max(keep, 0); l.keep == 0 {
+		clear(l.names)
+	}
 }
 
 // Take charges a round of n packets (kind icmp) or n connections (every other kind) to ip. A round larger than
@@ -135,19 +157,105 @@ func rateLimited(ip netip.Addr, packets bool, rate float64) error {
 }
 
 // Charge takes a round of kind to address from the budget of the address it goes to: opts.Count packets or
-// connections. The name is resolved within opts.Timeout (at least a second); a name that does not resolve is left to
+// connections. A name is resolved within opts.Timeout (at least a second) and remembered; one that does not resolve is left to
 // the probe, which reports it.
 func (l *Limiter) Charge(ctx context.Context, kind, address string, opts Options) error {
 	if l == nil {
 		return nil
 	}
-	lookup, cancel := context.WithTimeout(ctx, max(opts.Timeout, time.Second))
-	defer cancel()
-	ip, ok := FirstAddress(lookup, address)
+	l.mu.Lock()
+	unlimited := l.packets <= 0 && l.connections <= 0
+	l.mu.Unlock()
+	if unlimited {
+		return nil
+	}
+	ip, ok := l.addressOf(ctx, address, max(opts.Timeout, time.Second))
 	if !ok {
 		return nil
 	}
 	return l.Take(kind, ip, opts.Count)
+}
+
+// addressOf returns the address of a host. A name is asked for once; when its address is no longer fresh the round
+// still takes it, and the new one arrives on the side. A question right before the round would warm up the name server
+// and make the lookup that the probe measures look faster than it is.
+func (l *Limiter) addressOf(ctx context.Context, address string, limit time.Duration) (netip.Addr, bool) {
+	if ip, err := netip.ParseAddr(address); err == nil {
+		return ip, true
+	}
+	now := l.now()
+	l.mu.Lock()
+	keep := l.keep
+	l.pruneNames(now)
+	if n := l.names[address]; keep > 0 && n != nil {
+		ip := n.ip
+		if !now.Before(n.fresh) && !n.renewing {
+			n.renewing = true
+			go l.renew(context.WithoutCancel(ctx), address, limit)
+		}
+		l.mu.Unlock()
+		return ip, true
+	}
+	l.mu.Unlock()
+	c, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	ip, ok := l.lookup(c, address)
+	if ok && keep > 0 {
+		l.mu.Lock()
+		l.names[address] = &knownName{ip: ip, fresh: now.Add(keep)}
+		l.mu.Unlock()
+	}
+	return ip, ok
+}
+
+// renew asks for the address of a known name again. While the name server gives none, the known address stays and the
+// next round asks again.
+func (l *Limiter) renew(ctx context.Context, address string, limit time.Duration) {
+	c, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	ip, ok := l.lookup(c, address)
+	now := l.now()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	n := l.names[address]
+	if n == nil {
+		return
+	}
+	n.renewing = false
+	if ok {
+		n.ip, n.fresh = ip, now.Add(l.keep)
+	}
+}
+
+// staleNames is how many times the fresh span a name is kept without a renewal. A check in use renews its name with the
+// first round after the span, so a name older than that belongs to a removed check. The longest step of a check (an
+// hour) is added, for checks that run less often than the span.
+const (
+	staleNames  = 3
+	longestStep = time.Hour
+)
+
+// pruneNames forgets the names of removed checks, once per fresh span. The caller holds l.mu.
+func (l *Limiter) pruneNames(now time.Time) {
+	if l.keep <= 0 || now.Sub(l.namesPruned) < l.keep {
+		return
+	}
+	l.namesPruned = now
+	for name, n := range l.names {
+		if now.Sub(n.fresh) > staleNames*l.keep+longestStep {
+			delete(l.names, name)
+		}
+	}
+}
+
+// known returns the remembered address of a name, for tests.
+func (l *Limiter) known(name string) (netip.Addr, bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if n := l.names[name]; n != nil {
+		return n.ip, true
+	}
+	return netip.Addr{}, false
 }
 
 // FirstAddress returns the IP address a round to address goes to: the address itself, or the first address a name

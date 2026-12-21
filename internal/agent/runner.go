@@ -153,6 +153,7 @@ func (r *Runner) refresh(ctx context.Context, wg *sync.WaitGroup) {
 	}
 	if jobs.RateWindowSeconds > 0 {
 		r.limit.Set(jobs.MaxPacketsPerSecond, jobs.MaxConnectionsPerSecond, time.Duration(jobs.RateWindowSeconds)*time.Second)
+		r.limit.RememberNames(time.Duration(jobs.NameCacheSeconds) * time.Second)
 	}
 	want := map[int64]agenthub.Job{}
 	for _, j := range jobs.Jobs {

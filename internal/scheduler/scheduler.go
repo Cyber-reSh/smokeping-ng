@@ -99,10 +99,11 @@ func New(st *store.Store, probes map[string]probe.Probe, vals config.Values, clo
 	return s
 }
 
-// SetLimits gives a limiter the settings target.max_packets_per_second, target.max_connections_per_second and
-// target.rate_window_seconds.
+// SetLimits gives a limiter the settings target.max_packets_per_second, target.max_connections_per_second,
+// target.rate_window_seconds and target.dns_cache_seconds.
 func SetLimits(l *probe.Limiter, v config.Values) {
 	l.Set(v.Int("target.max_packets_per_second"), v.Int("target.max_connections_per_second"), v.Duration("target.rate_window_seconds"))
+	l.RememberNames(v.Duration("target.dns_cache_seconds"))
 }
 
 // charge takes a round from the budget of the address it goes to.

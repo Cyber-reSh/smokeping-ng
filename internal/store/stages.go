@@ -130,9 +130,13 @@ func (s *Store) StageSeries(ctx context.Context, checkID int64, from, to time.Ti
 	return out, nil
 }
 
+// purgeStages names the checks, so that the key (check_id, at) finds the old rows. Without them SQLite reads the whole
+// table. Every row belongs to a check: deleting a check deletes its breakdowns.
+const purgeStages = "DELETE FROM round_stages WHERE check_id IN (SELECT id FROM checks) AND at < ?"
+
 // PurgeStages deletes the breakdowns older than before and returns how many were deleted.
 func (s *Store) PurgeStages(ctx context.Context, before time.Time) (int64, error) {
-	res, err := s.db.ExecContext(ctx, "DELETE FROM round_stages WHERE at < ?", before.UnixMilli())
+	res, err := s.db.ExecContext(ctx, purgeStages, before.UnixMilli())
 	if err != nil {
 		return 0, err
 	}

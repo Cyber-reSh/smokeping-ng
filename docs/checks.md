@@ -263,6 +263,7 @@ All settings can be changed under **Settings**, in the configuration file or wit
 | `target.denied_networks` | loopback, `0.0.0.0/8`, link-local | Networks that are never monitored; they win over the allowed ones. |
 | `target.max_packets_per_second` | 100 | Ping packets of all checks together to one address per second; 0 switches the limit off. |
 | `target.max_connections_per_second` | 20 | Connections, requests, queries and sign-ins of all checks together to one address per second; 0 switches it off. |
+| `target.dns_cache_seconds` | 300 | How long the address of a named host is remembered for these two limits. The checks themselves still ask the name server, so the lookup time they measure stays true. 0 asks before every round. |
 | `target.rate_window_seconds` | 10 | Seconds over which the limits per address are averaged. |
 | `check.max_checks` | 10000 | Checks that can be added in all; 0 switches the limit off. |
 | `check.max_checks_per_address` | 50 | Checks that can be added for one address; 0 switches the limit off. |
