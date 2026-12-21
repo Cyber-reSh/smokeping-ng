@@ -163,8 +163,9 @@ func sendsCredentials(c store.Check, v config.Values) bool {
 	return len(h.Headers) > 0 || h.HeadersSealed != "" || h.Body != ""
 }
 
-// Jobs returns the work of an agent and notes the contact.
-func (h *Hub) Jobs(ctx context.Context, p store.Path, version string) (Jobs, error) {
+// Jobs returns the work of an agent and notes the contact. secure says that the request of the agent came over TLS: a
+// check with credentials goes out only then, as long as the setting satellite.credentials_need_tls is on.
+func (h *Hub) Jobs(ctx context.Context, p store.Path, version string, secure bool) (Jobs, error) {
 	now := h.now().UTC()
 	if err := h.st.NoteAgentContact(ctx, p.ID, now, version, ""); err != nil {
 		return Jobs{}, err
@@ -210,6 +211,10 @@ func (h *Hub) Jobs(ctx context.Context, p store.Path, version string) (Jobs, err
 		}
 		if sendsCredentials(parent, v) && !p.AllowCredentials {
 			h.setNote(row.ID, fmt.Sprintf("The satellite %s skips this check because it sends headers or a body, which can hold credentials. Allow it with the switch May run checks with credentials on the page Satellites.", p.Name))
+			continue
+		}
+		if sendsCredentials(parent, v) && !secure && v.String("satellite.credentials_need_tls") == "on" {
+			h.setNote(row.ID, fmt.Sprintf("The server keeps this check from the satellite %s: the satellite reaches the server over plain http, and the check carries credentials that would cross the network unencrypted. Give the satellite an https address of the server. If the server sits behind a proxy that ends TLS, add the proxy to the setting server.trusted_proxies so that its header X-Forwarded-Proto counts. The setting satellite.credentials_need_tls lifts the rule.", p.Name))
 			continue
 		}
 		opts, err := h.opts.JobOptions(parent.Kind, address, parent.Settings)

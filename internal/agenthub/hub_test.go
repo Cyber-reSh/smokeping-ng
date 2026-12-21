@@ -101,7 +101,7 @@ func TestJobsListTheRowsOfTheAgent(t *testing.T) {
 	f := newFixture(t, map[string]string{"satellite.poll_seconds": "20", "target.allowed_networks": "192.0.2.0/24", "target.denied_networks": "192.0.2.128/25, 127.0.0.0/8",
 		"target.max_packets_per_second": "7", "target.max_connections_per_second": "3", "target.rate_window_seconds": "30"})
 	_, row := f.check("icmp", nil)
-	jobs, err := f.hub.Jobs(context.Background(), f.path(), "0.16.0")
+	jobs, err := f.hub.Jobs(context.Background(), f.path(), "0.16.0", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +120,7 @@ func TestJobsListTheRowsOfTheAgent(t *testing.T) {
 func TestCredentialChecksAreSkippedWithAReason(t *testing.T) {
 	f := newFixture(t, nil)
 	_, row := f.check("http", map[string]any{"headers": []any{"Authorization: Bearer x"}})
-	jobs, _ := f.hub.Jobs(context.Background(), f.path(), "0.16.0")
+	jobs, _ := f.hub.Jobs(context.Background(), f.path(), "0.16.0", true)
 	if len(jobs.Jobs) != 0 {
 		t.Fatalf("jobs = %+v, want none: the satellite may not run checks with credentials", jobs.Jobs)
 	}
@@ -130,7 +130,7 @@ func TestCredentialChecksAreSkippedWithAReason(t *testing.T) {
 	if err := f.st.SetAgentCredentials(context.Background(), f.agent.ID, true); err != nil {
 		t.Fatal(err)
 	}
-	jobs, _ = f.hub.Jobs(context.Background(), f.path(), "0.16.0")
+	jobs, _ = f.hub.Jobs(context.Background(), f.path(), "0.16.0", true)
 	if len(jobs.Jobs) != 1 {
 		t.Errorf("jobs = %+v, want the check once credentials are allowed", jobs.Jobs)
 	}
@@ -217,7 +217,7 @@ func TestOfflineRaisesOneEventAndContactEndsIt(t *testing.T) {
 		if len(f.events) != 0 {
 			t.Fatalf("after %d: a satellite that never called in raised %+v", after, f.events)
 		}
-		_, _ = f.hub.Jobs(ctx, f.path(), "0.16.0")
+		_, _ = f.hub.Jobs(ctx, f.path(), "0.16.0", true)
 		f.now = t0.Add(time.Duration(after-1) * time.Second)
 		f.hub.CheckOffline(ctx)
 		if len(f.events) != 0 {
@@ -229,7 +229,7 @@ func TestOfflineRaisesOneEventAndContactEndsIt(t *testing.T) {
 		if len(f.events) != 1 || f.events[0].Kind != store.EventRaised || !strings.Contains(f.events[0].Message, "Office") || !f.path().Offline {
 			t.Fatalf("after %d: events = %+v, want one message that the place Office is offline", after, f.events)
 		}
-		_, _ = f.hub.Jobs(ctx, f.path(), "0.16.0")
+		_, _ = f.hub.Jobs(ctx, f.path(), "0.16.0", true)
 		f.hub.CheckOffline(ctx)
 		if len(f.events) != 2 || f.events[1].Kind != store.EventCleared || f.path().Offline {
 			t.Errorf("after %d: events = %+v, want the message that it is back", after, f.events)
@@ -253,7 +253,7 @@ func TestATraceRunsOnTheAgent(t *testing.T) {
 	var jobs Jobs
 	for i := 0; i < 100 && len(jobs.Traces) == 0; i++ {
 		time.Sleep(10 * time.Millisecond)
-		jobs, _ = f.hub.Jobs(ctx, f.path(), "0.16.0")
+		jobs, _ = f.hub.Jobs(ctx, f.path(), "0.16.0", true)
 	}
 	if len(jobs.Traces) != 1 || jobs.Traces[0].Address != "192.0.2.1" || jobs.Traces[0].Options.MaxHops != 9 || jobs.Traces[0].Options.SourceAddress != "" {
 		t.Fatalf("traces = %+v, want the trace without the source address of the server", jobs.Traces)
@@ -267,7 +267,7 @@ func TestATraceRunsOnTheAgent(t *testing.T) {
 	if err := <-got; err != nil || !res.Reached {
 		t.Errorf("trace = %+v, %v", res, err)
 	}
-	if again, _ := f.hub.Jobs(ctx, f.path(), "0.16.0"); len(again.Traces) != 0 {
+	if again, _ := f.hub.Jobs(ctx, f.path(), "0.16.0", true); len(again.Traces) != 0 {
 		t.Errorf("the trace was handed out twice: %+v", again.Traces)
 	}
 }
@@ -293,7 +293,7 @@ func TestRoundsThatCannotBeTrueAreDropped(t *testing.T) {
 
 func TestJobsNameTheLargestDelivery(t *testing.T) {
 	f := newFixture(t, nil)
-	jobs, err := f.hub.Jobs(context.Background(), f.path(), "1")
+	jobs, err := f.hub.Jobs(context.Background(), f.path(), "1", true)
 	if err != nil || jobs.MaxBatchBytes != DefaultMaxBatchBytes {
 		t.Errorf("max batch = %d, %v; want %d", jobs.MaxBatchBytes, err, DefaultMaxBatchBytes)
 	}
@@ -302,7 +302,7 @@ func TestJobsNameTheLargestDelivery(t *testing.T) {
 // jobOf returns the job the agent of p gets for one row.
 func (h *Hub) jobOf(t *testing.T, p store.Path, id int64) Job {
 	t.Helper()
-	jobs, err := h.Jobs(context.Background(), p, "1")
+	jobs, err := h.Jobs(context.Background(), p, "1", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -317,7 +317,7 @@ func (h *Hub) jobOf(t *testing.T, p store.Path, id int64) Job {
 
 func TestJobsTellTheAllowedClockSkew(t *testing.T) {
 	f := newFixture(t, map[string]string{"satellite.max_clock_skew_seconds": "45"})
-	jobs, err := f.hub.Jobs(context.Background(), f.path(), "0.21.0")
+	jobs, err := f.hub.Jobs(context.Background(), f.path(), "0.21.0", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -330,7 +330,7 @@ func TestMailChecksNeedTheCredentialsPermission(t *testing.T) {
 	for _, kind := range []string{"imap", "jmap"} {
 		f := newFixture(t, nil)
 		_, row := f.check(kind, map[string]any{"username": "u"})
-		jobs, _ := f.hub.Jobs(context.Background(), f.path(), "0.16.0")
+		jobs, _ := f.hub.Jobs(context.Background(), f.path(), "0.16.0", true)
 		if len(jobs.Jobs) != 0 {
 			t.Fatalf("%s: jobs = %+v, want none: a mail sign-in always carries credentials", kind, jobs.Jobs)
 		}
@@ -340,7 +340,7 @@ func TestMailChecksNeedTheCredentialsPermission(t *testing.T) {
 		if err := f.st.SetAgentCredentials(context.Background(), f.agent.ID, true); err != nil {
 			t.Fatal(err)
 		}
-		if jobs, _ = f.hub.Jobs(context.Background(), f.path(), "0.16.0"); len(jobs.Jobs) != 1 {
+		if jobs, _ = f.hub.Jobs(context.Background(), f.path(), "0.16.0", true); len(jobs.Jobs) != 1 {
 			t.Errorf("%s: jobs = %+v, want the check once credentials are allowed", kind, jobs.Jobs)
 		}
 	}
@@ -384,5 +384,48 @@ func TestOnlyASignInThatSendsASecretNeedsTheSwitchForCredentials(t *testing.T) {
 		if got := sendsCredentials(store.Check{Kind: c.kind, Settings: c.settings}, vals); got != c.want {
 			t.Errorf("%s %v: sendsCredentials = %v, want %v", c.kind, c.settings, got, c.want)
 		}
+	}
+}
+
+func TestCredentialChecksNeedTLSUnderTheSettingAndGoOutOverIt(t *testing.T) {
+	f := newFixture(t, nil)
+	_, row := f.check("http", map[string]any{"headers": []any{"Authorization: Bearer x"}})
+	if err := f.st.SetAgentCredentials(context.Background(), f.agent.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	jobs, _ := f.hub.Jobs(context.Background(), f.path(), "0.16.0", false)
+	if len(jobs.Jobs) != 0 {
+		t.Fatalf("jobs = %+v, want none over plain http", jobs.Jobs)
+	}
+	note, _ := f.hub.LastError(row.ID)
+	for _, want := range []string{"plain http", "unencrypted", "https address", "server.trusted_proxies", "satellite.credentials_need_tls"} {
+		if !strings.Contains(note, want) {
+			t.Errorf("note = %q, want %q in it", note, want)
+		}
+	}
+	jobs, _ = f.hub.Jobs(context.Background(), f.path(), "0.16.0", true)
+	if len(jobs.Jobs) != 1 {
+		t.Fatalf("jobs = %+v, want the check over TLS", jobs.Jobs)
+	}
+	if note, _ := f.hub.LastError(row.ID); note != "" {
+		t.Errorf("note = %q, want cleared once the satellite uses TLS", note)
+	}
+	// A check without credentials is no reason to wait for TLS.
+	g := newFixture(t, nil)
+	g.check("icmp", nil)
+	if jobs, _ := g.hub.Jobs(context.Background(), g.path(), "0.16.0", false); len(jobs.Jobs) != 1 {
+		t.Errorf("jobs = %+v, want a ping over plain http", jobs.Jobs)
+	}
+	// The setting lifts the rule.
+	h := newFixture(t, map[string]string{"satellite.credentials_need_tls": "off"})
+	h.check("http", map[string]any{"headers": []any{"Authorization: Bearer x"}})
+	if err := h.st.SetAgentCredentials(context.Background(), h.agent.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if jobs, _ := h.hub.Jobs(context.Background(), h.path(), "0.16.0", false); len(jobs.Jobs) != 1 {
+		t.Errorf("jobs = %+v, want the check once the setting is off", jobs.Jobs)
+	}
+	if _, err := config.Load("", func(string) string { return "" }, map[string]string{"satellite.credentials_need_tls": "maybe"}); err == nil {
+		t.Error("a value other than on and off must be refused")
 	}
 }

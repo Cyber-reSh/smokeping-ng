@@ -15,7 +15,7 @@ import (
 
 // AgentHub is the part of the agent hub the API uses.
 type AgentHub interface {
-	Jobs(ctx context.Context, p store.Path, version string) (agenthub.Jobs, error)
+	Jobs(ctx context.Context, p store.Path, version string, secure bool) (agenthub.Jobs, error)
 	Accept(ctx context.Context, p store.Path, b agenthub.Batch) (agenthub.Accepted, error)
 	AcceptTrace(path int64, r agenthub.TraceResult) bool
 	LastError(id int64) (string, bool)
@@ -50,7 +50,7 @@ func agentVersion(r *http.Request) string {
 }
 
 func (s *server) agentJobs(w http.ResponseWriter, r *http.Request, p store.Path) {
-	jobs, err := s.Agents.Jobs(r.Context(), p, agentVersion(r))
+	jobs, err := s.Agents.Jobs(r.Context(), p, agentVersion(r), s.secureRequest(r))
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -101,6 +101,18 @@ type setupDownload struct {
 	OS      string `json:"os"` // linux, darwin or windows
 	Arch    string `json:"arch"`
 	Command string `json:"command"`
+}
+
+// secureRequest says whether a request came over TLS: it ended TLS here, or it came from a trusted proxy
+// (setting server.trusted_proxies) that says in X-Forwarded-Proto that it did. The header of any other sender counts
+// for nothing, because anyone can write it.
+func (s *server) secureRequest(r *http.Request) bool {
+	if r.TLS != nil {
+		return true
+	}
+	sender := clientAddress(r, nil)
+	trusted := s.Settings.Current().List("server.trusted_proxies")
+	return sender.IsValid() && inNetworks(sender, trusted) && strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")), "https")
 }
 
 // serverURL is the address the agents reach this server at, as the browser that made the request sees it.

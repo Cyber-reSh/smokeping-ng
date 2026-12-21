@@ -381,6 +381,10 @@ func baseRegistry() []Setting {
 			Help: "How long a satellite keeps rounds it could not deliver, for example while the server is down. Older rounds are dropped; 0 keeps none.",
 		},
 		{
+			Key: "satellite.credentials_need_tls", Default: "on", Kind: KindString, Options: []string{"on", "off"},
+			Help: "Whether a satellite gets checks with credentials (passwords, headers, bodies) only when it reaches the server over TLS. on keeps such checks from a satellite that connects over plain http, because the credentials would cross the network unencrypted; the page Satellites names the reason. The server believes the header X-Forwarded-Proto only from a proxy in server.trusted_proxies. off hands the checks out over any connection.",
+		},
+		{
 			Key: "satellite.max_clock_skew_seconds", Default: "30", Kind: KindInt, Unit: "s", Min: bound(5), Max: bound(600),
 			Help: "How far the clock of a satellite may differ from the server. Rounds of a satellite beyond it are refused, and the page Satellites shows why.",
 		},

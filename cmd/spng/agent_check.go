@@ -9,6 +9,7 @@ import (
 	"io"
 	"math"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/brightcolor/spng/internal/agent"
@@ -66,7 +67,7 @@ func agentCheck(ctx context.Context, args []string, out io.Writer) int {
 		why := "Not checked, because the configuration is not complete."
 		rep.Checks = append(rep.Checks, skipped("server", why), skipped("token", why), skipped("clock", why))
 	} else {
-		rep.Checks = append(rep.Checks, passed("config", "The configuration is complete."))
+		rep.Checks = append(rep.Checks, passed("config", "The configuration is complete."+plainHTTPNote(cfg.Server)))
 		rep.Checks = append(rep.Checks, serverChecks(ctx, cfg)...)
 	}
 	rep.Checks = append(rep.Checks, pingResult(ctx))
@@ -98,6 +99,16 @@ func agentCheck(ctx context.Context, args []string, out io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+// plainHTTPNote is the sentence that tells a satellite with an http address what it costs: the server keeps checks
+// with credentials from it (setting satellite.credentials_need_tls). It is information in the line of the
+// configuration and no failure, and the list of checks keeps its shape for the programs that read it.
+func plainHTTPNote(server string) string {
+	if strings.HasPrefix(strings.ToLower(server), "https://") {
+		return ""
+	}
+	return " The server address uses plain http: the server keeps checks with credentials from this satellite while its setting satellite.credentials_need_tls is on. Give the satellite an https address of the server to run them."
 }
 
 // serverChecks asks the server for the work of the agent once and reads server, token and clock from the answer.
