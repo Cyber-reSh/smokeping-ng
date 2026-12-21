@@ -351,7 +351,7 @@ ready quickly, only the sign-in takes long.
 
 ### SSH and SFTP
 
-Checks for SSH and SFTP exist since version @@VERSION@@. They have the same three depths. The connection is
+Checks for SSH and SFTP exist since version 0.38.0. They have the same three depths. The connection is
 encrypted by the protocol itself, so there is no TLS mode and no certificate.
 
 - **`ready`** goes as far as the key exchange, reads the host key of the server and stops: no user name and no
