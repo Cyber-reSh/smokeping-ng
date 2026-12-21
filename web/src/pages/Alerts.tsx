@@ -9,6 +9,7 @@ import { pathOf, targetPathOf, useApp } from '../state'
 import { Icon } from '../components/Icon'
 import { Button, cn } from '../ui/Button'
 import { Badge, Empty, Switch } from '../ui/Controls'
+import { refreshEvery } from '../refresh'
 import { Dialog } from '../ui/Dialog'
 import { confirmAction, inputClass } from '../ui/Feedback'
 import { Menu } from '../ui/Menu'
@@ -220,9 +221,7 @@ export function Alerts() {
   }, [])
   useEffect(() => {
     void load()
-    if (ALERTS_REFRESH_SECONDS <= 0) return
-    const timer = setInterval(load, ALERTS_REFRESH_SECONDS * 1000)
-    return () => clearInterval(timer)
+    return refreshEvery(ALERTS_REFRESH_SECONDS, () => void load())
   }, [load])
 
   const blank = (): Draft => ({ name: '', targetId: 0, checkKind: defaults.checkKind ?? '', metric: 'loss', raiseAbove: '20', raiseRounds: String(defaults.raiseRounds), clearBelow: '5', clearRounds: String(defaults.clearRounds) })

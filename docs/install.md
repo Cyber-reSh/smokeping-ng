@@ -182,6 +182,10 @@ trusted all private networks by default.
 `server.read_timeout_seconds`, `server.write_timeout_seconds` and `server.idle_timeout_seconds` limit how long a slow
 or idle client keeps a connection.
 
+The server compresses answers from `server.compress_min_bytes` (default 1400) on with gzip. Set it to 0 when a proxy in
+front compresses already. Browsers keep the scripts, styles and fonts of the interface for `server.asset_cache_days`
+(default 365) without asking again; their names change with every version, so an update shows at once.
+
 ## Scripts that use the API
 
 Every `POST`, `PUT` and `PATCH` under `/api/` needs the header `Content-Type: application/json`, also without a body.

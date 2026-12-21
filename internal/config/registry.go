@@ -69,6 +69,14 @@ func baseRegistry() []Setting {
 			Help: "Seconds the server waits for running requests when it stops.",
 		},
 		{
+			Key: "server.compress_min_bytes", Default: "1400", Kind: KindInt, Min: bound(0), Max: bound(1048576),
+			Help: "Answers from this size in bytes on are compressed with gzip for browsers that support it, which makes the interface load faster over slow connections. 0 switches the compression off, for example when a proxy in front compresses already.",
+		},
+		{
+			Key: "server.asset_cache_days", Default: "365", Kind: KindInt, Unit: "d", Min: bound(0), Max: bound(365),
+			Help: "Days a browser keeps the scripts, styles and fonts of the interface without asking again. Their names change with every version, so an update shows at once. 0 makes browsers ask every time.",
+		},
+		{
 			Key: "data.dir", Restart: true, Startup: true, Default: "./data", Kind: KindString,
 			Help: "Folder where the database and other files are stored. It must be writable by the service user.",
 		},

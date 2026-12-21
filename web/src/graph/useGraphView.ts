@@ -1,6 +1,7 @@
 // The state behind the range tools of a graph page: the view lives in the address, so a link always matches the screen.
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import { GRAPH_REFRESH_SECONDS, MAX_SPAN_HOURS, MIN_SPAN_SECONDS, RANGES } from '../defaults'
+import { refreshEvery } from '../refresh'
 import { navigate, useSearch } from '../router'
 import { panSpan, readView, viewQuery, zoomSpan, type Span, type View } from './range'
 
@@ -50,9 +51,8 @@ export function useGraphView(path: string, keys: string[] = []): GraphView {
   }, [view, tick])
 
   useEffect(() => {
-    if (!('preset' in view) || GRAPH_REFRESH_SECONDS <= 0) return
-    const timer = setInterval(() => setTick((n) => n + 1), GRAPH_REFRESH_SECONDS * 1000)
-    return () => clearInterval(timer)
+    if (!('preset' in view)) return
+    return refreshEvery(GRAPH_REFRESH_SECONDS, () => setTick((n) => n + 1))
   }, [view])
 
   const kept = (): Record<string, string> => {
