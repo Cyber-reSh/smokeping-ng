@@ -52,7 +52,7 @@ const PROCESSORS: Record<string, Array<{ id: string; label: string }>> = {
 const note = 'text-[13px] text-muted-foreground'
 
 /** The commands that set up an agent with the token just issued, for the system of the other machine. */
-export function AgentInstall({ issued, onDone }: { issued: IssuedToken; onDone: () => void }) {
+export function SatelliteInstall({ issued, onDone }: { issued: IssuedToken; onDone: () => void }) {
   const [system, setSystem] = useState<System>('linux')
   const [processor, setProcessor] = useState<Record<string, string>>({})
   const setup = issued.setup
@@ -61,8 +61,8 @@ export function AgentInstall({ issued, onDone }: { issued: IssuedToken; onDone: 
   const arch = processor[system] ?? processors?.[0]?.id
   const download = setup.downloads?.find((d) => d.os === system && d.arch === arch)
   return (
-    <section class="space-y-3 rounded-lg border border-brand/40 p-4 ring-4 ring-brand/10" aria-label={t('Set up the agent {name}', { name })}>
-      <p class={note}>{t('These commands hold the token of the agent. It is shown only now; the server keeps only a fingerprint of it.')}</p>
+    <section class="space-y-3 rounded-lg border border-brand/40 p-4 ring-4 ring-brand/10" aria-label={t('Set up the satellite {name}', { name })}>
+      <p class={note}>{t('These commands hold the token of the satellite. It is shown only now; the server keeps only a fingerprint of it.')}</p>
       <div class="max-w-full overflow-x-auto">
         <Segmented label={t('System of the other machine')} options={SYSTEMS} value={system} onChange={(id) => setSystem(id as System)} />
       </div>
@@ -83,7 +83,7 @@ export function AgentInstall({ issued, onDone }: { issued: IssuedToken; onDone: 
       )}
       {system === 'docker' && (
         <div class="space-y-1.5">
-          <p class={note}>{t('Run this on a machine with Docker. The agent runs as a container named spng-agent.')}</p>
+          <p class={note}>{t('Run this on a machine with Docker. The satellite runs as a container named spng-satellite.')}</p>
           <CopyBlock text={setup.docker} label={t('Copy the container command')} />
         </div>
       )}

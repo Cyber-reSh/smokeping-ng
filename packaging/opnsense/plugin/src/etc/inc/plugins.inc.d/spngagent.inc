@@ -19,7 +19,7 @@ function spngagent_services()
 
     if (spngagent_enabled()) {
         $services[] = [
-            'description' => gettext('Smokeping-ng Agent'),
+            'description' => gettext('Smokeping-ng Satellite'),
             'configd' => [
                 'start' => ['spngagent start'],
                 'restart' => ['spngagent restart'],

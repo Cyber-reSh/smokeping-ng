@@ -22,8 +22,8 @@ type running struct {
 	cancel context.CancelFunc
 }
 
-// Runner is the agent at work: it asks for its checks every agent.poll_seconds, measures each at the slots of its
-// step and delivers the rounds every agent.push_seconds. Rounds wait in a buffer while the server cannot be reached.
+// Runner is the agent at work: it asks for its checks every satellite.poll_seconds, measures each at the slots of its
+// step and delivers the rounds every satellite.push_seconds. Rounds wait in a buffer while the server cannot be reached.
 type Runner struct {
 	srv     Server
 	probes  map[string]probe.Probe
@@ -83,9 +83,9 @@ func (r *Runner) setProblem(err error) {
 	r.mu.Unlock()
 	switch {
 	case changed && msg != "":
-		r.log.Error("The agent cannot work with the server.", "problem", msg)
+		r.log.Error("The satellite cannot work with the server.", "problem", msg)
 	case changed:
-		r.log.Info("The agent reaches the server again.")
+		r.log.Info("The satellite reaches the server again.")
 	}
 }
 
@@ -234,7 +234,7 @@ func (r *Runner) deliver(ctx context.Context) {
 	keep, most := r.keep, r.most
 	r.mu.Unlock()
 	if n := r.buf.Trim(r.clock.Now(), keep); n > 0 {
-		r.log.Warn("Rounds waited longer than agent.buffer_hours and were dropped.", "rounds", n)
+		r.log.Warn("Rounds waited longer than satellite.buffer_hours and were dropped.", "rounds", n)
 	}
 	rest := r.buf.Take(r.buf.Len())
 	for len(rest) > 0 {

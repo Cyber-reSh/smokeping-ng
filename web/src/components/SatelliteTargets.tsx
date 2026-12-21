@@ -21,7 +21,7 @@ export function withPath(effective: PathSelection, above: PathSelection, path: n
 }
 
 /** The tree of folders and hosts with a tick on everything the agent measures. A tick is saved at once. */
-export function AgentTargets({ path, groups, onClose, onChanged }: { path: Path; groups: PathGroup[]; onClose: () => void; onChanged: () => Promise<void> }) {
+export function SatelliteTargets({ path, groups, onClose, onChanged }: { path: Path; groups: PathGroup[]; onClose: () => void; onChanged: () => Promise<void> }) {
   const app = useApp()
   const [error, setError] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
@@ -58,7 +58,7 @@ export function AgentTargets({ path, groups, onClose, onChanged }: { path: Path;
   return (
     <Dialog wide title={t('What {name} measures', { name: path.name })} onClose={onClose}>
       <div class="space-y-4">
-        <p class="text-[13px] text-muted-foreground">{t('Tick a folder to measure everything in it, also hosts added later. The server keeps measuring as before. A check with its own choice of paths keeps it.')}</p>
+        <p class="text-[13px] text-muted-foreground">{t('Tick a folder to measure everything in it, also hosts added later. The server keeps measuring as before. A check with its own choice of places keeps it.')}</p>
         {app.targets.length === 0
           ? <p class="text-muted-foreground">{t('There are no hosts yet. Add a host first, then choose it here.')}</p>
           : <ul aria-label={t('Hosts and folders')}>{level(0, 0)}</ul>}

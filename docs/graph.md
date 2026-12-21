@@ -1,7 +1,7 @@
 # The graph and its tools
 
 The tab **Graph** of every host shows the smoke graph in a frame with its toolbar on top and the numbers of the range
-below it. A host with several checks or paths gets a choice for each in the toolbar.
+below it. A host with several checks or places gets a choice for each in the toolbar.
 
 ## What the graph shows
 

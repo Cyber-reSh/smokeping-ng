@@ -9,7 +9,7 @@ import { fmtMs } from '../graph/legend'
 import { t } from '../i18n'
 import { pathOf, useApp } from '../state'
 import { Alert } from './Alert'
-import { PathPicker } from './PathPicker'
+import { PlacePicker } from './PlacePicker'
 import { selectionFrom } from '../selection'
 
 const VERSIONS: Array<{ id: string; label: string }> = [
@@ -113,7 +113,7 @@ export function CheckForm({ target, check, source, globals, onClose }: Props) {
     e.preventDefault()
     void run(async () => {
       if (picking && selection && selection.paths.length === 0 && selection.groups.length === 0) {
-        throw new Error(t('Tick at least one path, or the check measures nothing.'))
+        throw new Error(t('Tick at least one place, or the check measures nothing.'))
       }
       const body = { stepSeconds: stepNumber(), settings: settingsOf(kind, f), ...(picking ? { selection } : {}) }
       if (check) await api.patchCheck(check.id, body)
@@ -227,12 +227,12 @@ export function CheckForm({ target, check, source, globals, onClose }: Props) {
         {text('sourceAddress', t('Source address'), { placeholder: '192.0.2.10' })}
       </div>
       {picking && (
-        <PathPicker
+        <PlacePicker
           value={selection}
           onChange={setSelection}
           paths={choices.paths}
           groups={choices.groups}
-          followLabel={onFolder ? t('Use the paths of the folder') : t('Use the paths of the host')}
+          followLabel={onFolder ? t('Use the places of the folder') : t('Use the places of the host')}
           inherited={selectionFrom(app.targets, onHost.id)}
         />
       )}

@@ -1,7 +1,7 @@
 <?php
 
 /*
- * Smokeping-ng agent: model of the settings. Server and token are needed once the agent is switched on.
+ * Smokeping-ng satellite: model of the settings. Server and token are needed once the satellite is switched on.
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
@@ -26,7 +26,7 @@ class SpngAgent extends BaseModel
         }
         if (trim((string)$this->general->token) === '') {
             $messages->appendMessage(new Message(
-                'Paste the token of the agent; the server shows it once when you add the agent.',
+                'Paste the token of the satellite; the server shows it once when you add the satellite.',
                 'general.token'
             ));
         }

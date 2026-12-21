@@ -32,6 +32,30 @@ func EnvName(key string) string {
 	return EnvPrefix + strings.ToUpper(strings.NewReplacer(".", "_").Replace(key))
 }
 
+// legacyKeys holds the settings under their former names: the agent was renamed satellite in version @@VERSION@@, and
+// the settings paths.test_address and alerts.path_settle_seconds were renamed. A configuration file, an environment variable or a saved
+// value under the old name keeps working.
+var legacyKeys = map[string]string{
+	"agent.offline_after_seconds":  "satellite.offline_after_seconds",
+	"agent.poll_seconds":           "satellite.poll_seconds",
+	"agent.push_seconds":           "satellite.push_seconds",
+	"agent.buffer_hours":           "satellite.buffer_hours",
+	"agent.max_clock_skew_seconds": "satellite.max_clock_skew_seconds",
+	"agent.max_problem_characters": "satellite.max_problem_characters",
+	"agent.download_url":           "satellite.download_url",
+	"agent.image":                  "satellite.image",
+	"paths.test_address":           "uplink.test_address",
+	"alerts.path_settle_seconds":   "alerts.place_settle_seconds",
+}
+
+// canonicalKey names the setting a key stands for, also when it is the former name.
+func canonicalKey(key string) string {
+	if now, ok := legacyKeys[key]; ok {
+		return now
+	}
+	return key
+}
+
 var byKey = func() map[string]Setting {
 	m := make(map[string]Setting)
 	for _, s := range Registry() {
@@ -126,7 +150,7 @@ func Load(file string, getenv func(string) string, db map[string]string) (Values
 				continue
 			}
 			key, value, found := strings.Cut(line, "=")
-			key = strings.TrimSpace(key)
+			key = canonicalKey(strings.TrimSpace(key))
 			value = strings.Trim(strings.TrimSpace(value), `"`)
 			if !found {
 				return nil, apperr.New("config_file_syntax",
@@ -152,8 +176,18 @@ func Load(file string, getenv func(string) string, db map[string]string) (Values
 			}
 		}
 	}
+	// the former names of renamed settings; the new name wins when both are set
+	for old, key := range legacyKeys {
+		name := EnvName(old)
+		if v := getenv(name); v != "" && getenv(EnvName(key)) == "" {
+			if err := apply(key, v, "environment variable "+name); err != nil {
+				return nil, err
+			}
+		}
+	}
 
 	for key, v := range db {
+		key = canonicalKey(key)
 		if _, ok := byKey[key]; !ok {
 			return nil, apperr.New("unknown_setting",
 				fmt.Sprintf("The database holds an unknown setting %q.", key),

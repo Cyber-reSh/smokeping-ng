@@ -81,12 +81,12 @@ func (t agentTracer) Trace(ctx context.Context, address string, opts trace.Optio
 	select {
 	case r := <-done:
 		if r.Problem != "" {
-			return trace.Result{}, apperr.New("trace_failed", r.Problem, "Check the log of the agent.")
+			return trace.Result{}, apperr.New("trace_failed", r.Problem, "Check the log of the satellite.")
 		}
 		return r.Result, nil
 	case <-ctx.Done():
-		return trace.Result{}, apperr.New("trace_failed", "The agent did not answer the trace in time.",
-			"Check that the agent runs and reaches the server; the page Agents & paths shows its last contact.")
+		return trace.Result{}, apperr.New("trace_failed", "The satellite did not answer the trace in time.",
+			"Check that the satellite runs and reaches the server; the page Satellites shows its last contact.")
 	}
 }
 

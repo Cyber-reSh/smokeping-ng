@@ -1,7 +1,7 @@
 <?php
 
 /*
- * Smokeping-ng agent: page Services > Smokeping-ng Agent.
+ * Smokeping-ng satellite: page Services > Smokeping-ng Satellite.
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 

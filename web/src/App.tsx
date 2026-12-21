@@ -23,7 +23,7 @@ import { Login, Setup } from './pages/Auth'
 import { Compare } from './pages/Compare'
 import { Import } from './pages/Import'
 import { ImportMeasurements } from './pages/ImportMeasurements'
-import { Paths } from './pages/Paths'
+import { Satellites } from './pages/Satellites'
 import { Trash } from './pages/Trash'
 import { Account } from './pages/Account'
 import { Settings } from './pages/Settings'
@@ -188,13 +188,13 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
     return () => document.removeEventListener('keydown', key)
   }, [])
 
-  // The page was called Paths until it moved to /agents; old bookmarks and links keep working.
-  useEffect(() => { if (path === '/paths') navigate('/agents', true) }, [path])
+  // The page was called Paths, then Agents & paths, now Satellites; old bookmarks and links keep working.
+  useEffect(() => { if (path === '/paths' || path === '/agents') navigate('/satellites', true) }, [path])
 
   const pages: Array<{ href: string; icon: IconName; text: string }> = [
     { href: '/', icon: 'overview', text: t('Overview') },
     { href: '/compare', icon: 'compare', text: t('Compare') },
-    { href: '/agents', icon: 'paths', text: t('Agents & paths') },
+    { href: '/satellites', icon: 'paths', text: t('Satellites') },
     { href: '/alerts', icon: 'alarms', text: t('Alarms') },
     { href: '/trash', icon: 'trash', text: t('Trash') },
     { href: '/settings', icon: 'settings', text: t('Settings') },
@@ -230,7 +230,7 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
   else if (path === '/account') page = <Account />
   else if (path === '/alerts') page = <Alerts />
   else if (path === '/compare') page = <Compare />
-  else if (path === '/agents' || path === '/paths') page = <Paths />
+  else if (path === '/satellites' || path === '/agents' || path === '/paths') page = <Satellites />
   else if (path === '/trash') page = <Trash />
   else if (path === '/import') page = <Import />
   else if (path === '/import/measurements') page = <ImportMeasurements />

@@ -4,7 +4,7 @@
 # REQUIRE: NETWORKING syslogd
 # KEYWORD: shutdown
 #
-# Smokeping-ng agent, installed by the OPNsense plugin @@PACKAGE_NAME@@. daemon(8) restarts the agent after a crash
+# Smokeping-ng satellite, installed by the OPNsense plugin @@PACKAGE_NAME@@. daemon(8) restarts the satellite after a crash
 # and sends its output to syslog with the tag @@SYSLOG_TAG@@.
 
 . /etc/rc.subr
@@ -31,6 +31,6 @@ start_precmd="@@SERVICE_NAME@@_prestart"
     return 0
 }
 command="/usr/sbin/daemon"
-command_args="-r -R @@RESTART_DELAY_SECONDS@@ -S -T @@SYSLOG_TAG@@ -P ${pidfile} @@PATH_SPNG@@ agent run --config ${@@SERVICE_NAME@@_config}"
+command_args="-r -R @@RESTART_DELAY_SECONDS@@ -S -T @@SYSLOG_TAG@@ -P ${pidfile} @@PATH_SPNG@@ satellite run --config ${@@SERVICE_NAME@@_config}"
 
 run_rc_command "$1"

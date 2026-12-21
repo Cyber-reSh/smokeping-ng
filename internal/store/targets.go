@@ -48,7 +48,7 @@ func scanTarget(row rowScanner) (Target, error) {
 	t.CreatedAt = time.UnixMilli(ms).UTC()
 	var err error
 	if t.Selection, err = parseSelection(sel); err != nil {
-		return Target{}, fmt.Errorf("item %d has an unreadable path selection: %w", t.ID, err)
+		return Target{}, fmt.Errorf("item %d has an unreadable place selection: %w", t.ID, err)
 	}
 	return t, nil
 }

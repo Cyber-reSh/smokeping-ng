@@ -10,7 +10,7 @@ import (
 )
 
 func TestTextsOfAnAgentAreCut(t *testing.T) {
-	for limit, kv := range map[int]map[string]string{500: nil, 100: {"agent.max_problem_characters": "100"}} {
+	for limit, kv := range map[int]map[string]string{500: nil, 100: {"satellite.max_problem_characters": "100"}} {
 		f := newFixture(t, kv)
 		_, row := f.check("icmp", nil)
 		long := strings.Repeat("ü", 5000)
@@ -37,10 +37,10 @@ func TestTheServerBoundsTheAgeOfRounds(t *testing.T) {
 	}{
 		{"current", nil, time.Minute, true, true},
 		{"old, sent as current", nil, 10 * time.Minute, true, false},
-		{"within a longer silence", map[string]string{"agent.offline_after_seconds": "3600"}, 10 * time.Minute, true, true},
+		{"within a longer silence", map[string]string{"satellite.offline_after_seconds": "3600"}, 10 * time.Minute, true, true},
 		{"near the end of the buffer", nil, 23 * time.Hour, true, false},
 		{"older than the buffer", nil, 25 * time.Hour, false, false},
-		{"older than a longer buffer allows", map[string]string{"agent.buffer_hours": "48"}, 25 * time.Hour, true, false},
+		{"older than a longer buffer allows", map[string]string{"satellite.buffer_hours": "48"}, 25 * time.Hour, true, false},
 	} {
 		f := newFixture(t, c.kv)
 		_, row := f.check("icmp", nil)

@@ -69,7 +69,7 @@ func (h *harness) agentWithCheck() (string, int64, int64) {
 	_, made := h.call("POST", "/api/v1/targets", map[string]any{"kind": "host", "address": "192.0.2.1", "checks": []map[string]any{{"kind": "icmp"}}})
 	check := num(made["checks"].([]any)[0].(map[string]any)["id"])
 	if resp, out := h.call("PATCH", "/api/v1/checks/"+itoa(check), map[string]any{"selection": map[string]any{"paths": []int64{1, path}, "groups": []int64{}}}); resp.StatusCode != 200 {
-		h.t.Fatalf("choose the agent: %d %v", resp.StatusCode, out)
+		h.t.Fatalf("choose the satellite: %d %v", resp.StatusCode, out)
 	}
 	var row int64
 	for _, c := range h.rawChecks() {
@@ -78,7 +78,7 @@ func (h *harness) agentWithCheck() (string, int64, int64) {
 		}
 	}
 	if row == 0 {
-		h.t.Fatalf("no row of the agent: %v", made)
+		h.t.Fatalf("no row of the satellite: %v", made)
 	}
 	return token, path, row
 }
@@ -93,13 +93,13 @@ func TestCreatingAnAgentPathShowsTheTokenOnce(t *testing.T) {
 	if resp.StatusCode != 201 || !strings.HasPrefix(token, "spng_") {
 		t.Fatalf("create: %d %v", resp.StatusCode, out)
 	}
-	if !strings.Contains(install, "spng agent install --server "+h.srv.URL+" --token "+token) || !strings.Contains(docker, "SPNG_AGENT_TOKEN="+token) || !strings.Contains(docker, "agent run") {
+	if !strings.Contains(install, "spng satellite install --server "+h.srv.URL+" --token "+token) || !strings.Contains(docker, "SPNG_SATELLITE_TOKEN="+token) || !strings.Contains(docker, "satellite run") {
 		t.Errorf("setup = %v, want the commands with server and token", setup)
 	}
 	_, list := h.call("GET", "/api/v1/paths", nil)
 	raw, _ := json.Marshal(list)
 	if strings.Contains(string(raw), token) || strings.Contains(string(raw), token[5:]) {
-		t.Error("the list of paths shows the token again")
+		t.Error("the list of places shows the token again")
 	}
 	if !strings.Contains(string(raw), `"hasToken":true`) {
 		t.Errorf("list = %s, want hasToken", raw)
@@ -109,7 +109,7 @@ func TestCreatingAnAgentPathShowsTheTokenOnce(t *testing.T) {
 func TestAnAgentPathTakesNoSourceAddress(t *testing.T) {
 	h := newAgentHarness(t)
 	resp, out := h.call("POST", "/api/v1/paths", map[string]any{"name": "Office", "kind": "agent", "sourceAddress": "192.0.2.10"})
-	if resp.StatusCode != 400 || !strings.Contains(errMessage(out), "agent") {
+	if resp.StatusCode != 400 || !strings.Contains(errMessage(out), "satellite") {
 		t.Errorf("create = %d %v, want a readable refusal", resp.StatusCode, out)
 	}
 }
@@ -163,12 +163,12 @@ func TestStatesShowWhatTheAgentIsDoing(t *testing.T) {
 		}
 		return "no state"
 	}
-	if got := note(); !strings.Contains(got, "Waiting for the agent") {
+	if got := note(); !strings.Contains(got, "Waiting for the satellite") {
 		t.Errorf("before contact: %q", got)
 	}
 	now := time.Now().UTC()
-	h.agentCall("POST", "/api/v1/agent/results", token, agenthub.Batch{SentAt: now, Rounds: []agenthub.Round{{CheckID: row, At: now, Problem: "The agent may not send pings."}}})
-	if got := note(); got != "The agent may not send pings." {
+	h.agentCall("POST", "/api/v1/agent/results", token, agenthub.Batch{SentAt: now, Rounds: []agenthub.Round{{CheckID: row, At: now, Problem: "The satellite may not send pings."}}})
+	if got := note(); got != "The satellite may not send pings." {
 		t.Errorf("after a problem: %q", got)
 	}
 }
@@ -191,7 +191,7 @@ func TestANewTokenReplacesTheOldAndRevokingStopsIt(t *testing.T) {
 		t.Errorf("revoked token = %d, want 401", resp.StatusCode)
 	}
 	if resp, out := h.call("POST", "/api/v1/paths/1/token", nil); resp.StatusCode != 409 {
-		t.Errorf("token for the path Server = %d %v, want 409", resp.StatusCode, out)
+		t.Errorf("token for the place Server = %d %v, want 409", resp.StatusCode, out)
 	}
 }
 
@@ -206,6 +206,6 @@ func TestTheCredentialSwitchIsSavedAtThePath(t *testing.T) {
 
 func TestTheLargestDeliveryOfAnAgentFitsARequest(t *testing.T) {
 	if agenthub.DefaultMaxBatchBytes > maxBodyBytes {
-		t.Errorf("agents deliver up to %d bytes, the API reads %d", agenthub.DefaultMaxBatchBytes, maxBodyBytes)
+		t.Errorf("satellites deliver up to %d bytes, the API reads %d", agenthub.DefaultMaxBatchBytes, maxBodyBytes)
 	}
 }

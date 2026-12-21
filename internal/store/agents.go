@@ -19,8 +19,8 @@ import (
 const tokenPrefix = "spng_"
 
 // ErrAgentUnauthorized answers a request of an agent whose token is missing, unknown, revoked or replaced.
-var ErrAgentUnauthorized = apperr.New("agent_unauthorized", "The token of this agent is not valid.",
-	"Issue a new token for the path on the page Agents & paths and give it to the agent with spng agent install.")
+var ErrAgentUnauthorized = apperr.New("agent_unauthorized", "The token of this satellite is not valid.",
+	"Issue a new token for the place on the page Satellites and give it to the satellite with spng satellite install.")
 
 func hashToken(token string) string {
 	sum := sha256.Sum256([]byte(token))
@@ -33,8 +33,8 @@ func (s *Store) agentPath(ctx context.Context, id int64) (Path, error) {
 		return Path{}, err
 	}
 	if p.Kind != PathAgent {
-		return Path{}, apperr.New("not_an_agent", fmt.Sprintf("The path %q measures from the server and has no agent.", p.Name),
-			"Add a path of the kind agent for a place outside the server.")
+		return Path{}, apperr.New("not_an_agent", fmt.Sprintf("The place %q measures from the server and has no satellite.", p.Name),
+			"Add a satellite on the page Satellites to measure from a place outside the server.")
 	}
 	return p, nil
 }

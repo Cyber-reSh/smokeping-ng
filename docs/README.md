@@ -12,5 +12,5 @@ known from SmokePing. Start with [installing](install.md).
 | [Folders](folders.md) and [overview](overview.md) | Host groups, inherited checks, states |
 | [Alerts](alerts.md) and [notifications](notifications.md) | Rules, channels, grouped messages |
 | [Path trace](traceroute.md) | The route hop by hop, on alarm and on demand |
-| [Paths](paths.md), [agents](agents.md) and [OPNsense](opnsense.md) | Several uplinks and remote places |
+| [Places](places.md), [satellites](satellites.md) and [OPNsense](opnsense.md) | Several uplinks and remote places |
 | [Import](import.md) | Host lists, SmokePing configuration and RRD history |

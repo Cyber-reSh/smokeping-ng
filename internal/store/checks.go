@@ -50,7 +50,7 @@ func scanCheck(row rowScanner) (Check, error) {
 		c.Settings = nil
 	}
 	if c.Selection, err = parseSelection(sel); err != nil {
-		return Check{}, fmt.Errorf("check %d has an unreadable path selection: %w", c.ID, err)
+		return Check{}, fmt.Errorf("check %d has an unreadable place selection: %w", c.ID, err)
 	}
 	return c, nil
 }

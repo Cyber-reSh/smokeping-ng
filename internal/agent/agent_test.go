@@ -52,6 +52,20 @@ func TestFailedDeliveryMarksRoundsLate(t *testing.T) {
 	}
 }
 
+// The variables carry the new name; the names of the time the satellite was called agent keep working, and the new
+// name wins when both are set.
+func TestEnvironmentNamesOfTheSatelliteAndTheFormerAgent(t *testing.T) {
+	file := "server = https://spng.example.org\ntoken = spng_fromfile\n"
+	env := map[string]string{"SPNG_SATELLITE_TOKEN": "spng_new", "SPNG_AGENT_TOKEN": "spng_old", "SPNG_AGENT_ALLOW": "192.0.2.0/24"}
+	c, err := Parse(file, func(k string) string { return env[k] }, Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Token != "spng_new" || len(c.Allow) != 1 {
+		t.Errorf("config = %+v, want the token of the new name and the allow list of the former one", c)
+	}
+}
+
 func TestConfigComesFromFileEnvironmentAndFlags(t *testing.T) {
 	file := "# agent\nserver = https://spng.example.org/\ntoken = spng_fromfile\nallow = 10.0.0.0/8, 192.0.2.0/24\n"
 	env := map[string]string{"SPNG_AGENT_TOKEN": "spng_fromenv"}
@@ -248,7 +262,7 @@ func TestTheAgentRunsTracesAndAnswers(t *testing.T) {
 }
 
 func TestARefusedTokenIsLoggedAndPollingGoesOn(t *testing.T) {
-	srv := &fakeServer{jobsErr: errors.New("The token of this agent is not valid.")}
+	srv := &fakeServer{jobsErr: errors.New("The token of this satellite is not valid.")}
 	clock := scheduler.NewFakeClock(t0)
 	r := NewRunner(srv, map[string]probe.Probe{}, &trace.Fake{}, nil, clock, "0.16.0")
 	ctx, cancel := context.WithCancel(context.Background())
@@ -313,7 +327,7 @@ func TestTheAgentRefusesTracesOutsideItsAllowedNetworks(t *testing.T) {
 	go r.Run(ctx)
 	waitFor(t, "the trace answered", func() bool { srv.mu.Lock(); defer srv.mu.Unlock(); return len(srv.traces) == 1 })
 	if tr.CallCount() != 0 {
-		t.Errorf("the agent traced %s although its allow list holds only 192.0.2.0/24", tr.LastAddress())
+		t.Errorf("the satellite traced %s although its allow list holds only 192.0.2.0/24", tr.LastAddress())
 	}
 	if got := srv.traces[0]; got.ID != 4 || got.Result.Reached || !strings.Contains(got.Problem, "10.0.0.1") {
 		t.Errorf("answer = %+v, want a problem naming the refused address", got)

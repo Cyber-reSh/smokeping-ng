@@ -131,7 +131,7 @@ export function CheckCard({ check, target, from, to, selected, certWarnDays, onS
         {onFolder ? (
           <p class={line}><Dot tone={check.enabled ? 'ok' : 'none'} state={check.enabled ? 'ok' : 'off'} /><span>{check.enabled ? t('Measures on every host in this folder: {count}.', { count: reach }) : t('Switched off')}</span></p>
         ) : paths.length > 1 ? (
-          <ul class="space-y-0.5" aria-label={t('Paths')}>
+          <ul class="space-y-0.5" aria-label={t('Measured from')}>
             {rows.map((r, i) => <li key={paths[i]!.pathId} class={line}>{stateLine(stateOf(r), r.name)}</li>)}
           </ul>
         ) : (

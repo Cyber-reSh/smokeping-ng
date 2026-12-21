@@ -3,7 +3,7 @@
 Checks on folders exist since version 0.16.0. Creating folders in the interface and a free order of folders and
 hosts exist since version 0.20.0.
 
-A folder groups hosts, and it can hand checks and paths to every host inside, also to hosts in its subfolders. A
+A folder groups hosts, and it can hand checks and places to every host inside, also to hosts in its subfolders. A
 check is then set up once for a whole group of hosts: a ping for every customer router, `HTTPS /health` for every
 web server. Each host measures it with its own address and keeps its own measurements, graph and alarms.
 
@@ -69,19 +69,19 @@ The checks that lose stay switched off on the host.
   [trash](trash.md) with its measurements on every host; **Delete** at the check of a single host moves that one there.
 - Deleting a folder moves it to the trash together with the hosts inside. Restoring it brings back their measurements.
 
-## Paths of hosts and folders
+## Places of hosts and folders
 
-When there is more than the path **Server** (see [paths.md](paths.md)), a host shows **Paths of this host** and a
-folder **Paths of the hosts in this folder**. The paths chosen there apply to every check that has no paths of its
+When there is more than the place **Server** (see [places.md](places.md)), a host shows **Where this host is measured from** and a
+folder the same for the hosts in this folder. The places chosen there apply to every check that has no places of its
 own. The order is:
 
-1. the paths of the check (for an inherited check, the paths of its check on the folder),
-2. the paths of the host,
-3. the paths of the nearest folder above that has paths,
-4. the path Server.
+1. the places of the check (for an inherited check, the places of its check on the folder),
+2. the places of the host,
+3. the places of the nearest folder above that has places,
+4. the place Server.
 
-The tick **Use the paths of the host** in the form of a check, and **Use the paths of the folder above** on a host
-or folder, follows the next level. While it is ticked, the list shows the paths that hold there.
+The tick **Use the places of the host** in the form of a check, and **Use the places of the folder above** on a host
+or folder, follows the next level. While it is ticked, the list shows the places that hold there.
 
 ## API
 
@@ -92,7 +92,7 @@ All paths need a signed-in session.
 | `POST /api/v1/targets` | `{"kind": "folder", "name": "Floor 2", "parentId": 3}` creates a folder; `parentId` 0 or missing means the top level. The new item comes last. |
 | `PATCH /api/v1/targets/{id}` | `"index": 0` puts the item at this place in its folder, counted from 0; an index past the end puts it last. With `"parentId"` as well, the item moves into that folder at that place. A negative index answers `400` with code `invalid_index`. `"parentId"` alone moves the item to the end of that folder. |
 | `POST /api/v1/targets/{id}/checks` | Takes a folder as well as a host. A check on a folder measures on every host below it. |
-| `PATCH /api/v1/targets/{id}` | Takes `"selection": {"paths": [1, 2], "groups": [5]}` for the paths of a host or folder; `null` follows the folder above. |
+| `PATCH /api/v1/targets/{id}` | Takes `"selection": {"paths": [1, 2], "groups": [5]}` for the places of a host or folder; `null` follows the folder above. |
 | `PATCH /api/v1/checks/{id}` | `"selection": null` lets a check follow its host and folders. An inherited check takes only `enabled`; anything else answers `409` with code `check_inherited` and names the folder. |
 | `DELETE /api/v1/checks/{id}` | An inherited check answers `409` with code `check_inherited` while its folder still hands it down. |
 
@@ -100,8 +100,8 @@ All paths need a signed-in session.
 its place in its folder counted from 0, in the stored order, and with `selection`. The API itself keeps using the
 number `id`. Every check comes with:
 
-- `selection`: its own paths, missing when it follows,
-- `effectiveSelection`: the paths it measures over,
+- `selection`: its own places, missing when it follows,
+- `effectiveSelection`: the places it measures from,
 - `sourceId` and `inheritedFrom` (`checkId`, `targetId`, `name`) for an inherited check,
 - `inheritedEnded` when the folder no longer hands it down,
 - `optOut` when the host switched it off.

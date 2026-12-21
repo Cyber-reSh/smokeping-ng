@@ -1,7 +1,7 @@
 <?php
 
 /*
- * Smokeping-ng agent: read and save the settings. The token is write-only: reading returns it empty together with
+ * Smokeping-ng satellite: read and save the settings. The token is write-only: reading returns it empty together with
  * tokenSaved, and saving an empty token keeps the saved one.
  * SPDX-License-Identifier: AGPL-3.0-only
  */

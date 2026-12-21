@@ -48,21 +48,44 @@ const (
 	DefaultConfigDirMode os.FileMode = 0o755
 )
 
-// DefaultAgentName is the service name of an agent when none is given.
-const DefaultAgentName = "spng-agent"
+// DefaultAgentName is the service name of a satellite when none is given. The program calls the satellite an agent
+// inside (the Agent options, the package agent); the name on the machine follows the name in the interface.
+const DefaultAgentName = "spng-satellite"
 
-// DefaultAgentOptions returns the usual layout of an agent on the given operating system.
+// legacyAgentName is the service name a satellite had while it was called agent.
+const legacyAgentName = "spng-agent"
+
+// fileExists tells whether a file is there; a test replaces it.
+var fileExists = func(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+// DefaultAgentOptions returns the usual layout of a satellite on the given operating system. A machine that already
+// has a satellite under the former name keeps that service, configuration and data folder, so a second installation
+// (for example with a new token) replaces it and does not start a second service next to it.
 func DefaultAgentOptions(goos, exe, config string) Options {
 	o := DefaultOptions(goos, exe)
 	o.Name, o.Agent, o.AgentConfig, o.Listen = DefaultAgentName, true, config, ""
+	var legacyConf string
 	switch goos {
 	case "windows":
 		data := firstNonEmpty(os.Getenv("ProgramData"), `C:\ProgramData`)
-		o.ConfigPath, o.DataDir = data+`\Smokeping-ng\agent.conf`, data+`\Smokeping-ng\agent`
+		o.ConfigPath, o.DataDir = data+`\Smokeping-ng\satellite.conf`, data+`\Smokeping-ng\satellite`
+		legacyConf = data + `\Smokeping-ng\agent.conf`
+		if fileExists(legacyConf) {
+			o.Name, o.ConfigPath, o.DataDir = legacyAgentName, legacyConf, data+`\Smokeping-ng\agent`
+		}
 	case "darwin":
-		o.ConfigPath, o.DataDir = "/usr/local/etc/spng/agent.conf", "/usr/local/var/spng-agent"
+		o.ConfigPath, o.DataDir = "/usr/local/etc/spng/satellite.conf", "/usr/local/var/spng-satellite"
+		if fileExists("/usr/local/etc/spng/agent.conf") {
+			o.Name, o.ConfigPath, o.DataDir = legacyAgentName, "/usr/local/etc/spng/agent.conf", "/usr/local/var/spng-agent"
+		}
 	default:
-		o.ConfigPath, o.DataDir = "/etc/spng/agent.conf", "/var/lib/spng-agent"
+		o.ConfigPath, o.DataDir = "/etc/spng/satellite.conf", "/var/lib/spng-satellite"
+		if fileExists("/etc/spng/agent.conf") {
+			o.Name, o.ConfigPath, o.DataDir = legacyAgentName, "/etc/spng/agent.conf", "/var/lib/spng-agent"
+		}
 	}
 	return o
 }
@@ -70,7 +93,7 @@ func DefaultAgentOptions(goos, exe, config string) Options {
 // Arguments are the command line the service manager starts the program with.
 func (o Options) Arguments() []string {
 	if o.Agent {
-		return []string{"agent", "run", "--config", o.ConfigPath, "--service-name", o.Name}
+		return []string{"satellite", "run", "--config", o.ConfigPath, "--service-name", o.Name}
 	}
 	return []string{"serve", "--config", o.ConfigPath, "--service-name", o.Name}
 }
@@ -230,10 +253,10 @@ func InstallPlan(o Options) ([]Step, error) {
 	if o.Agent {
 		reader := firstNonEmpty(o.User, "the system account")
 		steps = append(steps,
-			Step{fmt.Sprintf("Write the agent configuration %s with the server and the token, readable for %s only", o.ConfigPath, reader), func(s System) error {
+			Step{fmt.Sprintf("Write the satellite configuration %s with the server and the token, readable for %s only", o.ConfigPath, reader), func(s System) error {
 				return s.WriteFile(o.ConfigPath, []byte(o.AgentConfig), 0o600)
 			}},
-			Step{fmt.Sprintf("Give the agent configuration to %s", reader), func(s System) error { return s.Chown(o.ConfigPath, o.User) }},
+			Step{fmt.Sprintf("Give the satellite configuration to %s", reader), func(s System) error { return s.Chown(o.ConfigPath, o.User) }},
 		)
 	} else {
 		steps = append(steps, Step{fmt.Sprintf("Write the configuration file %s (kept if it exists)", o.ConfigPath), func(s System) error {

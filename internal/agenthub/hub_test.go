@@ -85,7 +85,7 @@ func (f *fixture) check(kind string, settings map[string]any) (store.Check, stor
 			return c, row
 		}
 	}
-	f.t.Fatal("no row for the agent")
+	f.t.Fatal("no row for the satellite")
 	return c, store.Check{}
 }
 
@@ -98,7 +98,7 @@ func (f *fixture) path() store.Path {
 }
 
 func TestJobsListTheRowsOfTheAgent(t *testing.T) {
-	f := newFixture(t, map[string]string{"agent.poll_seconds": "20", "target.allowed_networks": "192.0.2.0/24", "target.denied_networks": "192.0.2.128/25, 127.0.0.0/8",
+	f := newFixture(t, map[string]string{"satellite.poll_seconds": "20", "target.allowed_networks": "192.0.2.0/24", "target.denied_networks": "192.0.2.128/25, 127.0.0.0/8",
 		"target.max_packets_per_second": "7", "target.max_connections_per_second": "3", "target.rate_window_seconds": "30"})
 	_, row := f.check("icmp", nil)
 	jobs, err := f.hub.Jobs(context.Background(), f.path(), "0.16.0")
@@ -106,7 +106,7 @@ func TestJobsListTheRowsOfTheAgent(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(jobs.Jobs) != 1 || jobs.Jobs[0].ID != row.ID || jobs.Jobs[0].Address != "192.0.2.1" || jobs.Jobs[0].StepSeconds != 30 || jobs.Jobs[0].Kind != "icmp" {
-		t.Errorf("jobs = %+v, want the row of the agent with the address of the host", jobs.Jobs)
+		t.Errorf("jobs = %+v, want the row of the satellite with the address of the host", jobs.Jobs)
 	}
 	if jobs.PollSeconds != 20 || jobs.PushSeconds != 10 || jobs.BufferHours != 24 || len(jobs.AllowedNetworks) != 1 || len(jobs.DeniedNetworks) != 2 || jobs.DeniedNetworks[0] != "192.0.2.128/25" ||
 		jobs.MaxPacketsPerSecond != 7 || jobs.MaxConnectionsPerSecond != 3 || jobs.RateWindowSeconds != 30 {
@@ -122,7 +122,7 @@ func TestCredentialChecksAreSkippedWithAReason(t *testing.T) {
 	_, row := f.check("http", map[string]any{"headers": []any{"Authorization: Bearer x"}})
 	jobs, _ := f.hub.Jobs(context.Background(), f.path(), "0.16.0")
 	if len(jobs.Jobs) != 0 {
-		t.Fatalf("jobs = %+v, want none: the agent may not run checks with credentials", jobs.Jobs)
+		t.Fatalf("jobs = %+v, want none: the satellite may not run checks with credentials", jobs.Jobs)
 	}
 	if note, _ := f.hub.LastError(row.ID); !strings.Contains(note, "credentials") {
 		t.Errorf("note = %q, want the reason", note)
@@ -145,7 +145,7 @@ func TestClockSkewRefusesTheBatch(t *testing.T) {
 		offBy  time.Duration
 		refuse bool
 	}{{"30", 40 * time.Second, true}, {"60", 40 * time.Second, false}, {"5", -6 * time.Second, true}} {
-		f := newFixture(t, map[string]string{"agent.max_clock_skew_seconds": c.max})
+		f := newFixture(t, map[string]string{"satellite.max_clock_skew_seconds": c.max})
 		_, row := f.check("icmp", nil)
 		_, err := f.hub.Accept(context.Background(), f.path(), Batch{Version: "0.16.0", SentAt: t0.Add(c.offBy),
 			Rounds: []Round{{CheckID: row.ID, At: t0.Add(-time.Minute), Sent: 5, RTTs: []float64{1, 2, 3, 4, 5}}}})
@@ -155,7 +155,7 @@ func TestClockSkewRefusesTheBatch(t *testing.T) {
 				t.Errorf("max %s, off by %s: err %v, %d rounds stored; want refused", c.max, c.offBy, err, len(stored))
 			}
 			if p := f.path(); !strings.Contains(p.AgentProblem, "clock") {
-				t.Errorf("max %s: problem at the path = %q, want the reason", c.max, p.AgentProblem)
+				t.Errorf("max %s: problem at the place = %q, want the reason", c.max, p.AgentProblem)
 			}
 		} else if err != nil || len(stored) != 1 {
 			t.Errorf("max %s, off by %s: err %v, %d rounds stored; want accepted", c.max, c.offBy, err, len(stored))
@@ -175,7 +175,7 @@ func TestForeignRowsAreDropped(t *testing.T) {
 		t.Errorf("result = %+v, %v; want 1 accepted, 2 dropped", res, err)
 	}
 	if own, _ := f.st.Rounds(context.Background(), c.ID, t0.Add(-time.Hour), t0.Add(time.Hour)); len(own) != 0 {
-		t.Errorf("the agent wrote %d rounds into the row of the server", len(own))
+		t.Errorf("the satellite wrote %d rounds into the row of the server", len(own))
 	}
 }
 
@@ -200,22 +200,22 @@ func TestLateRoundsRaiseNoAlarm(t *testing.T) {
 func TestAProblemWithoutPacketsLeavesAGapAndANote(t *testing.T) {
 	f := newFixture(t, nil)
 	_, row := f.check("icmp", nil)
-	_, _ = f.hub.Accept(context.Background(), f.path(), Batch{SentAt: t0, Rounds: []Round{{CheckID: row.ID, At: t0, Problem: "The agent may not send pings."}}})
+	_, _ = f.hub.Accept(context.Background(), f.path(), Batch{SentAt: t0, Rounds: []Round{{CheckID: row.ID, At: t0, Problem: "The satellite may not send pings."}}})
 	if stored, _ := f.st.Rounds(context.Background(), row.ID, t0.Add(-time.Hour), t0.Add(time.Hour)); len(stored) != 0 {
 		t.Errorf("stored %d rounds, want a gap", len(stored))
 	}
-	if note, _ := f.hub.LastError(row.ID); note != "The agent may not send pings." {
+	if note, _ := f.hub.LastError(row.ID); note != "The satellite may not send pings." {
 		t.Errorf("note = %q", note)
 	}
 }
 
 func TestOfflineRaisesOneEventAndContactEndsIt(t *testing.T) {
 	for _, after := range []int{60, 180} {
-		f := newFixture(t, map[string]string{"agent.offline_after_seconds": itoa(after)})
+		f := newFixture(t, map[string]string{"satellite.offline_after_seconds": itoa(after)})
 		ctx := context.Background()
 		f.hub.CheckOffline(ctx)
 		if len(f.events) != 0 {
-			t.Fatalf("after %d: an agent that never called in raised %+v", after, f.events)
+			t.Fatalf("after %d: a satellite that never called in raised %+v", after, f.events)
 		}
 		_, _ = f.hub.Jobs(ctx, f.path(), "0.16.0")
 		f.now = t0.Add(time.Duration(after-1) * time.Second)
@@ -227,7 +227,7 @@ func TestOfflineRaisesOneEventAndContactEndsIt(t *testing.T) {
 		f.hub.CheckOffline(ctx)
 		f.hub.CheckOffline(ctx)
 		if len(f.events) != 1 || f.events[0].Kind != store.EventRaised || !strings.Contains(f.events[0].Message, "Office") || !f.path().Offline {
-			t.Fatalf("after %d: events = %+v, want one message that the path Office is offline", after, f.events)
+			t.Fatalf("after %d: events = %+v, want one message that the place Office is offline", after, f.events)
 		}
 		_, _ = f.hub.Jobs(ctx, f.path(), "0.16.0")
 		f.hub.CheckOffline(ctx)
@@ -259,7 +259,7 @@ func TestATraceRunsOnTheAgent(t *testing.T) {
 		t.Fatalf("traces = %+v, want the trace without the source address of the server", jobs.Traces)
 	}
 	if f.hub.AcceptTrace(f.agent.ID+1, TraceResult{ID: jobs.Traces[0].ID}) {
-		t.Error("another path answered the trace")
+		t.Error("another place answered the trace")
 	}
 	if !f.hub.AcceptTrace(f.agent.ID, TraceResult{ID: jobs.Traces[0].ID, Result: trace.Result{Address: "192.0.2.1", Reached: true}}) {
 		t.Fatal("answer refused")
@@ -316,7 +316,7 @@ func (h *Hub) jobOf(t *testing.T, p store.Path, id int64) Job {
 }
 
 func TestJobsTellTheAllowedClockSkew(t *testing.T) {
-	f := newFixture(t, map[string]string{"agent.max_clock_skew_seconds": "45"})
+	f := newFixture(t, map[string]string{"satellite.max_clock_skew_seconds": "45"})
 	jobs, err := f.hub.Jobs(context.Background(), f.path(), "0.21.0")
 	if err != nil {
 		t.Fatal(err)

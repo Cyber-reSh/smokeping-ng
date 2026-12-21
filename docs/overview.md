@@ -2,7 +2,7 @@
 
 States from loss and round-trip time exist since version 0.18.0.
 
-Every host, check and path shows a state. The start page lists the hosts with problems first, as larger tiles, then
+Every host, check and place shows a state. The start page lists the hosts with problems first, as larger tiles, then
 the folders, then the hosts that answer cleanly and those without data. Every tile shows the state, the median, the
 loss and a small graph of the chosen range. A folder page shows its subfolders first, then its hosts, the worst on
 top.
@@ -21,7 +21,7 @@ top.
 Each state has its own shape, so the mark reads without its color. Lists of hosts and checks show the state as a badge
 with its name, followed by the numbers: `Down` · `no answers`, or `Degraded` · `median 41 ms, 15 % loss`.
 
-A host takes the worst state of its checks and paths. A folder takes the worst state of the hosts below it and shows
+A host takes the worst state of its checks and places. A folder takes the worst state of the hosts below it and shows
 it as a small mark at the corner of its folder symbol, so folders and hosts read apart in the sidebar, in the search
 and on the cards. A folder without hosts has no mark. A folder card counts its hosts in trouble and names the worst of
 them (`FOLDER_CARD_PROBLEM_NAMES` in `web/src/defaults.ts`).
@@ -29,7 +29,7 @@ them (`FOLDER_CARD_PROBLEM_NAMES` in `web/src/defaults.ts`).
 
 ## The interface
 
-The sidebar on the left holds the search, the pages (Overview, Compare, Paths, Alarms, Settings), buttons for a new
+The sidebar on the left holds the search, the pages (Overview, Compare, Satellites, Alarms, Settings), buttons for a new
 endpoint, a new folder and the import, and the tree of hosts and folders with their marks. The filter field narrows
 the tree to the folders whose name matches, with everything inside them, and to the hosts whose name or address
 matches; the arrow keys move through it. A new endpoint or folder goes into the folder that is open, or into the
@@ -40,12 +40,12 @@ shows the number of active alarms.
 - **Overview.** The chips at the top show the hosts of one state (`?state=down`, `degraded`, `ok`, `quiet`), the
   buttons next to them choose the range of the small graphs (`?range=`). Both stay in the link.
 - **Host page.** The place above the title links to the overview and to each folder above it. The tabs **Graph**,
-  **Checks**, **Paths** and **Traces** keep their choice in the link (`?tab=checks`); **Compare** and the menu **⋯**
+  **Checks**, **Measured from** and **Traces** keep their choice in the link (`?tab=checks`); **Compare** and the menu **⋯**
   with rename, move, clone and delete sit at the top right.
 - **Forms.** Every form opens in a window in the middle of the screen; longer ones (a new endpoint, a check, a rule,
   a channel, a path) get more room and keep their buttons visible while they scroll. Escape closes them.
 - **Confirmations.** Deleting asks in a dialog that names what goes. Folders, hosts and checks go to the
-  [trash](trash.md). Deleting something for good, such as a path with measurements, asks to type its name first.
+  [trash](trash.md). Deleting something for good, such as an uplink with measurements, asks to type its name first.
 - **Messages.** A short note at the bottom right confirms a saved change or a copied link and closes itself after
   `TOAST_SECONDS` (in `web/src/defaults.ts`).
 
@@ -71,7 +71,7 @@ returns a setting to its default. Settings that are read at start sit folded in 
 
 ## The API
 
-`GET /api/v1/targets` carries the state on every check of a host and on every path of a check:
+`GET /api/v1/targets` carries the state on every check of a host and on every place of a check:
 
 ```json
 "status": { "state": "degraded", "loss": 15, "medianMs": 41.2, "at": "2026-12-16T12:07:24Z", "rounds": 3 }

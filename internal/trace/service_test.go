@@ -495,7 +495,7 @@ func TestAnAlarmOnAnAgentRowTracesFromTheAgent(t *testing.T) {
 	f.svc.Summary(ctx, ev.ID, 5*time.Second)
 	tr, ok, err := f.st.TraceForEvent(ctx, ev.ID)
 	if err != nil || !ok || tr.PathID != agent.ID || asked != agent.ID || remote.LastAddress() != "192.0.2.1" {
-		t.Fatalf("trace = %+v %v %v, asked path %d; want the trace of the agent", tr, ok, err, asked)
+		t.Fatalf("trace = %+v %v %v, asked path %d; want the trace of the satellite", tr, ok, err, asked)
 	}
 	if f.fake.LastAddress() != "" {
 		t.Errorf("the server traced %q itself", f.fake.LastAddress())

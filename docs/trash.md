@@ -29,7 +29,7 @@ are older.
 |---|---|---|
 | `trash.keep_days` | 0 | Days an entry stays in the trash before the server deletes it with its measurements. 0 to 3650; 0 keeps entries until you delete them. |
 
-Deleting a path or a path group is not covered by the trash: a path goes at once, with its measurements.
+Deleting a place or a group of places is not covered by the trash: a place goes at once, with its measurements.
 
 ## Going back to an earlier version
 

@@ -80,7 +80,7 @@ func TestPathRowsMeasureWithTheSourceOfTheirPath(t *testing.T) {
 	got, _ := p.seen()
 	sort.Strings(got)
 	if len(got) != 2 || got[0] != "192.0.2.50" || got[1] != "192.0.2.7" {
-		t.Errorf("sources = %v, want the own source of the check and the source of the path", got)
+		t.Errorf("sources = %v, want the own source of the check and the source of the place", got)
 	}
 	ids := map[int64]bool{}
 	waitFor(t, "two stored rounds", func() bool {
@@ -104,7 +104,7 @@ func TestAParentWithoutServerOnlyMeasuresItsPaths(t *testing.T) {
 	e.idle(t, 2)
 	got, _ := p.seen()
 	if len(got) != 1 || got[0] != "192.0.2.7" {
-		t.Errorf("sources = %v, want the path only", got)
+		t.Errorf("sources = %v, want the place only", got)
 	}
 }
 
@@ -176,6 +176,6 @@ func TestTheSourceAddressOfThePathServerAppliesToItsChecks(t *testing.T) {
 	e.run(t)
 	e.step(t, p, 2, 1)
 	if got, _ := p.seen(); got[0] != "192.0.2.8" {
-		t.Errorf("source = %q, want the source address of the path Server", got[0])
+		t.Errorf("source = %q, want the source address of the place Server", got[0])
 	}
 }

@@ -48,7 +48,7 @@ func (a *fakeAfter) durations() []time.Duration {
 }
 
 func TestPathAlarmsOfOneCheckBecomeOneMessage(t *testing.T) {
-	f := newFixture(t, map[string]string{"notify.group_window_seconds": "0", "alerts.path_settle_seconds": "1"})
+	f := newFixture(t, map[string]string{"notify.group_window_seconds": "0", "alerts.place_settle_seconds": "1"})
 	f.channel("A", "ntfy://ntfy.sh/a")
 	defer f.run()()
 	for _, p := range []string{"Server", "Uplink B", "Office"} {
@@ -60,7 +60,7 @@ func TestPathAlarmsOfOneCheckBecomeOneMessage(t *testing.T) {
 		t.Fatalf("sent %d messages, want one for the check", f.fs.count())
 	}
 	m := f.fs.sent[0]
-	if m.title != "Alarm started: router" || !strings.HasPrefix(m.body, "On every path.\n") {
+	if m.title != "Alarm started: router" || !strings.HasPrefix(m.body, "On every place.\n") {
 		t.Errorf("message = %q / %q", m.title, m.body)
 	}
 	for _, p := range []string{"Server", "Uplink B", "Office"} {
@@ -72,11 +72,11 @@ func TestPathAlarmsOfOneCheckBecomeOneMessage(t *testing.T) {
 
 func TestOnePathDownSaysOnlyThatPath(t *testing.T) {
 	joined := joinPaths([]store.AlertEvent{pathAlarm("Uplink B", store.EventRaised)})
-	if len(joined) != 1 || !strings.HasPrefix(joined[0].Message, "Only on path Uplink B.\n") || joined[0].TargetName != "router" {
+	if len(joined) != 1 || !strings.HasPrefix(joined[0].Message, "Only on place Uplink B.\n") || joined[0].TargetName != "router" {
 		t.Errorf("joined = %+v", joined)
 	}
 	two := joinPaths([]store.AlertEvent{pathAlarm("Uplink B", store.EventRaised), pathAlarm("Office", store.EventRaised), pathAlarm("Office", store.EventCleared)})
-	if len(two) != 2 || !strings.HasPrefix(two[0].Message, "Only on paths Office, Uplink B.\n") || !strings.HasPrefix(two[1].Message, "Only on path Office.\n") {
+	if len(two) != 2 || !strings.HasPrefix(two[0].Message, "Only on places Office, Uplink B.\n") || !strings.HasPrefix(two[1].Message, "Only on place Office.\n") {
 		t.Errorf("joined = %+v, want the started and the ended alarms apart", two)
 	}
 	plain := store.AlertEvent{Kind: store.EventRaised, Message: "m", TargetName: "x"}
@@ -86,20 +86,20 @@ func TestOnePathDownSaysOnlyThatPath(t *testing.T) {
 }
 
 func TestSettleZeroStillJoinsOneBatch(t *testing.T) {
-	f := newFixture(t, map[string]string{"notify.group_window_seconds": "1", "alerts.path_settle_seconds": "0"})
+	f := newFixture(t, map[string]string{"notify.group_window_seconds": "1", "alerts.place_settle_seconds": "0"})
 	f.channel("A", "ntfy://ntfy.sh/a")
 	defer f.run()()
 	f.svc.Event(pathAlarm("Server", store.EventRaised))
 	f.svc.Event(pathAlarm("Office", store.EventRaised))
 	f.waitSent(1)
 	time.Sleep(200 * time.Millisecond)
-	if f.fs.count() != 1 || !strings.HasPrefix(f.fs.sent[0].body, "Only on paths Office, Server.\n") {
+	if f.fs.count() != 1 || !strings.HasPrefix(f.fs.sent[0].body, "Only on places Office, Server.\n") {
 		t.Errorf("sent = %+v, want one message for both paths", f.fs.sent)
 	}
 }
 
 func TestSettleUsesTheSetting(t *testing.T) {
-	f := newFixture(t, map[string]string{"notify.group_window_seconds": "0", "alerts.path_settle_seconds": "5"})
+	f := newFixture(t, map[string]string{"notify.group_window_seconds": "0", "alerts.place_settle_seconds": "5"})
 	a := &fakeAfter{}
 	f.svc.after = a.after
 	f.channel("A", "ntfy://ntfy.sh/a")
@@ -119,7 +119,7 @@ func TestSettleUsesTheSetting(t *testing.T) {
 	}
 	a.fireAll()
 	f.waitSent(1)
-	if !strings.HasPrefix(f.fs.sent[0].body, "Only on paths Office, Server.\n") {
+	if !strings.HasPrefix(f.fs.sent[0].body, "Only on places Office, Server.\n") {
 		t.Errorf("body = %q", f.fs.sent[0].body)
 	}
 }

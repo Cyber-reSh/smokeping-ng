@@ -5,4 +5,4 @@ contact_links:
     about: Please report vulnerabilities privately, as described in SECURITY.md.
   - name: Documentation
     url: https://github.com/brightcolor/spng/tree/main/docs
-    about: Installation, checks, alerts, agents and the OPNsense plugin.
+    about: Installation, checks, alerts, satellites and the OPNsense plugin.

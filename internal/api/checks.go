@@ -63,7 +63,7 @@ type inheritedFrom struct {
 func (s *server) view(ctx context.Context, c store.Check, address string) checkView {
 	pc, err := s.loadPathContext(ctx, nil)
 	if err != nil {
-		slog.Error("the paths of a check could not be read", "check", c.ID, "problem", err.Error())
+		slog.Error("the places of a check could not be read", "check", c.ID, "problem", err.Error())
 	}
 	return s.viewIn(c, address, pc)
 }

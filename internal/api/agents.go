@@ -21,8 +21,8 @@ type AgentHub interface {
 	LastError(id int64) (string, bool)
 }
 
-var errAgentsDisabled = apperr.New("agents_disabled", "This server does not take agents.",
-	"Start the server with spng serve; agents are wired there.")
+var errAgentsDisabled = apperr.New("agents_disabled", "This server does not take satellites.",
+	"Start the server with spng serve; satellites are wired there.")
 
 // agentAuthed checks the bearer token of an agent and passes its path on.
 func (s *server) agentAuthed(h func(http.ResponseWriter, *http.Request, store.Path)) http.HandlerFunc {
@@ -131,10 +131,10 @@ func downloads(template, version, server, token string) []setupDownload {
 			file := url[strings.LastIndex(url, "/")+1:]
 			var command string
 			if system == "windows" {
-				command = fmt.Sprintf("Invoke-WebRequest %s -OutFile %s\nExpand-Archive %s -DestinationPath spng -Force\n.\\spng\\spng.exe agent install --server %s --token %s",
+				command = fmt.Sprintf("Invoke-WebRequest %s -OutFile %s\nExpand-Archive %s -DestinationPath spng -Force\n.\\spng\\spng.exe satellite install --server %s --token %s",
 					url, file, file, server, token)
 			} else {
-				command = fmt.Sprintf("curl -fLO %s\ntar -xzf %s spng\nsudo ./spng agent install --server %s --token %s", url, file, server, token)
+				command = fmt.Sprintf("curl -fLO %s\ntar -xzf %s spng\nsudo ./spng satellite install --server %s --token %s", url, file, server, token)
 			}
 			out = append(out, setupDownload{OS: system, Arch: arch, Command: command})
 		}
@@ -151,10 +151,10 @@ func (s *server) setupFor(r *http.Request, token string) agentSetup {
 	}
 	return agentSetup{
 		Server:  url,
-		Install: fmt.Sprintf("sudo spng agent install --server %s --token %s", url, token),
-		Docker: fmt.Sprintf("docker run -d --name spng-agent --restart unless-stopped --no-healthcheck --sysctl net.ipv4.ping_group_range=\"0 2147483647\" --cap-add NET_RAW -e SPNG_AGENT_SERVER=%s -e SPNG_AGENT_TOKEN=%s %s:%s agent run",
-			url, token, v.String("agent.image"), tag),
-		Downloads: downloads(v.String("agent.download_url"), s.Version, url, token),
+		Install: fmt.Sprintf("sudo spng satellite install --server %s --token %s", url, token),
+		Docker: fmt.Sprintf("docker run -d --name spng-satellite --restart unless-stopped --no-healthcheck --sysctl net.ipv4.ping_group_range=\"0 2147483647\" --cap-add NET_RAW -e SPNG_SATELLITE_SERVER=%s -e SPNG_SATELLITE_TOKEN=%s %s:%s satellite run",
+			url, token, v.String("satellite.image"), tag),
+		Downloads: downloads(v.String("satellite.download_url"), s.Version, url, token),
 	}
 }
 
@@ -195,11 +195,11 @@ func (s *server) agentNote(row store.Check, p store.Path, now time.Time) string 
 	}
 	switch {
 	case !p.HasToken:
-		return fmt.Sprintf("The path %s has no token, so no agent measures it. Issue a token on the page Agents & paths.", p.Name)
+		return fmt.Sprintf("The satellite %s has no token, so it measures nothing. Issue a token on the page Satellites.", p.Name)
 	case p.LastSeen.IsZero():
-		return fmt.Sprintf("Waiting for the agent of the path %s to call in.", p.Name)
+		return fmt.Sprintf("Waiting for the satellite %s to call in.", p.Name)
 	case p.Offline:
-		return fmt.Sprintf("The agent of the path %s is offline; it was last heard of %s ago.", p.Name, now.Sub(p.LastSeen).Round(time.Second))
+		return fmt.Sprintf("The satellite %s is offline; it was last heard of %s ago.", p.Name, now.Sub(p.LastSeen).Round(time.Second))
 	case p.AgentProblem != "":
 		return p.AgentProblem
 	}

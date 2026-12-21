@@ -25,7 +25,7 @@ const says = (within_: HTMLElement) => {
 
 describe('a saved source address of another machine', () => {
   it('is named on its path', async () => {
-    prepare('/paths')
+    prepare('/satellites')
     serve({
       checks: [ping],
       respond: (c) => c.method === 'GET' && /\/api\/v1\/paths$/.test(c.url)

@@ -17,15 +17,15 @@ interface Props {
 const toggled = (list: number[], id: number) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id].sort((a, b) => a - b))
 
 /** The paths and groups a check measures over, as ticks. A group brings every path in it, later ones as well. */
-export function PathPicker({ value, onChange, paths, groups, followLabel, inherited, legend }: Props) {
+export function PlacePicker({ value, onChange, paths, groups, followLabel, inherited, legend }: Props) {
   const following = value === null
   const shown = value ?? inherited
   const row = 'flex items-center gap-2.5 rounded-md border px-3 py-2 text-sm has-[:disabled]:opacity-60 hover:bg-hover'
   const box = 'size-4 accent-[var(--brand)]'
   return (
     <fieldset class="space-y-2">
-      <legend class="text-sm font-medium">{legend ?? t('Paths')}</legend>
-      <p class="text-xs text-muted-foreground">{t('Each ticked path measures the host on its own and gets its own line in the graph.')}</p>
+      <legend class="text-sm font-medium">{legend ?? t('Measured from')}</legend>
+      <p class="text-xs text-muted-foreground">{t('Each ticked place measures the host on its own and gets its own line in the graph.')}</p>
       <label class="flex items-center gap-2.5 py-1 text-sm">
         <input type="checkbox" class={box} checked={following} onChange={() => onChange(following ? { paths: [...inherited.paths], groups: [...inherited.groups] } : null)} />
         {followLabel}
@@ -45,7 +45,7 @@ export function PathPicker({ value, onChange, paths, groups, followLabel, inheri
             <label class={row}>
               <input type="checkbox" class={box} disabled={following} checked={shown.groups.includes(g.id)} onChange={() => onChange({ ...shown, groups: toggled(shown.groups, g.id) })} />
               {t('Group {name}', { name: g.name })}
-              <span class="text-xs text-muted-foreground"> {t('{count} paths', { count: g.members.length })}</span>
+              <span class="text-xs text-muted-foreground"> {t('{count} places', { count: g.members.length })}</span>
             </label>
           </li>
         ))}

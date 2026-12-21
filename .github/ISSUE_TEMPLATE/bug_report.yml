@@ -38,7 +38,7 @@ body:
         - Docker image
         - Single file installed with spng install
         - Single file started by hand
-        - Agent (service or container)
+        - Satellite (service or container)
         - OPNsense plugin os-spng-agent
         - Other
     validations:
@@ -47,5 +47,5 @@ body:
     id: logs
     attributes:
       label: Log lines
-      description: The lines around the problem from the server or agent log.
+      description: The lines around the problem from the server or satellite log.
       render: text

@@ -5,8 +5,8 @@ import { Button, cn } from '../ui/Button'
 import { Badge, Switch, type Tone } from '../ui/Controls'
 import { confirmAction } from '../ui/Feedback'
 import { Menu } from '../ui/Menu'
-import { AgentInstall } from './AgentInstall'
-import { AgentTargets } from './AgentTargets'
+import { SatelliteInstall } from './SatelliteInstall'
+import { SatelliteTargets } from './SatelliteTargets'
 import { Alert } from './Alert'
 import { Icon } from './Icon'
 
@@ -37,7 +37,7 @@ function Step({ n, done, title, children }: { n: number; done: boolean; title: s
 const note = 'text-[13px] text-muted-foreground'
 
 /** One agent: its state, and until it measures something the three steps that get it there. */
-export function AgentCard({ path, groups, issued, onIssued, onChanged, onEdit, onDelete }: {
+export function SatelliteCard({ path, groups, issued, onIssued, onChanged, onEdit, onDelete }: {
   path: Path
   groups: PathGroup[]
   /** The token just issued for this agent, with the setup commands; null once hidden. */
@@ -56,7 +56,7 @@ export function AgentCard({ path, groups, issued, onIssued, onChanged, onEdit, o
   const issue = async () => {
     if (path.hasToken && !(await confirmAction({
       title: t('Issue a new token for "{name}"?', { name: path.name }),
-      body: t('The current token stops working, and the agent needs the new one.'),
+      body: t('The current token stops working, and the satellite needs the new one.'),
       action: t('Issue a new token'),
     }))) return
     void act(async () => onIssued(await api.issueToken(path.id)))
@@ -64,7 +64,7 @@ export function AgentCard({ path, groups, issued, onIssued, onChanged, onEdit, o
   const revoke = async () => {
     const ok = await confirmAction({
       title: t('Revoke the token of "{name}"?', { name: path.name }),
-      body: t('Its agent stops measuring until it gets a new token.'),
+      body: t('Its satellite stops measuring until it gets a new token.'),
       action: t('Revoke token'),
       danger: true,
     })
@@ -99,14 +99,14 @@ export function AgentCard({ path, groups, issued, onIssued, onChanged, onEdit, o
           {' · '}{tn(path.usage, 'Measures {n} check', 'Measures {n} checks', { n: path.usage })}
         </p>
       )}
-      {path.hasToken && path.offline && <p class="text-[13px] text-bad">{t('Nothing heard from it for a while. Check that the machine is on and can reach this server: run spng agent check there.')}</p>}
+      {path.hasToken && path.offline && <p class="text-[13px] text-bad">{t('Nothing heard from it for a while. Check that the machine is on and can reach this server: run spng satellite check there.')}</p>}
       {path.agentProblem && <p class="text-[13px] text-warn">{path.agentProblem}</p>}
-      {!path.hasToken && <p class="text-[13px] text-warn">{t('No token: no agent can measure this path.')} {t('Issue a new token to set it up again.')}</p>}
+      {!path.hasToken && <p class="text-[13px] text-warn">{t('No token: no satellite can measure this place.')} {t('Issue a new token to set it up again.')}</p>}
 
       {!ready && (
         <ol class="space-y-3" aria-label={t('Setting up {name}', { name: path.name })}>
-          <Step n={1} done={connected} title={t('Install the agent on the other machine')}>
-            {issued && <AgentInstall issued={issued} onDone={() => onIssued(null)} />}
+          <Step n={1} done={connected} title={t('Install the satellite on the other machine')}>
+            {issued && <SatelliteInstall issued={issued} onDone={() => onIssued(null)} />}
             {!issued && !connected && (
               <>
                 <p class={note}>{t('The setup commands hold the token and were shown once. A new token shows them again.')}</p>
@@ -118,12 +118,12 @@ export function AgentCard({ path, groups, issued, onIssued, onChanged, onEdit, o
             {!connected && (
               <>
                 <p class={note} role="status">{t('Waiting for the first contact. This page updates by itself.')}</p>
-                <p class={note}>{t('Nothing happens? Run spng agent check on that machine (with Docker: docker logs spng-agent). It names what is wrong.')}</p>
+                <p class={note}>{t('Nothing happens? Run spng satellite check on that machine (with Docker: docker logs spng-satellite). It names what is wrong.')}</p>
               </>
             )}
           </Step>
           <Step n={3} done={measures} title={t('Choose what it measures')}>
-            {!measures && <p class={note}>{t('The agent measures nothing until you choose hosts or folders for it.')}</p>}
+            {!measures && <p class={note}>{t('The satellite measures nothing until you choose hosts or folders for it.')}</p>}
             {choose}
           </Step>
         </ol>
@@ -135,7 +135,7 @@ export function AgentCard({ path, groups, issued, onIssued, onChanged, onEdit, o
       </div>
       <Alert error={path.warning} kind="warning" />
       <Alert error={error} />
-      {choosing && <AgentTargets path={path} groups={groups} onClose={() => setChoosing(false)} onChanged={onChanged} />}
+      {choosing && <SatelliteTargets path={path} groups={groups} onClose={() => setChoosing(false)} onChanged={onChanged} />}
     </li>
   )
 }

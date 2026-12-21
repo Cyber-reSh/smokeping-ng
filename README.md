@@ -46,7 +46,7 @@ API in one program. It runs as a container or as a single file that installs its
   a slow mail server and a slow line can sit next to each other on one host.
 - **Endpoints in seconds.** Paste a host name, an address or a URL. Smokeping-ng resolves it, tests it and proposes
   checks for the ping and every open port.
-- **The view from several places.** Measure a host over several uplinks of the server, or from agents in an office,
+- **The view from several places.** Measure a host over several uplinks of the server, or from satellites in an office,
   at a customer or on an OPNsense firewall. Each place gets its own line in the same graph.
 - **Alerts that explain themselves.** Rules for loss and round-trip time per check. When an alarm starts,
   Smokeping-ng traces the route hop by hop and adds it to the message. Messages go out by ntfy, Telegram, Mattermost,
@@ -81,17 +81,17 @@ sudo ./spng install             # installs and starts the service
 Open `http://<machine>:8080`. Until an administrator exists, every page leads to the setup. Enter the setup code,
 which the server prints in its log and `spng setup-code` shows again, then choose your user name and password.
 
-**Agents at other places**
+**Satellites at other places**
 
-Under **Agents & paths**, press **Add agent**. The page shows the commands for the remote machine (Linux, macOS,
-Windows, Docker, OPNsense), waits for the agent to connect and lets you tick what it measures. The install command:
+Under **Satellites**, press **Add satellite**. The page shows the commands for the remote machine (Linux, macOS,
+Windows, Docker, OPNsense), waits for the satellite to connect and lets you tick what it measures. The install command:
 
 ```sh
-sudo spng agent install --server https://spng.example.org --token spng_…
+sudo spng satellite install --server https://spng.example.org --token spng_…
 ```
 
-Agents also run as a container. On an OPNsense firewall the plugin **os-spng-agent** brings everything along and
-gets its own page under **Services**. See [Agents](docs/agents.md) and [Agent on OPNsense](docs/opnsense.md).
+Satellites also run as a container. On an OPNsense firewall the plugin **os-spng-agent** brings everything along and
+gets its own page under **Services**. See [Satellites](docs/satellites.md) and [Satellite on OPNsense](docs/opnsense.md).
 
 ## Coming from SmokePing
 
@@ -112,7 +112,7 @@ All pages with navigation and search: [spng.dev/docs](https://spng.dev/docs/).
 | [Trash](docs/trash.md) | Restoring deleted folders, hosts and checks |
 | [Alerts](docs/alerts.md) and [notifications](docs/notifications.md) | Rules, channels, grouped messages |
 | [Path trace](docs/traceroute.md) | The route hop by hop, on alarm and on demand |
-| [Paths](docs/paths.md), [agents](docs/agents.md) and [OPNsense](docs/opnsense.md) | Several uplinks and remote places |
+| [Places](docs/places.md), [satellites](docs/satellites.md) and [OPNsense](docs/opnsense.md) | Several uplinks and remote places |
 | [Import](docs/import.md) | Host lists, SmokePing configuration and RRD history |
 
 The REST API lives under `/api/v1` and covers everything the interface does ([description](docs/api.md)).

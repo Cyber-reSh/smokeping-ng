@@ -98,13 +98,13 @@ describe('checks on folders', () => {
     await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.url.endsWith('/checks/31'))).toBe(true))
   })
 
-  it('lets a check follow the paths of its host and sends null', async () => {
+  it('lets a check follow the places of its host and sends null', async () => {
     const own = { ...ping, effectiveSelection: { paths: [1], groups: [] }, paths: [{ pathId: 1, name: 'Server', checkId: 7, enabled: true }] }
     const calls = serveFolders([own])
     render(<App />)
     fireEvent.click(await screen.findByRole('button', { name: 'Edit' }))
-    const picker = await screen.findByRole('group', { name: 'Paths' })
-    expect((within(picker).getByRole('checkbox', { name: 'Use the paths of the host' }) as HTMLInputElement).checked).toBe(true)
+    const picker = await screen.findByRole('group', { name: 'Measured from' })
+    expect((within(picker).getByRole('checkbox', { name: 'Use the places of the host' }) as HTMLInputElement).checked).toBe(true)
     const server = within(picker).getByRole('checkbox', { name: /^Server/ }) as HTMLInputElement
     expect(server.checked && server.disabled).toBe(true)
     fireEvent.click(screen.getByRole('button', { name: 'Save check' }))
@@ -112,14 +112,14 @@ describe('checks on folders', () => {
     expect(calls.find((c) => c.method === 'PATCH' && c.url.endsWith('/checks/7'))?.body.selection).toBeNull()
   })
 
-  it('saves the paths of a host', async () => {
+  it('saves the places of a host', async () => {
     const calls = serveFolders([ping])
     prepare('/targets/2?tab=paths')
     render(<App />)
-    const picker = await screen.findByRole('group', { name: 'Paths of this host' })
-    fireEvent.click(within(picker).getByRole('checkbox', { name: 'Use the paths of the folder above' }))
+    const picker = await screen.findByRole('group', { name: 'Where this host is measured from' })
+    fireEvent.click(within(picker).getByRole('checkbox', { name: 'Use the places of the folder above' }))
     fireEvent.click(within(picker).getByRole('checkbox', { name: /^Uplink B/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Save paths' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save places' }))
     await waitFor(() => expect(calls.some((c) => c.method === 'PATCH' && c.url.endsWith('/targets/2'))).toBe(true))
     expect(calls.find((c) => c.method === 'PATCH' && c.url.endsWith('/targets/2'))?.body).toEqual({ selection: { paths: [1, 2], groups: [] } })
   })

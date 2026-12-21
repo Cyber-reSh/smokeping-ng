@@ -1,6 +1,6 @@
 <acl>
     <page-services-spngagent>
-        <name>Services: Smokeping-ng Agent</name>
+        <name>Services: Smokeping-ng Satellite</name>
         <patterns>
             <pattern>ui/spngagent/*</pattern>
             <pattern>api/spngagent/*</pattern>
