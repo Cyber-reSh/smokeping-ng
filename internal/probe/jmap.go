@@ -60,8 +60,9 @@ func (p *jmapProbe) Run(ctx context.Context, address string, o Options) (Result,
 	if until := p.book.pausedUntil(key, p.now()); !until.IsZero() {
 		return Result{}, pausedError(until)
 	}
-	s := &jmapSession{address: address, m: m, dialer: dialer, timeout: o.Timeout}
+	s := &jmapSession{address: address, m: m, dialer: dialer, timeout: o.Timeout, excludeLookup: o.ExcludeLookup}
 	res := Result{Sent: o.Count}
+	var seen []Timings
 	for i := 0; i < o.Count; i++ {
 		if i > 0 {
 			if err := sleep(ctx, o.PacketInterval); err != nil {
@@ -88,9 +89,11 @@ func (p *jmapProbe) Run(ctx context.Context, address string, o Options) (Result,
 		case a.note != "":
 			res.Note = a.note
 		default:
+			seen = append(seen, a.stages)
 			res.RTTs = append(res.RTTs, a.took)
 		}
 	}
+	res.Stages = stageMedians(seen)
 	return res, nil
 }
 
@@ -100,6 +103,8 @@ type jmapSession struct {
 	m       *MailLogin
 	dialer  *net.Dialer
 	timeout time.Duration
+	// excludeLookup leaves the name lookup out of the measured time.
+	excludeLookup bool
 }
 
 // jmapSessionResource is the part of the JMAP session (RFC 8620, section 2) the check looks at.
@@ -148,6 +153,8 @@ func (s *jmapSession) pin(u *url.URL) (string, bool) {
 func (s *jmapSession) signIn(ctx context.Context) (a attempt) {
 	rctx, cancel := context.WithTimeout(ctx, s.timeout)
 	defer cancel()
+	rec := newRecorder()
+	rctx = rec.context(rctx)
 	transport := &http.Transport{
 		DialContext:         s.dialer.DialContext,
 		TLSClientConfig:     mailTLSConfig(s.address, s.m),
@@ -214,14 +221,18 @@ func (s *jmapSession) signIn(ctx context.Context) (a attempt) {
 		return a
 	}
 	took := time.Since(start)
+	rec.rest(StageLogin, took) // after the lookup, the connection and TLS the server answers the sign-in
 
 	if s.m.OpenMailbox {
+		first := took
 		took, a.note, a.refused = s.mailboxGet(rctx, client, resp.Request.URL, session, start)
 		if a.note != "" {
 			return a
 		}
+		rec.add(StageWork, took-first)
 	}
-	a.took = took
+	a.stages = rec.timings()
+	a.took = s.exclude(took, a.stages)
 	return a
 }
 
@@ -315,6 +326,11 @@ func (s *jmapSession) send(ctx context.Context, client *http.Client, method stri
 		return resp, nil, nil
 	}
 	return resp, data, nil
+}
+
+// exclude takes the lookup out of the time when the check leaves it out.
+func (s *jmapSession) exclude(took time.Duration, t Timings) time.Duration {
+	return Options{ExcludeLookup: s.excludeLookup}.total(took, t)
 }
 
 func (s *jmapSession) signInName() string {

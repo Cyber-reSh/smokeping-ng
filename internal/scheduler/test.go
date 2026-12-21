@@ -19,6 +19,8 @@ type TestResult struct {
 	LossPercent float64
 	Note        string // the reason of the latest lost packet or request; empty when nothing was lost
 	CertExpires time.Time
+	// Stages is where the time went, per stage in milliseconds; nil for a ping or a DNS check.
+	Stages map[string]float64
 }
 
 // Test measures one round of a check that does not exist yet (or is being edited) and stores nothing. It uses the
@@ -51,7 +53,7 @@ func (s *Scheduler) TestFrom(ctx context.Context, kind, address string, settings
 	default:
 		return TestResult{}, err
 	}
-	out := TestResult{Sent: res.Sent, Note: res.Note, CertExpires: res.CertExpires, RTTs: make([]float64, len(res.RTTs))}
+	out := TestResult{Sent: res.Sent, Note: res.Note, CertExpires: res.CertExpires, RTTs: make([]float64, len(res.RTTs)), Stages: probe.StagesMillis(res.Stages)}
 	for i, d := range res.RTTs {
 		out.RTTs[i] = float64(d) / float64(time.Millisecond)
 	}

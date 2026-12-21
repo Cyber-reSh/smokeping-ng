@@ -50,6 +50,14 @@
   --graph-outage: rgba(220, 38, 38, 0.12);
   --graph-hover: #09090b;
   --graph-selection: rgba(36, 89, 209, 0.16);
+  --stage-lookup: #7c5cd6;
+  --stage-connect: #2459d1;
+  --stage-tls: #0b8a86;
+  --stage-greeting: #c28a0a;
+  --stage-setup: #c2540c;
+  --stage-login: #157f3c;
+  --stage-work: #b0307a;
+  --stage-transfer: #6b7280;
   color-scheme: light;
 }
 
@@ -88,6 +96,14 @@
   --graph-outage: rgba(239, 68, 68, 0.2);
   --graph-hover: #fafafa;
   --graph-selection: rgba(122, 163, 255, 0.22);
+  --stage-lookup: #a78bfa;
+  --stage-connect: #7aa3ff;
+  --stage-tls: #4fd1c5;
+  --stage-greeting: #f3b552;
+  --stage-setup: #fb923c;
+  --stage-login: #4fd37f;
+  --stage-work: #f472b6;
+  --stage-transfer: #a1a1aa;
   color-scheme: dark;
 }
 
@@ -127,6 +143,14 @@
     --graph-outage: rgba(239, 68, 68, 0.2);
     --graph-hover: #fafafa;
     --graph-selection: rgba(122, 163, 255, 0.22);
+    --stage-lookup: #a78bfa;
+    --stage-connect: #7aa3ff;
+    --stage-tls: #4fd1c5;
+    --stage-greeting: #f3b552;
+    --stage-setup: #fb923c;
+    --stage-login: #4fd37f;
+    --stage-work: #f472b6;
+    --stage-transfer: #a1a1aa;
     color-scheme: dark;
   }
 }

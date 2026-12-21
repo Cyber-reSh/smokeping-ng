@@ -416,3 +416,41 @@ func TestAPingGetsTheAllowedNetworks(t *testing.T) {
 		t.Error("the guard of a ping must refuse 192.0.2.9 and allow 10.2.3.4")
 	}
 }
+
+func TestTheStagesOfAProbeAreStored(t *testing.T) {
+	f := &probe.Fake{Results: []probe.Result{{Sent: 3, RTTs: []time.Duration{30 * time.Millisecond}, Stages: map[string]time.Duration{
+		probe.StageLookup: 10 * time.Millisecond, probe.StageConnect: 20 * time.Millisecond,
+	}}}}
+	e := newEnv(t, allKinds(f), nil)
+	c := e.addCheck(t, "tcp", "192.0.2.2", map[string]any{"port": 22})
+	e.oneRound(t, f)
+	waitFor(t, "the breakdown", func() bool {
+		s, err := e.st.StageSeries(context.Background(), c.ID, time.Unix(0, 0), time.Now().Add(100*24*time.Hour), 10)
+		return err == nil && s.Median[probe.StageLookup] == 10 && s.Median[probe.StageConnect] == 20
+	})
+}
+
+func TestTheLookupSettingReachesTheProbe(t *testing.T) {
+	cases := []struct {
+		name   string
+		global map[string]string
+		own    map[string]any
+		want   bool
+	}{
+		{"default includes the lookup", nil, map[string]any{"port": 22}, false},
+		{"the global setting excludes it", map[string]string{"probe.tcp.lookup": "exclude"}, map[string]any{"port": 22}, true},
+		{"a check overrides the global setting", map[string]string{"probe.tcp.lookup": "exclude"}, map[string]any{"port": 22, "lookup": "include"}, false},
+		{"a check can exclude on its own", nil, map[string]any{"port": 22, "lookup": "exclude"}, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f := &probe.Fake{Results: []probe.Result{ok3}}
+			e := newEnv(t, allKinds(f), c.global)
+			e.addCheck(t, "tcp", "192.0.2.2", c.own)
+			e.oneRound(t, f)
+			if got := f.LastOptions().ExcludeLookup; got != c.want {
+				t.Errorf("ExcludeLookup = %v, want %v", got, c.want)
+			}
+		})
+	}
+}

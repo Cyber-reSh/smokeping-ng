@@ -81,13 +81,14 @@ func (httpProbe) Run(ctx context.Context, address string, o Options) (Result, er
 	}
 
 	res := Result{Sent: o.Count}
+	var seen []Timings
 	for i := 0; i < o.Count; i++ {
 		if i > 0 {
 			if err := sleep(ctx, o.PacketInterval); err != nil {
 				return Result{}, err
 			}
 		}
-		took, expires, why, err := oneRequest(ctx, client, target.String(), req, o.Timeout)
+		took, expires, why, stages, err := oneRequest(ctx, client, target.String(), req, o.Timeout)
 		if ctx.Err() != nil {
 			return Result{}, ctx.Err()
 		}
@@ -102,9 +103,11 @@ func (httpProbe) Run(ctx context.Context, address string, o Options) (Result, er
 		case why != "":
 			res.Note = why
 		default:
-			res.RTTs = append(res.RTTs, took)
+			seen = append(seen, stages)
+			res.RTTs = append(res.RTTs, o.total(took, stages))
 		}
 	}
+	res.Stages = stageMedians(seen)
 	return res, nil
 }
 
@@ -148,17 +151,19 @@ func leaveCredentialsBehind(r *http.Request) {
 }
 
 // oneRequest sends one request. It returns the time to the end of the header, the end of the server certificate, a
-// readable reason when the answer is not accepted, or the error of the request.
-func oneRequest(ctx context.Context, client *http.Client, address string, r *HTTPRequest, timeout time.Duration) (took time.Duration, expires time.Time, why string, err error) {
+// readable reason when the answer is not accepted, where the time went, or the error of the request.
+func oneRequest(ctx context.Context, client *http.Client, address string, r *HTTPRequest, timeout time.Duration) (took time.Duration, expires time.Time, why string, stages Timings, err error) {
 	rctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
+	rec := newRecorder()
+	rctx = rec.context(rctx)
 	var body io.Reader
 	if r.Body != "" {
 		body = strings.NewReader(r.Body)
 	}
 	httpReq, err := http.NewRequestWithContext(rctx, r.Method, address, body)
 	if err != nil {
-		return 0, time.Time{}, "", err
+		return 0, time.Time{}, "", nil, err
 	}
 	httpReq.Header.Set("User-Agent", r.UserAgent)
 	for _, line := range r.Headers {
@@ -178,26 +183,27 @@ func oneRequest(ctx context.Context, client *http.Client, address string, r *HTT
 	resp, err := client.Do(httpReq)
 	took = time.Since(start)
 	if err != nil {
-		return 0, time.Time{}, "", err
+		return 0, time.Time{}, "", nil, err
 	}
 	defer resp.Body.Close()
 	if resp.TLS != nil && len(resp.TLS.PeerCertificates) > 0 {
 		expires = resp.TLS.PeerCertificates[0].NotAfter
 	}
 	if !StatusOK(r.OKStatus, resp.StatusCode) {
-		return 0, expires, fmt.Sprintf("The answer had status %d, which is not in %s.", resp.StatusCode, describeRanges(r.OKStatus)), nil
+		return 0, expires, fmt.Sprintf("The answer had status %d, which is not in %s.", resp.StatusCode, describeRanges(r.OKStatus)), nil, nil
 	}
 	if r.ExpectText != "" {
 		limit := int64(r.MaxBodyBytes)
 		text, rerr := io.ReadAll(io.LimitReader(resp.Body, limit))
 		if rerr != nil && len(text) == 0 {
-			return 0, expires, "", rerr
+			return 0, expires, "", nil, rerr
 		}
 		if !bytes.Contains(text, []byte(r.ExpectText)) {
-			return 0, expires, "The answer does not contain the expected text.", nil
+			return 0, expires, "The answer does not contain the expected text.", nil, nil
 		}
 	}
-	return took, expires, "", nil
+	rec.rest(StageWork, took)
+	return took, expires, "", rec.timings(), nil
 }
 
 func describeRanges(list []StatusRange) string {

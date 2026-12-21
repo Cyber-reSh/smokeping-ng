@@ -493,6 +493,9 @@ func (s *server) testCheck(w http.ResponseWriter, r *http.Request, _ auth.User) 
 	if !res.CertExpires.IsZero() {
 		result["certExpires"] = res.CertExpires.UTC().Format(time.RFC3339)
 	}
+	if len(res.Stages) > 0 {
+		result["stages"] = res.Stages
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"result": result})
 }
 

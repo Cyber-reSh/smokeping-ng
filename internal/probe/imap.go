@@ -43,6 +43,7 @@ type attempt struct {
 	note    string // why the sign-in did not count; empty when it did
 	refused bool   // the server refused the user name or the password
 	dialErr error
+	stages  Timings // where the time of the sign-in went
 }
 
 // Run implements Probe.
@@ -72,6 +73,7 @@ func (p *imapProbe) Run(ctx context.Context, address string, o Options) (Result,
 		return Result{}, pausedError(until)
 	}
 	res := Result{Sent: o.Count}
+	var seen []Timings
 	for i := 0; i < o.Count; i++ {
 		if i > 0 {
 			if err := sleep(ctx, o.PacketInterval); err != nil {
@@ -98,9 +100,11 @@ func (p *imapProbe) Run(ctx context.Context, address string, o Options) (Result,
 		case a.note != "":
 			res.Note = a.note
 		default:
+			seen = append(seen, a.stages)
 			res.RTTs = append(res.RTTs, a.took)
 		}
 	}
+	res.Stages = stageMedians(seen)
 	return res, nil
 }
 
@@ -121,10 +125,17 @@ func imapSignIn(ctx context.Context, d *net.Dialer, address string, o Options) (
 	deadline := start.Add(o.Timeout)
 	dctx, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
-	raw, err := d.DialContext(dctx, Network(o.IPVersion), net.JoinHostPort(address, strconv.Itoa(m.Port)))
+	rec := newRecorder()
+	raw, err := dialTimed(dctx, d, Network(o.IPVersion), net.JoinHostPort(address, strconv.Itoa(m.Port)), rec)
 	if err != nil {
 		a.dialErr, a.note = err, describeDialError(err, m.Port, o.Timeout)
 		return a
+	}
+	last := time.Now()
+	mark := func(stage string) {
+		now := time.Now()
+		rec.add(stage, now.Sub(last))
+		last = now
 	}
 	defer raw.Close()
 	stop := context.AfterFunc(ctx, func() { raw.Close() })
@@ -138,6 +149,7 @@ func imapSignIn(ctx context.Context, d *net.Dialer, address string, o Options) (
 			a.note = s.describe(err)
 			return a
 		}
+		mark(StageTLS)
 	}
 
 	s.phase = "greeting"
@@ -146,6 +158,7 @@ func imapSignIn(ctx context.Context, d *net.Dialer, address string, o Options) (
 		a.note = s.describe(err)
 		return a
 	}
+	mark(StageGreeting)
 	caps, note := readGreeting(greeting, m.Password)
 	if note != "" {
 		a.note = note
@@ -163,10 +176,12 @@ func imapSignIn(ctx context.Context, d *net.Dialer, address string, o Options) (
 			a.note = fmt.Sprintf("The server refused STARTTLS (%s), so the password was not sent. Use the TLS mode implicit with port 993, or turn STARTTLS on at the server.", serverWords(text, m.Password))
 			return a
 		}
+		mark(StageSetup)
 		if a.expires, err = s.startTLS(dctx, conf); err != nil {
 			a.note = s.describe(err)
 			return a
 		}
+		mark(StageTLS)
 		caps = nil // what the server offered before TLS no longer counts
 	}
 
@@ -188,6 +203,7 @@ func imapSignIn(ctx context.Context, d *net.Dialer, address string, o Options) (
 			}
 		}
 	}
+	mark(StageSetup)
 
 	s.phase = "sign-in"
 	var status, text string
@@ -227,6 +243,7 @@ func imapSignIn(ctx context.Context, d *net.Dialer, address string, o Options) (
 		a.note = fmt.Sprintf("The server sent an answer to the sign-in this check does not understand (%s).", serverWords(status+" "+text, m.Password))
 		return a
 	}
+	mark(StageLogin)
 	took := time.Since(start)
 
 	if m.OpenMailbox {
@@ -240,9 +257,12 @@ func imapSignIn(ctx context.Context, d *net.Dialer, address string, o Options) (
 			a.note = fmt.Sprintf("The sign-in worked, but INBOX could not be opened (%s).", serverWords(text, m.Password))
 			return a
 		}
+		mark(StageWork)
 		took = time.Since(start)
 	}
-	a.took = took
+	rec.rest(StageConnect, took) // what the stages leave over is the connection itself
+	a.stages = rec.timings()
+	a.took = o.total(took, a.stages)
 	s.tag++
 	_, _ = io.WriteString(s.conn, "a"+strconv.Itoa(s.tag)+" LOGOUT\r\n") // after the clock; the answer is not needed
 	return a

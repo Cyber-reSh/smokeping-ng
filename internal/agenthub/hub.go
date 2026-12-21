@@ -65,8 +65,10 @@ type Round struct {
 	At      time.Time `json:"at"`
 	Sent    int       `json:"sent"`
 	RTTs    []float64 `json:"rtts"`
-	Problem string    `json:"problem,omitempty"`
-	Late    bool      `json:"late,omitempty"`
+	// Stages is where the time went, per stage in milliseconds; older satellites send none.
+	Stages  map[string]float64 `json:"stages,omitempty"`
+	Problem string             `json:"problem,omitempty"`
+	Late    bool               `json:"late,omitempty"`
 }
 
 // Batch is what an agent delivers at once.
@@ -286,7 +288,7 @@ func (h *Hub) Accept(ctx context.Context, p store.Path, b Batch) (Accepted, erro
 		if r.Sent == 0 {
 			continue // the round could not run: a gap, its note says why
 		}
-		round := store.Round{CheckID: r.CheckID, At: r.At.UTC(), Sent: r.Sent, RTTs: r.RTTs}
+		round := store.Round{CheckID: r.CheckID, At: r.At.UTC(), Sent: r.Sent, RTTs: r.RTTs, Stages: probe.CleanStages(r.Stages)}
 		keep = append(keep, round)
 		if !r.Late && now.Sub(r.At) <= lateAfter {
 			live = append(live, round)

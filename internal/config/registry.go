@@ -301,6 +301,22 @@ func Registry() []Setting {
 			Help: "IP address of this machine that JMAP checks leave from. Empty lets the system choose. Single checks can override this.",
 		},
 		{
+			Key: "probe.tcp.lookup", Default: "include", Kind: KindString, Options: []string{"include", "exclude"},
+			Help: "Whether the time of the name lookup counts in the time of TCP checks. include counts it, as every version before did. exclude leaves it out, so that a slow name server does not move the graph; the breakdown of the time still shows it. Single checks can override this.",
+		},
+		{
+			Key: "probe.http.lookup", Default: "include", Kind: KindString, Options: []string{"include", "exclude"},
+			Help: "Whether the time of the name lookup counts in the time of HTTP checks. include counts it, as every version before did. exclude leaves it out, so that a slow name server does not move the graph; the breakdown of the time still shows it. Single checks can override this.",
+		},
+		{
+			Key: "probe.imap.lookup", Default: "include", Kind: KindString, Options: []string{"include", "exclude"},
+			Help: "Whether the time of the name lookup counts in the time of IMAP checks. include counts it, as every version before did. exclude leaves it out, so that a slow name server does not move the graph; the breakdown of the time still shows it. Single checks can override this.",
+		},
+		{
+			Key: "probe.jmap.lookup", Default: "include", Kind: KindString, Options: []string{"include", "exclude"},
+			Help: "Whether the time of the name lookup counts in the time of JMAP checks. include counts it, as every version before did. exclude leaves it out, so that a slow name server does not move the graph; the breakdown of the time still shows it. Single checks can override this.",
+		},
+		{
 			Key: "probe.mail.pause_after_refusal_minutes", Default: "30", Kind: KindInt, Unit: "min", Min: bound(5), Max: bound(1440),
 			Help: "After the mail server refused a sign-in, IMAP and JMAP checks stop signing in for this many minutes, so that the server does not block this machine and the check cannot be used to try passwords. Changing the check ends the pause.",
 		},
@@ -487,6 +503,10 @@ func Registry() []Setting {
 		{
 			Key: "detect.port_timeout_ms", Default: "500", Kind: KindInt, Unit: "ms", Min: bound(50), Max: bound(10000),
 			Help: "How long a port is tried when a new endpoint is added before it counts as closed.",
+		},
+		{
+			Key: "retention.stage_days", Default: "30", Kind: KindInt, Unit: "d", Min: bound(1), Max: bound(365),
+			Help: "Days to keep the breakdown of the time of a check into lookup, connection, TLS and the other stages. The total time of a check lives on in the condensed levels; the breakdown is kept only this long.",
 		},
 		{
 			Key: "retention.raw_days", Default: "14", Kind: KindInt, Unit: "d", Min: bound(1), Max: bound(365),
