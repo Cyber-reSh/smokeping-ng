@@ -399,3 +399,18 @@ func TestDetectProposesTheOpenPortsAsChecks(t *testing.T) {
 		t.Errorf("%d checks were created, want 3", n)
 	}
 }
+
+func TestTheNoticeOfACheckIsShownBesideItsState(t *testing.T) {
+	h := newHarness(t)
+	h.setup()
+	id, check := h.host("Router")
+	h.sched.mu.Lock()
+	h.sched.hints = map[int64]scheduler.Hints{check: {Notice: "The name server gives no answer."}}
+	h.sched.mu.Unlock()
+	for _, path := range []string{"/api/v1/targets", "/api/v1/targets/" + itoa(id) + "/series"} {
+		_, body := h.raw(path, nil)
+		if !strings.Contains(string(body), `"notice":"The name server gives no answer."`) {
+			t.Errorf("%s lacks the notice: %s", path, body)
+		}
+	}
+}

@@ -389,7 +389,11 @@ func measure(ctx context.Context, probes map[string]probe.Probe, j agenthub.Job,
 	// other kinds apply the guard to every connection they make, for DNS to the resolver.
 	guard := both(server, local)
 	if j.Kind == "icmp" {
-		if err := probe.CheckAddress(ctx, j.Address, guard); err != nil {
+		// A silent name server must not hold the round: the probe judges the address it really pings once more.
+		c, cancel := context.WithTimeout(ctx, max(j.Options.Timeout, time.Second))
+		err := probe.CheckAddress(c, j.Address, guard)
+		cancel()
+		if err != nil {
 			round.Problem = err.Error()
 			return round
 		}
@@ -410,6 +414,7 @@ func measure(ctx context.Context, probes map[string]probe.Probe, j agenthub.Job,
 		if len(res.RTTs) == 0 {
 			round.Problem = res.Note
 		}
+		round.Notice = res.Notice
 	case errors.Is(err, probe.ErrHostUnresolvable):
 		res = probe.Result{Sent: opts.Count}
 		round.Problem = err.Error()

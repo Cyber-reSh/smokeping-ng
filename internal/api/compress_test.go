@@ -127,3 +127,36 @@ func TestSeriesValuesAreRounded(t *testing.T) {
 		}
 	}
 }
+
+func TestAssetsComeAsBrotliWhenTheBuildMadeIt(t *testing.T) {
+	h := newHarnessWith(t, func(d *Deps) {
+		withAssets(d)
+		d.Web.(fstest.MapFS)["assets/app-1a2b.js.br"] = &fstest.MapFile{Data: []byte("made by the build")}
+		d.Web.(fstest.MapFS)["assets/plain-1a2b.js"] = &fstest.MapFile{Data: []byte(bigScript)}
+	})
+	for _, tc := range []struct{ path, accept, want string }{
+		{"/assets/app-1a2b.js", "gzip, deflate, br, zstd", "br"},
+		{"/assets/app-1a2b.js", "br", "br"},
+		{"/assets/app-1a2b.js", "gzip", "gzip"},
+		{"/assets/app-1a2b.js", "br;q=0, gzip", "gzip"},
+		{"/assets/app-1a2b.js", "br;q=0.5, gzip;q=0.9", "gzip"},
+		{"/assets/plain-1a2b.js", "br, gzip", "gzip"}, // a build without brotli files
+		{"/assets/plain-1a2b.js", "br", ""},
+	} {
+		resp, body := h.raw(tc.path, map[string]string{"Accept-Encoding": tc.accept})
+		if got := resp.Header.Get("Content-Encoding"); got != tc.want {
+			t.Errorf("%s with %q came as %q, want %q", tc.path, tc.accept, got, tc.want)
+		}
+		if tc.want == "br" && string(body) != "made by the build" {
+			t.Errorf("body = %q, want the file of the build", body)
+		}
+		if !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/javascript") || !strings.Contains(resp.Header.Get("Vary"), "Accept-Encoding") {
+			t.Errorf("%s with %q: headers = %v", tc.path, tc.accept, resp.Header)
+		}
+	}
+	h.setup()
+	h.putSetting("server.compress_min_bytes", "0")
+	if resp, _ := h.raw("/assets/app-1a2b.js", map[string]string{"Accept-Encoding": "br"}); resp.Header.Get("Content-Encoding") != "" {
+		t.Error("0 switches brotli off too")
+	}
+}

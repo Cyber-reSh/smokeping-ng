@@ -775,6 +775,7 @@ func (s *server) series(w http.ResponseWriter, r *http.Request, _ auth.User) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"targetId": id, "checkId": chosen.ID, "bucketSeconds": series.BucketSeconds,
 		"from": from, "to": to, "points": series.Points, "lastError": lastErr, "path": path.Name,
+		"notice": s.noticeOf(*chosen, path.Kind),
 		// What the check measures, for the legend under the graph: "20 ICMP echo pings every 30 s".
 		"probe": probe,
 	})

@@ -93,7 +93,8 @@ The whole path (scheduler, batched writer and database, with answers simulated a
 
 Two settings help when thousands of checks answer at the same moment: `probe.icmp.receive_buffer_kb` (default 4096)
 is the receive buffer of the ping socket, and Linux caps it at `net.core.rmem_max`. `probe.icmp.dns_cache_seconds`
-(default 300) remembers resolved host names so that the name server is not asked every round.
+(default 300) remembers resolved host names so that the name server is not asked every round. What happens while the
+name server is silent stands in [Ping settings](ping-settings.md#when-the-name-server-gives-no-answer).
 
 The web interface and `GET /api/v1/health` warn before it gets that far. The warning appears when
 
@@ -205,8 +206,9 @@ Every answer carries headers that protect the interface in the browser: `Content
 header to the proxy alone. `Strict-Transport-Security` belongs to the proxy, because only it knows whether the site
 is reached over HTTPS.
 
-The server compresses answers from `server.compress_min_bytes` (default 1400) on with gzip. Set it to 0 when a proxy in
-front compresses already. Browsers keep the scripts, styles and fonts of the interface for `server.asset_cache_days`
+The server compresses answers from `server.compress_min_bytes` (default 1400) on with gzip; the scripts and styles of
+the interface go out with brotli to browsers that take it (since version @@VERSION@@, made once by the build). Set the size to 0 when
+a proxy in front compresses already. Browsers keep the scripts, styles and fonts of the interface for `server.asset_cache_days`
 (default 365) without asking again; their names change with every version, so an update shows at once.
 
 ## Scripts that use the API

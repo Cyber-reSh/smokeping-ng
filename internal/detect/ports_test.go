@@ -14,18 +14,35 @@ import (
 
 // fakePorts answers for a map of open ports and records every question.
 type fakePorts struct {
-	open  map[int]bool
-	delay time.Duration
+	open map[int]bool
+	meet int // when set, a question is answered only once this many questions are open at the same time
 
-	mu    sync.Mutex
-	asked []int
+	mu     sync.Mutex
+	asked  []int
+	allIn  chan struct{}
+	lonely bool // a question waited in vain for the others
 }
 
 func (f *fakePorts) Open(_ context.Context, _ netip.Addr, port int, _ time.Duration) bool {
 	f.mu.Lock()
+	if f.allIn == nil {
+		f.allIn = make(chan struct{})
+	}
+	allIn := f.allIn
 	f.asked = append(f.asked, port)
+	if len(f.asked) == f.meet {
+		close(allIn)
+	}
 	f.mu.Unlock()
-	time.Sleep(f.delay)
+	if f.meet > 0 {
+		select {
+		case <-allIn:
+		case <-time.After(10 * time.Second): // only a run that asks one port after the other gets here
+			f.mu.Lock()
+			f.lonely = true
+			f.mu.Unlock()
+		}
+	}
 	return f.open[port]
 }
 
@@ -110,11 +127,11 @@ func TestSuggestStaysRejectedOutsideAllowedNetworks(t *testing.T) {
 }
 
 func TestSuggestProbesPortsInParallel(t *testing.T) {
-	p := &fakePorts{open: map[int]bool{22: true, 80: true, 443: true}, delay: 100 * time.Millisecond}
-	start := time.Now()
+	// Every question waits until all three are open, so ports asked one after the other never meet.
+	p := &fakePorts{open: map[int]bool{22: true, 80: true, 443: true}, meet: 3}
 	suggestWith(t, p, replies, nil)
-	if took := time.Since(start); took > 250*time.Millisecond {
-		t.Errorf("Suggest took %v for 3 ports of 100 ms each, want them in parallel", took)
+	if p.lonely {
+		t.Error("the ports were asked one after the other, want them in parallel")
 	}
 	if p.questions() != 3 {
 		t.Errorf("asked %d ports, want the 3 of detect.ports", p.questions())

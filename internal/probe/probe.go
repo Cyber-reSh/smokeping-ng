@@ -30,6 +30,11 @@ type Options struct {
 
 	// ResolveCacheTTL is how long a resolved host name is remembered; zero asks the resolver every round.
 	ResolveCacheTTL time.Duration
+	// ResolveTimeout is how long a ping check gives the name server for an answer; zero leaves it to the system.
+	ResolveTimeout time.Duration
+	// LastKnownFor is how long after ResolveCacheTTL the last known address of a name is still pinged while the name
+	// server gives no answer; zero counts such a round as lost.
+	LastKnownFor time.Duration
 	// ReceiveBufferBytes is the size asked for the receive buffer of the ping socket; it applies when the
 	// socket is opened. Zero keeps the system default.
 	ReceiveBufferBytes int
@@ -93,6 +98,9 @@ type Result struct {
 	RTTs []time.Duration
 	// Note is the readable reason of the latest lost packet or request of the round; empty when nothing was lost.
 	Note string
+	// Notice says what is wrong around a round that ran, for example that the name server gives no answer and the pings
+	// went to the last known address; empty when all is well. The answers count as usual.
+	Notice string
 	// CertExpires is when the certificate of an HTTPS endpoint ends; zero for everything else.
 	CertExpires time.Time
 	// Stages is where the time of the answered requests went: for every stage the median over the requests of the

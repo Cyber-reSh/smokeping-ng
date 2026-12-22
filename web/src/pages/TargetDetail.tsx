@@ -318,6 +318,7 @@ function HostView({ target }: { target: Target }) {
       <div role="tabpanel" id={`host-${target.id}-panel`} aria-labelledby={`host-${target.id}-${tab}`} class="space-y-4">
         {tab === 'graph' && <>
           {data?.lastError && <Alert error={t('The last measurement could not run: {reason}', { reason: data.lastError })} kind="warning" />}
+          {data?.notice && <Alert error={data.notice} kind="warning" />}
           <Alert error={error} />
           {all ? (
             <CompareGraph toolbar={toolbar} series={series} from={bounds.from} to={bounds.to} logScale={log} rangeText={heading} paths smoke={smoke}

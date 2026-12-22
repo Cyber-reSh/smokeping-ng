@@ -90,6 +90,9 @@ type SecretOpener interface {
 type Hints struct {
 	// CertExpires is when the certificate of an HTTPS check ends; zero when the check has none.
 	CertExpires time.Time
+	// Notice says what is wrong around the latest round although it ran, for example that the name server gives no
+	// answer and the pings went to the last known address; empty when all is well.
+	Notice string
 }
 
 // New creates a scheduler. probes maps a check kind such as "icmp" to its probe.
@@ -170,6 +173,21 @@ func (s *Scheduler) setErr(checkID int64, msg string) {
 		return
 	}
 	s.lastErr[checkID] = msg
+}
+
+// clearNotice forgets the notice of a check whose latest round says more than the notice does.
+func (s *Scheduler) clearNotice(id int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	h, ok := s.hints[id]
+	if !ok {
+		return
+	}
+	if h.Notice = ""; h == (Hints{}) {
+		delete(s.hints, id)
+	} else {
+		s.hints[id] = h
+	}
 }
 
 // reportProblem remembers why a check could not run and writes it to the log when it is new. A check that stays
@@ -636,6 +654,8 @@ func (s *Scheduler) kindOptions(kind, address string, settings map[string]any) (
 			Timeout:        v.Duration("probe.icmp.timeout_ms"),
 
 			ResolveCacheTTL:    v.Duration("probe.icmp.dns_cache_seconds"),
+			ResolveTimeout:     v.Duration("probe.icmp.dns_timeout_ms"),
+			LastKnownFor:       v.Duration("probe.icmp.dns_outage_hours"),
 			ReceiveBufferBytes: v.Int("probe.icmp.receive_buffer_kb") * 1024,
 		}
 	}
@@ -730,17 +750,26 @@ func (s *Scheduler) measure(ctx context.Context, id int64, sp spec, slot time.Ti
 		} else {
 			s.setErr(id, "")
 		}
+		s.mu.Lock()
+		h := s.hints[id]
 		if !res.CertExpires.IsZero() {
-			s.mu.Lock()
-			s.hints[id] = Hints{CertExpires: res.CertExpires}
-			s.mu.Unlock()
+			h.CertExpires = res.CertExpires
 		}
+		h.Notice = res.Notice
+		if h == (Hints{}) {
+			delete(s.hints, id)
+		} else {
+			s.hints[id] = h
+		}
+		s.mu.Unlock()
 	case errors.Is(err, probe.ErrHostUnresolvable):
 		// A name that does not resolve is an unreachable target: store a fully lost round and keep the reason.
 		s.setErr(id, err.Error())
+		s.clearNotice(id)
 		res = probe.Result{Sent: opts.Count}
 	default:
 		// A local problem (for example a forbidden socket) says nothing about the target: leave a gap.
+		s.clearNotice(id)
 		s.reportProblem(id, sp.address, err.Error())
 		return
 	}

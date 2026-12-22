@@ -37,6 +37,7 @@ type checkView struct {
 	Label       string     `json:"label"`
 	LastError   string     `json:"lastError,omitempty"`
 	Note        string     `json:"note,omitempty"`
+	Notice      string     `json:"notice,omitempty"`
 	CertExpires *time.Time `json:"certExpires,omitempty"`
 	// Paths lists the paths the check measures over, with the row of each.
 	Paths []pathState `json:"paths"`
@@ -79,7 +80,9 @@ func (s *server) viewIn(c store.Check, address string, pc pathContext) checkView
 	if unreadable != "" {
 		v.Note = unreadable
 	}
-	if end := s.Scheduler.Hints(c.ID).CertExpires; !end.IsZero() {
+	hints := s.Scheduler.Hints(c.ID)
+	v.Notice = hints.Notice
+	if end := hints.CertExpires; !end.IsZero() {
 		v.CertExpires = &end
 	}
 	v.Paths = s.statesOf(c, pc)

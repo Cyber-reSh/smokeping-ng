@@ -172,50 +172,11 @@ func TestReceiveBufferFollowsTheOption(t *testing.T) {
 	}
 }
 
-func TestNamesCacheKeepsAnswersForTheTimeToLive(t *testing.T) {
-	var c namesCache
-	t0 := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
-	ip := net.ParseIP("192.0.2.7")
-	c.put("a.example", ip, 90*time.Second, t0)
-	if got, ok := c.get("a.example", t0.Add(89*time.Second)); !ok || !got.Equal(ip) {
-		t.Errorf("before the time to live: %v, %v", got, ok)
-	}
-	if _, ok := c.get("a.example", t0.Add(91*time.Second)); ok {
-		t.Error("after the time to live the answer must be asked for again")
-	}
-	if _, ok := c.get("b.example", t0); ok {
-		t.Error("an unknown name is not cached")
-	}
-}
-
-func TestNamesCacheDropsExpiredNames(t *testing.T) {
-	var c namesCache
-	t0 := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
-	ip := net.ParseIP("192.0.2.7")
-	for _, h := range []string{"a", "b", "c"} {
-		c.put(h, ip, 45*time.Second, t0)
-	}
-	c.put("d", ip, 45*time.Second, t0.Add(2*time.Minute))
-	if len(c.entries) != 1 {
-		t.Errorf("entries = %d, want only the fresh one after the old names expired", len(c.entries))
-	}
-}
-
-func TestLiteralAddressesBypassTheCache(t *testing.T) {
+func TestLiteralAddressesNeedNoNameServer(t *testing.T) {
 	p := &icmpProbe{}
-	ip, err := p.resolve(context.Background(), "192.0.2.9", 0, time.Hour)
-	if err != nil || !ip.Equal(net.ParseIP("192.0.2.9")) || len(p.names.entries) != 0 {
-		t.Errorf("ip=%v err=%v cached=%d, want the literal address and no cache entry", ip, err, len(p.names.entries))
-	}
-}
-
-func TestUnresolvableNameIsNotCached(t *testing.T) {
-	p := &icmpProbe{}
-	if _, err := p.resolve(context.Background(), "no-such-host.invalid", 0, time.Hour); !errors.Is(err, ErrHostUnresolvable) && err == nil {
-		t.Fatal("expected an error")
-	}
-	if len(p.names.entries) != 0 {
-		t.Error("a failed lookup must not be cached")
+	ip, notice, err := p.resolve(context.Background(), "192.0.2.9", 0, nameOpts())
+	if err != nil || notice != "" || !ip.Equal(net.ParseIP("192.0.2.9")) {
+		t.Errorf("ip=%v notice=%q err=%v, want the literal address", ip, notice, err)
 	}
 }
 

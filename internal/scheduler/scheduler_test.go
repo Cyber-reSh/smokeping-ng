@@ -408,6 +408,7 @@ func TestStoppingSavesTheRoundsThatAreFinished(t *testing.T) {
 func TestProbeOptionsCarryTheCacheAndBufferSettings(t *testing.T) {
 	e := newEnv(t, map[string]probe.Probe{"icmp": &probe.Fake{}}, map[string]string{
 		"probe.icmp.dns_cache_seconds": "77", "probe.icmp.receive_buffer_kb": "512",
+		"probe.icmp.dns_timeout_ms": "1500", "probe.icmp.dns_outage_hours": "3",
 	})
 	o, err := e.sched.options("icmp", "192.0.2.1", nil, "")
 	if err != nil {
@@ -415,6 +416,9 @@ func TestProbeOptionsCarryTheCacheAndBufferSettings(t *testing.T) {
 	}
 	if o.ResolveCacheTTL != 77*time.Second || o.ReceiveBufferBytes != 512*1024 {
 		t.Errorf("options = %+v, want 77 s name cache and a 512 KiB buffer", o)
+	}
+	if o.ResolveTimeout != 1500*time.Millisecond || o.LastKnownFor != 3*time.Hour {
+		t.Errorf("options = %+v, want 1.5 s for the name server and 3 h for the last known address", o)
 	}
 }
 

@@ -392,3 +392,11 @@ func TestALimitedRoundLeavesAGapWithTheReason(t *testing.T) {
 		t.Errorf("probe calls = %d, a limited round must not run", f.Calls())
 	}
 }
+
+func TestMeasurePassesTheNoticeOnBesideTheAnswers(t *testing.T) {
+	f := &probe.Fake{Results: []probe.Result{{Sent: 3, RTTs: []time.Duration{time.Millisecond}, Notice: "The name server gives no answer."}}}
+	r := measure(context.Background(), map[string]probe.Probe{"icmp": f}, agenthub.Job{ID: 4, Kind: "icmp", Address: "192.0.2.1", Options: probe.Options{Count: 3}}, nil, nil, nil, t0)
+	if r.Notice != "The name server gives no answer." || r.Problem != "" || len(r.RTTs) != 1 {
+		t.Errorf("round = %+v, want the answers with the notice and no problem", r)
+	}
+}
