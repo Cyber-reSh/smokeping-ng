@@ -45,11 +45,11 @@ them (`FOLDER_CARD_PROBLEM_NAMES` in `web/src/defaults.ts`).
 ## The interface
 
 The sidebar on the left holds the search, the pages (Overview, Compare, Satellites, Alarms, Settings), buttons for a new
-endpoint, a new folder and the import, and the tree of hosts and folders with their marks. The filter field narrows
+host, a new folder and the import, and the tree of hosts and folders with their marks. The filter field narrows
 the tree to the folders whose name matches, with everything inside them, and to the hosts whose name or address
 matches. The tree is one stop for the Tab key: Tab reaches the open host or the row the keyboard was on last, the
 arrow keys move between rows, left and right fold and unfold a folder, and the row with the keyboard focus carries a
-blue ring. A new endpoint or folder goes into the folder that is open, or into the folder of the open host. Below a
+blue ring. A new host or folder goes into the folder that is open, or into the folder of the open host. Below a
 width of 1024 pixels the sidebar opens with the menu button; the bar at the top also shows the number of active
 alarms.
 
@@ -64,7 +64,7 @@ overview. Pages with graphs or tiles (the overview, folders, hosts, Compare) use
 - **Host page.** The place above the title links to the overview and to each folder above it. The tabs **Graph**,
   **Checks**, **Measured from** and **Traces** keep their choice in the link (`?tab=checks`); **Compare** and the menu **⋯**
   with rename, move, clone and delete sit at the top right.
-- **Forms.** Every form opens in a window in the middle of the screen; longer ones (a new endpoint, a check, a rule,
+- **Forms.** Every form opens in a window in the middle of the screen; longer ones (a new host, a check, a rule,
   a channel, a path) get more room and keep their buttons visible while they scroll. Escape closes them. A click
   beside a form closes it while nothing was typed into it; after the first input only its buttons and Escape close
   it. When a form closes, the keyboard focus returns to the button that opened it.
@@ -86,10 +86,10 @@ The state is computed from the newest rounds of a check. These settings decide i
 | Setting | Default | What it does |
 |---|---|---|
 | `status.recent_rounds` | 3 | Number of newest rounds that count. Loss is taken over all their packets, the median over all their answers. |
-| `status.degraded_loss_percent` | 5 | Loss in percent from which an endpoint counts as degraded. |
-| `status.down_loss_percent` | 100 | Loss in percent from which an endpoint counts as down. |
-| `status.slow_median_ms` | 0 | Median round-trip time in milliseconds above which an endpoint counts as degraded. 0 switches this off. |
-| `status.stale_steps` | 3 | An endpoint whose newest round is older than this many measuring steps shows no data. |
+| `status.degraded_loss_percent` | 5 | Loss in percent from which a host counts as degraded. |
+| `status.down_loss_percent` | 100 | Loss in percent from which a host counts as down. |
+| `status.slow_median_ms` | 0 | Median round-trip time in milliseconds above which a host counts as degraded. 0 switches this off. |
+| `status.stale_steps` | 3 | A host whose newest round is older than this many measuring steps shows no data. |
 
 The settings page shows every setting with a readable name and its key, grouped as in the list on its left. It finds
 settings by name, key or help text, and the switch **Only changed settings** hides the defaults. Changed fields are

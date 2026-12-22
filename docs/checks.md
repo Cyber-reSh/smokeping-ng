@@ -53,9 +53,9 @@ says how many were added.
 
 A check can also be added to a folder; every host in it measures the check then. See [folders.md](folders.md).
 
-When you add a new endpoint, Smokeping-ng tries the ports of `detect.ports` and proposes a check for every open
+When you add a new host, Smokeping-ng tries the ports of `detect.ports` and proposes a check for every open
 port: HTTPS for the ports of `detect.https_ports`, HTTP for `detect.http_ports`, TCP for the others, next to the
-ping. Every proposal comes with a tick; the endpoint receives the ticked ones. Hosts outside `target.allowed_networks`
+ping. Every proposal comes with a tick; the host receives the ticked ones. Hosts outside `target.allowed_networks`
 are refused as before.
 
 ## Settings of a check
@@ -269,10 +269,10 @@ All settings can be changed under **Settings**, in the configuration file or wit
 | `check.max_checks_per_address` | 50 | Checks that can be added for one address; 0 switches the limit off. |
 | `api.max_tests_per_minute` | 30 | Tests, traces, port searches, uplink tests and test notifications per account and minute; 0 switches it off. |
 | `retention.stage_days` | 30 | Days the breakdown of the time into stages is kept (1 to 365). The total time of every round lives on in the condensed levels. |
-| `detect.ports` | `22, 80, 443` | Ports tried when an endpoint is added. |
+| `detect.ports` | `22, 80, 443` | Ports tried when a host is added. |
 | `detect.https_ports` | `443, 8443` | Open ports proposed as HTTPS checks. |
 | `detect.http_ports` | `80, 8080` | Open ports proposed as HTTP checks. |
-| `detect.port_timeout_ms` | 500 | Time a port may take to answer while an endpoint is added. |
+| `detect.port_timeout_ms` | 500 | Time a port may take to answer while a host is added. |
 | `alerts.default_check_kind` | empty | The kind new alert rules apply to; empty is every kind. |
 
 The ping settings are described in [ping-settings.md](ping-settings.md).

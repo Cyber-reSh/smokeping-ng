@@ -94,7 +94,7 @@ export function stateHelp(s: HostState): string {
     case 'down': return t('Loses (nearly) every packet')
     case 'error': return t('The check cannot run')
     case 'nodata': return t('No recent measurements')
-    case 'off': return t('Switched off')
+    case 'off': return t('No active check, nothing is measured')
   }
 }
 
@@ -119,6 +119,16 @@ export function detailOf(state: HostState, row: Row, stepSeconds: number): strin
     case 'down': return row.status?.medianMs === undefined ? t('no answers') : numbers
     default: return describeRow(state, row, stepSeconds)
   }
+}
+
+/** What a small graph says when it has no points to draw. */
+export function emptyGraphText(status?: RowStatus): string {
+  return status?.at ? t('No measurements in this range.') : t('No measurements yet.')
+}
+
+/** detailOf for a line under a small graph that says emptyGraphText already. */
+export function detailUnderGraph(state: HostState, row: Row, stepSeconds: number): string {
+  return state === 'nodata' && !row.status?.at ? t('The first round arrives within {n} s.', { n: stepSeconds }) : detailOf(state, row, stepSeconds)
 }
 
 /** The state of a row in a sentence, for a tooltip or a label read out by screen readers. */

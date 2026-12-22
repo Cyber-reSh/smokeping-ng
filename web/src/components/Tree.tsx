@@ -257,7 +257,7 @@ export function Tree({ targets, checks, alarms = [], selected, stepSeconds = 30,
         <input type="search" class={cn(inputClass, 'h-8 text-[13px]')} placeholder={t('Filter by name or address')} aria-label={t('Filter hosts and folders')}
           value={filter} onInput={(e) => setFilter(e.currentTarget.value)} />
       </div>
-      <nav aria-label={t('Monitored endpoints')} class="px-2" onKeyDown={keys}
+      <nav aria-label={t('Monitored hosts')} class="px-2" onKeyDown={keys}
         onFocusIn={(e) => { const id = Number((e.target as HTMLElement).dataset?.treeRow); if (id) setActive(id) }}>
         {tree ?? <p class="px-2 py-1 text-[13px] text-muted-foreground">{t('Nothing matches "{text}".', { text: filter.trim() })}</p>}
       </nav>

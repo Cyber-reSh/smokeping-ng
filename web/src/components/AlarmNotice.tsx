@@ -15,7 +15,8 @@ export function AlarmNotice({ alarms, targets = [] }: { alarms: ActiveAlert[]; t
       <div class="mx-auto flex max-w-(--page-max-wide) flex-wrap items-center gap-x-1.5" role="status">
         <Icon name="alarms" class="mr-1" />
         <strong>{alarms.length === 1 ? t('1 alarm is active.') : t('{count} alarms are active.', { count: alarms.length })}</strong>{' '}
-        <span>
+        {/* On a phone the names would take three more lines on every page; the tree and the alarms page have them. */}
+        <span data-names class="max-sm:hidden">
           {shown.map((a, i) => (
             <span key={`${a.ruleId}-${a.checkId}`}>
               {i > 0 && ', '}

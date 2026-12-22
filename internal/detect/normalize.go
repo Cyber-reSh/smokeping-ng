@@ -1,4 +1,4 @@
-// Package detect turns what a person types when adding an endpoint into a proposal of checks.
+// Package detect turns what a person types when adding a host into a proposal of checks.
 package detect
 
 import (

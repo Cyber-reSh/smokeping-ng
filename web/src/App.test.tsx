@@ -142,7 +142,7 @@ describe('Tree', () => {
   })
 })
 
-describe('adding an endpoint', () => {
+describe('adding a host', () => {
   const proposals = [
     { kind: 'icmp', stepSeconds: 30, label: 'Ping' },
     { kind: 'tcp', stepSeconds: 30, label: 'TCP 22', settings: { port: 22 } },
@@ -177,7 +177,7 @@ describe('adding an endpoint', () => {
     HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', '') }
     HTMLDialogElement.prototype.close = function () { this.removeAttribute('open') }
     render(<App />)
-    fireEvent.click((await screen.findAllByRole('button', { name: 'Add endpoint' }))[0] as HTMLElement)
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Add host' }))[0] as HTMLElement)
     const dialog = await screen.findByRole('dialog')
     fireEvent.input(within(dialog).getByLabelText(/Address, host name or URL/), { target: { value: 'example.org' } })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Check address' }))
@@ -192,7 +192,7 @@ describe('adding an endpoint', () => {
     const web = within(dialog).getByRole('checkbox', { name: 'HTTPS /' }) as HTMLInputElement
     expect([ping.checked, tcp.checked, web.checked]).toEqual([true, true, true])
     fireEvent.click(tcp)
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Add endpoint' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add host' }))
     await waitFor(() => expect(created).toHaveLength(1))
     expect(created[0]).toMatchObject({
       kind: 'host', address: 'example.org',
@@ -213,7 +213,7 @@ describe('adding an endpoint', () => {
     const created = serveAdd(suggestion([proposals[0]]))
     const dialog = await open()
     fireEvent.click(await within(dialog).findByRole('checkbox', { name: 'Ping' }))
-    const add = within(dialog).getByRole('button', { name: 'Add endpoint' }) as HTMLButtonElement
+    const add = within(dialog).getByRole('button', { name: 'Add host' }) as HTMLButtonElement
     expect(add.disabled).toBe(true)
     expect(within(dialog).getByText('Tick at least one check to measure.')).toBeTruthy()
     expect(created).toEqual([])

@@ -62,7 +62,7 @@ type Deps struct {
 	Trace     Tracing           // nil when path traces are not wired; the trace paths then answer trace_disabled
 	Agents    AgentHub          // nil when agents are not wired; the agent paths then answer agents_disabled
 	Sealer    *secret.Cipher    // seals the header values of HTTP checks; nil refuses to save headers
-	Probe     probe.Probe       // used for the test pings when an endpoint is added
+	Probe     probe.Probe       // used for the test pings when a host is added
 	Resolver  detect.Resolver   // nil means the system resolver
 	Ports     detect.PortProber // nil means a real TCP connection attempt per port
 	Web       fs.FS             // the built web interface (index.html and assets/); nil serves a plain notice

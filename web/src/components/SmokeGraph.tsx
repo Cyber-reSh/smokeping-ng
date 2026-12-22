@@ -8,7 +8,7 @@ import { t } from '../i18n'
 import { Icon } from './Icon'
 
 interface Props {
-  /** Name of the endpoint, for the saved image. */
+  /** Name of the host, for the saved image. */
   title: string
   /** The range in words, for the saved image. */
   rangeText: string
@@ -22,6 +22,8 @@ interface Props {
   showSmoke?: boolean
   /** A small graph for a card: no axes, legend, tools or pointer handling. */
   compact?: boolean
+  /** What a compact graph says when it has no points. */
+  empty?: string
   /** Tailwind height class of a compact graph; the canvas fills it. */
   height?: string
   /** The tools above the canvas, inside the frame of the graph. */
@@ -40,7 +42,7 @@ interface Props {
 
 const fmtTime = (iso: string) => new Date(iso).toLocaleString()
 
-export function SmokeGraph({ title, rangeText, points, from, to, stepSeconds, lossSteps, probe, logScale, showSmoke, compact, loading, onZoom, onZoomBy, onPan, onReset, height, toolbar }: Props) {
+export function SmokeGraph({ title, rangeText, points, from, to, stepSeconds, lossSteps, probe, logScale, showSmoke, compact, loading, onZoom, onZoomBy, onPan, onReset, height, empty, toolbar }: Props) {
   const [hover, setHover] = useState(-1)
   const [table, setTable] = useState(false)
   const gc = useGraphCanvas({
@@ -94,7 +96,7 @@ export function SmokeGraph({ title, rangeText, points, from, to, stepSeconds, lo
       <div class={`relative w-full ${height ?? 'h-14'}`} ref={wrap}>
         {loading && points.length === 0 && <div class="absolute inset-0 animate-pulse rounded-md bg-muted motion-reduce:animate-none" aria-hidden="true" />}
         <canvas ref={canvas} class="block cursor-pointer rounded" role="img" aria-label={t('Overview of {title}', { title })} style={{ width: `${size.w}px`, height: `${size.h}px` }} />
-        {points.length === 0 && !loading && <p class="absolute inset-0 grid place-items-center text-xs text-muted-foreground">{t('No measurements yet.')}</p>}
+        {points.length === 0 && !loading && <p class="absolute inset-0 grid place-items-center text-xs text-muted-foreground">{empty ?? t('No measurements yet.')}</p>}
       </div>
     )
   }

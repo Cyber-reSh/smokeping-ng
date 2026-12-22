@@ -146,7 +146,7 @@ func serveUntil(ctx context.Context, configFile string, out io.Writer) int {
 	notifier.SetHealth(func() []string { return sched.Health().Problems })
 	alarms.AddMaintainer(tracer.Maintain)
 	alarms.SetSink(alarmSink(tracer, notifier))
-	// The first reload ends alarms whose rule or endpoint is gone; the sink has to hear about them.
+	// The first reload ends alarms whose rule or host is gone; the sink has to hear about them.
 	if err := alarms.Reload(ctx); err != nil {
 		return fail(out, err)
 	}

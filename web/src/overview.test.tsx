@@ -128,7 +128,7 @@ describe('the list on the left', () => {
   it('marks a silent host as down and one without rounds as without data', async () => {
     serve(troubled)
     render(<App />)
-    const tree = await screen.findByRole('navigation', { name: 'Monitored endpoints' })
+    const tree = await screen.findByRole('navigation', { name: 'Monitored hosts' })
     expect(within(tree).getByRole('link', { name: /Quiet net/ }).querySelector('[data-state="down"]')).toBeTruthy()
     expect(within(tree).getByRole('link', { name: /New/ }).querySelector('[data-state="nodata"]')).toBeTruthy()
     expect(within(tree).getByRole('link', { name: /Fine/ }).querySelector('[data-state="ok"]')).toBeTruthy()
@@ -159,7 +159,7 @@ describe('a folder', () => {
 describe('the settings', () => {
   const settings = [
     { key: 'status.recent_rounds', value: '3', default: '3', help: 'Number of newest rounds that decide the state.', type: 'number', min: 1, max: 60, saved: false },
-    { key: 'status.degraded_loss_percent', value: '5', default: '5', help: 'Packet loss from which an endpoint counts as degraded.', type: 'number', min: 1, max: 100, saved: false },
+    { key: 'status.degraded_loss_percent', value: '5', default: '5', help: 'Packet loss from which a host counts as degraded.', type: 'number', min: 1, max: 100, saved: false },
     { key: 'probe.icmp.timeout_ms', value: '1000', default: '1000', help: 'Milliseconds to wait for an answer.', type: 'number', unit: 'ms', saved: false },
     { key: 'probe.icmp.ip_version', value: 'auto', default: 'auto', help: 'Which IP version pings use.', type: 'text', options: ['auto', '4', '6'], saved: false },
     { key: 'server.listen', value: ':8080', default: ':8080', help: 'Address and port.', type: 'text', restart: true, saved: false },

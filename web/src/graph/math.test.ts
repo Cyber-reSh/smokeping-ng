@@ -134,6 +134,34 @@ describe('buildGeometry', () => {
     expect(g.outages[0]!.x1).toBeCloseTo(x(75), 5)
   })
 
+  // Four rounds every 60 s, then the interval was lowered to 10 s, which is the step the graph is told.
+  const slowThenFast = [...[0, 60, 120, 180, 240].map((s) => pt(s, ranks20)), ...[250, 260, 270, 280].map((s) => pt(s, ranks20))]
+
+  it('keeps the line in a part that was measured with a longer interval', () => {
+    const g = buildGeometry(slowThenFast, view, 10_000)
+    expect(g.runs).toHaveLength(1)
+    expect(g.runs[0]!.xs).toHaveLength(9)
+  })
+
+  it('still breaks the line at rounds that are missing in either part', () => {
+    const at = (list: number[]) => buildGeometry(list.map((s) => pt(s, ranks20)), view, 10_000).runs.map((r) => r.xs.length)
+    expect(at([0, 60, 120, 180, 360, 420, 480, 540])).toEqual([4, 4])
+    expect(at([0, 10, 20, 30, 90, 100, 110])).toEqual([4, 3])
+  })
+
+  it('draws no line through single rounds between long gaps', () => {
+    const g = buildGeometry([0, 10, 20, 200, 380, 390, 400].map((s) => pt(s, ranks20)), view, 10_000)
+    expect(g.runs.map((r) => r.xs.length)).toEqual([3, 1, 3])
+  })
+
+  it('draws the column of a lost round as wide as the interval it was measured with', () => {
+    const pts = [0, 60, 120, 180, 240].map((s) => (s === 120 ? pt(s, [], 1) : pt(s, ranks20)))
+    const g = buildGeometry([...pts, pt(250, ranks20), pt(260, ranks20)], view, 10_000)
+    const x = (seconds: number) => (seconds / ((view.to - view.from) / 1000)) * view.width
+    expect(g.outages[0]!.x0).toBeCloseTo(x(90), 5)
+    expect(g.outages[0]!.x1).toBeCloseTo(x(150), 5)
+  })
+
   it('joins the columns of rounds lost in a row', () => {
     const pts = [pt(0, ranks20), pt(30, [], 1), pt(60, [], 1), pt(90, ranks20)]
     const g = buildGeometry(pts, view, 300_000)

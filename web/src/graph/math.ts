@@ -156,6 +156,28 @@ export function estimateStepSeconds(points: Point[], announced: number): number 
   return Math.max(announced, gaps[Math.floor(gaps.length / 2)] as number)
 }
 
+/** So many rounds in a row at about the same distance were measured on purpose at that distance: no gap. */
+const REGULAR_DISTANCES = 3
+/** Two distances are about the same up to this factor, and a distance beyond this factor of the step is a gap. */
+const GAP_FACTOR = 1.5
+
+/**
+ * The step at every point: the distance to the point before it where the rounds followed each other regularly with a
+ * longer interval than the step the graph is told, else that step. The interval of a check can change inside the range.
+ */
+export function stepsAt(times: number[], stepMs: number): number[] {
+  const distance = (i: number) => (i >= 1 && i < times.length ? (times[i] as number) - (times[i - 1] as number) : NaN)
+  return times.map((_, i) => {
+    const own = distance(i)
+    if (!(own > stepMs * GAP_FACTOR)) return stepMs // also at the first point, which has no distance
+    const alike = (d: number) => Math.max(d, own) <= Math.min(d, own) * GAP_FACTOR
+    let row = 1
+    for (let j = i - 1; row < REGULAR_DISTANCES && alike(distance(j)); j--) row++
+    for (let j = i + 1; row < REGULAR_DISTANCES && alike(distance(j)); j++) row++
+    return row >= REGULAR_DISTANCES ? own : stepMs
+  })
+}
+
 /** The smallest positive value in the series, or null without answers. */
 export function minPositive(points: Point[]): number | null {
   let low = Infinity
@@ -197,9 +219,10 @@ export function yMaxFor(points: Point[]): number {
 
 /**
  * Turns points into pixel geometry. A run ends where the median is missing (all packets lost) or where
- * two points lie more than 1.5 steps apart. Fully lost rounds become outage columns: each reaches half way to
- * its neighbouring rounds and at most half a step, so a column covers its own round also where the rounds lie
- * closer together than the step the graph is told (the step of a check can be raised later).
+ * two points lie more than 1.5 steps apart. A part of the range that was measured with a longer interval keeps its
+ * line (stepsAt). Fully lost rounds become outage columns: each reaches half way to its neighbouring rounds and at
+ * most half a step, so a column covers its own round also where the rounds lie closer together than the step the
+ * graph is told (the step of a check can be raised later).
  */
 export function buildGeometry(points: Point[], view: View, stepMs: number): Geometry {
   const bandCount = bandCountFor(points)
@@ -226,9 +249,10 @@ export function buildGeometry(points: Point[], view: View, stepMs: number): Geom
   })
 
   const times = points.map((p) => Date.parse(p.at))
+  const steps = stepsAt(times, stepMs)
   // Half the distance to the neighbouring round, at most half a step; without a neighbour half a step.
-  const reach = (t: number, other: number | undefined) =>
-    Math.min(stepMs, other !== undefined && Number.isFinite(other) && other !== t ? Math.abs(other - t) : stepMs) / 2
+  const reach = (t: number, other: number | undefined, step = stepMs) =>
+    Math.min(step, other !== undefined && Number.isFinite(other) && other !== t ? Math.abs(other - t) : step) / 2
 
   points.forEach((p, i) => {
     const t = times[i] as number
@@ -236,13 +260,13 @@ export function buildGeometry(points: Point[], view: View, stepMs: number): Geom
     if (p.median === null || p.ranks.length === 0) {
       flush()
       outages.push({
-        x0: Math.max(0, xOf(t - reach(t, times[i - 1]))),
-        x1: Math.min(view.width, xOf(t + reach(t, times[i + 1]))),
+        x0: Math.max(0, xOf(t - reach(t, times[i - 1], steps[i]))),
+        x1: Math.min(view.width, xOf(t + reach(t, times[i + 1], steps[i + 1]))),
       })
       lastTime = t
       return
     }
-    if (run && t - lastTime > stepMs * 1.5) flush()
+    if (run && t - lastTime > (steps[i] as number) * GAP_FACTOR) flush()
     if (p.loss > 0) lossMarks.push({ x: xOf(t), loss: p.loss })
     if (!run) run = fresh()
     const current: Run = run

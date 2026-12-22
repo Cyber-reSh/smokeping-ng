@@ -176,7 +176,7 @@ func ruleResolverAddress(value string) *ruleError {
 		"Enter an IP address such as 10.0.0.53, or an address with a port such as 10.0.0.53:5353, or leave the field empty."}
 }
 
-// maxPortListLength is the most ports a port list may hold; every port is tried when an endpoint is added.
+// maxPortListLength is the most ports a port list may hold; every port is tried when a host is added.
 const maxPortListLength = 20
 
 func rulePortList(value string) *ruleError {

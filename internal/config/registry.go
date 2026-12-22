@@ -132,19 +132,19 @@ func baseRegistry() []Setting {
 		},
 		{
 			Key: "status.degraded_loss_percent", Default: "5", Kind: KindInt, Min: bound(1), Max: bound(100),
-			Help: "Packet loss in percent over the newest rounds from which an endpoint counts as degraded.",
+			Help: "Packet loss in percent over the newest rounds from which a host counts as degraded.",
 		},
 		{
 			Key: "status.down_loss_percent", Default: "100", Kind: KindInt, Min: bound(1), Max: bound(100),
-			Help: "Packet loss in percent over the newest rounds from which an endpoint counts as down. When it is not above the degraded limit, every loss from here on counts as down.",
+			Help: "Packet loss in percent over the newest rounds from which a host counts as down. When it is not above the degraded limit, every loss from here on counts as down.",
 		},
 		{
 			Key: "status.slow_median_ms", Default: "0", Kind: KindInt, Unit: "ms", Min: bound(0), Max: bound(600000),
-			Help: "Median round trip time in milliseconds above which an endpoint counts as degraded. 0 switches this off, so only loss decides.",
+			Help: "Median round trip time in milliseconds above which a host counts as degraded. 0 switches this off, so only loss decides.",
 		},
 		{
 			Key: "status.stale_steps", Default: "3", Kind: KindInt, Min: bound(1), Max: bound(100),
-			Help: "An endpoint whose newest round is older than this many measuring steps shows no data instead of an old state.",
+			Help: "A host whose newest round is older than this many measuring steps shows no data instead of an old state.",
 		},
 		{
 			Key: "probe.icmp.count", Default: "20", Kind: KindInt, Min: bound(3), Max: bound(probe.MaxPingCount),
@@ -568,11 +568,11 @@ func baseRegistry() []Setting {
 		},
 		{
 			Key: "detect.ping_count", Default: "3", Kind: KindInt, Min: bound(1), Max: bound(10),
-			Help: "Number of test pings sent when a new endpoint is added, to tell whether it answers.",
+			Help: "Number of test pings sent when a new host is added, to tell whether it answers.",
 		},
 		{
 			Key: "detect.ports", Default: "22, 80, 443", Kind: KindList, rule: rulePortList,
-			Help: "Ports that are tried when a new endpoint is added. Every open port becomes a proposed check.",
+			Help: "Ports that are tried when a new host is added. Every open port becomes a proposed check.",
 		},
 		{
 			Key: "detect.https_ports", Default: "443, 8443", Kind: KindList, rule: rulePortList,
@@ -584,7 +584,7 @@ func baseRegistry() []Setting {
 		},
 		{
 			Key: "detect.port_timeout_ms", Default: "500", Kind: KindInt, Unit: "ms", Min: bound(50), Max: bound(10000),
-			Help: "How long a port is tried when a new endpoint is added before it counts as closed.",
+			Help: "How long a port is tried when a new host is added before it counts as closed.",
 		},
 		{
 			Key: "retention.stage_days", Default: "30", Kind: KindInt, Unit: "d", Min: bound(1), Max: bound(365),

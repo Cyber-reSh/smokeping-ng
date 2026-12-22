@@ -42,7 +42,7 @@ export const GRAPH_REFRESH_SECONDS = 30
 /** Used only when the server's setting graph.loss_color_steps cannot be read. */
 export const FALLBACK_LOSS_STEPS = '0:#2fbf4a,0.05:#2f8fe0,0.15:#6a4fe0,0.4:#c040d0,1:#e03030'
 
-/** Seconds between reloads of the list of endpoints. */
+/** Seconds between reloads of the list of hosts. */
 export const TARGETS_REFRESH_SECONDS = 30
 
 /** Seconds between reloads of the page Satellites: the short one while a satellite has not connected yet. */

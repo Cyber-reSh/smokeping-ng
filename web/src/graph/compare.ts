@@ -1,5 +1,5 @@
 // Pure helpers for the comparison of several hosts in one graph.
-import { logAxis, niceTicks, yMaxFor, type Point } from './math'
+import { logAxis, niceTicks, stepsAt, yMaxFor, type Point } from './math'
 
 /** One host in a comparison. */
 export interface CompareSeries {
@@ -74,16 +74,23 @@ export function snapTime(series: CompareSeries[], ms: number): number | null {
 /** The point of every host at (or right next to) a time; null where the host has no round that close. */
 export function valuesAt(series: CompareSeries[], ms: number): Array<{ id: number; point: Point | null }> {
   return series.map((s) => {
-    let best: Point | null = null
+    const times = s.points.map((p) => Date.parse(p.at))
+    let best = -1
     let dist = Infinity
-    for (const p of s.points) {
-      const d = Math.abs(Date.parse(p.at) - ms)
+    times.forEach((time, i) => {
+      const d = Math.abs(time - ms)
       if (d < dist) {
         dist = d
-        best = p
+        best = i
       }
-    }
-    return { id: s.id, point: best !== null && dist <= s.stepMs * 1.5 ? best : null }
+    })
+    if (best < 0) return { id: s.id, point: null }
+    // The step around the point; a part measured with a longer interval has its rounds further apart. Three
+    // distances to each side are all the step at the point and its follower can depend on.
+    const start = Math.max(0, best - 4)
+    const steps = stepsAt(times.slice(start, best + 6), s.stepMs)
+    const step = Math.max(steps[best - start] ?? s.stepMs, steps[best - start + 1] ?? s.stepMs)
+    return { id: s.id, point: dist <= step * 1.5 ? s.points[best]! : null }
   })
 }
 

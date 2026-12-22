@@ -17,6 +17,8 @@ of the toolbar.
 - **Loss columns.** A faint column in the loss color stands behind every round that lost pings, so a lossy stretch
   stands out even when the median stays low.
 - **Outages.** A tinted column marks rounds without any answer, and the line breaks there.
+- **Gaps.** The line also breaks where rounds are missing. A part of the range that was measured with a longer interval
+  than today keeps its line, as soon as three distances between rounds in a row are about the same.
 - **Logarithmic scale.** The switch **Logarithmic scale** spreads small latencies apart when a few values are far
   larger than the rest.
 
