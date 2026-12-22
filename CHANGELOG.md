@@ -3,6 +3,10 @@
 Every release with the pull request that made it. Longer notes are on the
 [releases page](https://github.com/brightcolor/spng/releases). CI adds the entry when a pull request is merged.
 
+## 0.50.0 (2026-12-22)
+
+- Say host everywhere, each fact once, and keep the line of a graph through a change of the interval ([#138](https://github.com/brightcolor/spng/pull/138))
+
 ## 0.49.0 (2026-12-22)
 
 - Tell an outage of the name server from an outage of the hosts ([#137](https://github.com/brightcolor/spng/pull/137))
