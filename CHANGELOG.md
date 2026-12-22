@@ -3,6 +3,10 @@
 Every release with the pull request that made it. Longer notes are on the
 [releases page](https://github.com/brightcolor/spng/releases). CI adds the entry when a pull request is merged.
 
+## 0.49.0 (2026-12-22)
+
+- Tell an outage of the name server from an outage of the hosts ([#137](https://github.com/brightcolor/spng/pull/137))
+
 ## 0.48.0 (2026-12-22)
 
 - Make the interface fit every screen and answer the keyboard ([#133](https://github.com/brightcolor/spng/pull/133))

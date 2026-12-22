@@ -207,7 +207,7 @@ header to the proxy alone. `Strict-Transport-Security` belongs to the proxy, bec
 is reached over HTTPS.
 
 The server compresses answers from `server.compress_min_bytes` (default 1400) on with gzip; the scripts and styles of
-the interface go out with brotli to browsers that take it (since version @@VERSION@@, made once by the build). Set the size to 0 when
+the interface go out with brotli to browsers that take it (since version 0.49.0, made once by the build). Set the size to 0 when
 a proxy in front compresses already. Browsers keep the scripts, styles and fonts of the interface for `server.asset_cache_days`
 (default 365) without asking again; their names change with every version, so an update shows at once.
 

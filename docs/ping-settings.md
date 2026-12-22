@@ -31,7 +31,7 @@ Changes apply from the next round. The line under the graph names what the check
 
 ## When the name server gives no answer
 
-Since version @@VERSION@@ an outage of the name server no longer looks like an outage of every host with a name.
+Since version 0.49.0 an outage of the name server no longer looks like an outage of every host with a name.
 
 - Once `probe.icmp.dns_cache_seconds` (default 300) are over, a round asks the name server again. While that server is
   silent or fails, the pings go to the last known address of the name for up to `probe.icmp.dns_outage_hours`
