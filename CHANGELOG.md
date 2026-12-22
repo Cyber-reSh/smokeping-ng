@@ -3,6 +3,10 @@
 Every release with the pull request that made it. Longer notes are on the
 [releases page](https://github.com/brightcolor/spng/releases). CI adds the entry when a pull request is merged.
 
+## 0.48.0 (2026-12-22)
+
+- Make the interface fit every screen and answer the keyboard ([#133](https://github.com/brightcolor/spng/pull/133))
+
 ## 0.47.0 (2026-12-22)
 
 - Answer pages faster: open database connections, one request for the graphs of the overview, a smaller start script ([#132](https://github.com/brightcolor/spng/pull/132))

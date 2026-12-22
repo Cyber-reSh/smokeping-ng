@@ -11,7 +11,7 @@ The small graphs load for the tiles on and near the screen, all of them in one r
 the list. A tile further down loads its graph when it is scrolled into view.
 
 The hosts without a problem have two views, chosen with **Graphs** and **Compact** next to the chips (since version
-@@VERSION@@). **Graphs** shows each host as a tile with its small graph. **Compact** shows each host as a short row
+0.48.0). **Graphs** shows each host as a tile with its small graph. **Compact** shows each host as a short row
 with its state, name, place, median and loss, which keeps a list of a hundred hosts short on a phone; compact rows
 ask for no graph. A screen narrower than `OVERVIEW_COMPACT_BELOW_PX` (640, in `web/src/defaults.ts`) starts with
 Compact, a wider one with Graphs, and the browser remembers the choice. Hosts with a problem always keep their large
