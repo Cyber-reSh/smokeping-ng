@@ -81,7 +81,7 @@ export function Compare() {
             <h2 id="compare-pick" class="text-sm font-semibold">{t('Choose hosts')}</h2>
             <span class="ml-auto text-xs text-muted-foreground num">({t('{count} of {max}', { count: ids.length, max: COMPARE_MAX_HOSTS })})</span>
           </div>
-          {hosts.length === 0 ? <p class="p-4 text-muted-foreground">{t('Nothing is monitored yet. Add an endpoint first.')}</p> : (
+          {hosts.length === 0 ? <p class="p-4 text-muted-foreground">{t('Nothing is monitored yet. Add a host first.')}</p> : (
             <>
               <div class="p-2"><input type="search" class={inputClass} placeholder={t('Find a host')} aria-label={t('Find a host to compare')} value={find} onInput={(e) => setFind(e.currentTarget.value)} /></div>
               <ul class="max-h-[32vh] overflow-y-auto px-2 pb-2 lg:max-h-[60vh]">

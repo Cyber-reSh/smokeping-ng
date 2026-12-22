@@ -45,7 +45,7 @@ describe('command palette', () => {
 
   it('opens with Ctrl K, finds a host by its address and opens it with Enter', async () => {
     render(<App />)
-    await screen.findByRole('navigation', { name: 'Monitored endpoints' })
+    await screen.findByRole('navigation', { name: 'Monitored hosts' })
     fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true })
     const box = await screen.findByRole('combobox', { name: 'Search hosts, folders, pages and actions' })
     fireEvent.input(box, { target: { value: '192.0.2' } })

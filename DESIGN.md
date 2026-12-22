@@ -187,7 +187,7 @@ Headings, labels and buttons are written in sentence case.
 
 ## Layout
 
-The shell is a sidebar of 16rem beside the content. The sidebar holds, top to bottom: the BrandMark with the product name, the search button with Ctrl K, the page navigation with the red alarm count, the "Endpoints" header with Add endpoint, New folder and Import, the filter field, the tree, the state legend, and the account row with the account menu.
+The shell is a sidebar of 16rem beside the content. The sidebar holds, top to bottom: the BrandMark with the product name, the search button with Ctrl K, the page navigation with the red alarm count, the "Hosts and folders" header with Add host, New folder and Import, the filter field, the tree, the state legend, and the account row with the account menu.
 
 Below the `lg` breakpoint the sidebar becomes a drawer over a scrim, opened from a sticky header that also carries search and the alarm count. From `2xl` on the sidebar is 18rem wide. The tree in it is one stop for the Tab key; the arrow keys move between its rows.
 

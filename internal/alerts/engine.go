@@ -92,7 +92,7 @@ func sigOf(r store.AlertRule) string {
 }
 
 // Reload reads rules, targets and checks again. Counting continues for rules whose limits did not change;
-// alarms whose rule was turned off or removed, or whose endpoint is gone, end with a note in the history.
+// alarms whose rule was turned off or removed, or whose host is gone, end with a note in the history.
 func (e *Engine) Reload(ctx context.Context) error {
 	// One reload at a time: the one that started later reads the newer data and has to be applied last.
 	e.reloadMu.Lock()
@@ -226,10 +226,10 @@ func (e *Engine) Reload(ctx context.Context) error {
 		case hasCheck && c.Enabled && r.CheckKind != "" && r.CheckKind != c.Kind:
 			return "the rule no longer applies to this kind of check"
 		default:
-			return "the endpoint was removed or its check turned off"
+			return "the host was removed or its check turned off"
 		}
 	}
-	for k, p := range e.pairs { // alarms of this process whose rule or endpoint is gone
+	for k, p := range e.pairs { // alarms of this process whose rule or host is gone
 		if next[k] == nil && p.active {
 			ended = append(ended, ending{k, p.rule.Name, p.target, p.targetID, reasonFor(k.rule, k.check)})
 		}
@@ -242,7 +242,7 @@ func (e *Engine) Reload(ctx context.Context) error {
 		if name == "" {
 			name = "(removed rule)"
 		}
-		ended = append(ended, ending{pairKey{st.RuleID, st.CheckID}, name, "an endpoint that no longer exists", 0, reasonFor(st.RuleID, st.CheckID)})
+		ended = append(ended, ending{pairKey{st.RuleID, st.CheckID}, name, "a host that no longer exists", 0, reasonFor(st.RuleID, st.CheckID)})
 	}
 	e.byChk, e.pairs = byChk, next
 	e.mu.Unlock()

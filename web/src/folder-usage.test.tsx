@@ -30,7 +30,7 @@ function serveFolders() {
   })
 }
 
-const tree = () => within(screen.getByRole('navigation', { name: 'Monitored endpoints' }))
+const tree = () => within(screen.getByRole('navigation', { name: 'Monitored hosts' }))
 const names = () => tree().getAllByRole('link').map((a) => a.textContent)
 const filter = async (text: string) => fireEvent.input(await screen.findByRole('searchbox', { name: 'Filter hosts and folders' }), { target: { value: text } })
 
@@ -50,7 +50,7 @@ describe('telling folders and hosts apart', () => {
   it('marks folders in the tree, with their worst state, and hosts with their own state', async () => {
     serveFolders()
     render(<App />)
-    await screen.findByRole('navigation', { name: 'Monitored endpoints' })
+    await screen.findByRole('navigation', { name: 'Monitored hosts' })
     expect(tree().getByRole('link', { name: /Folder, Down\s*Customers/ })).toBeTruthy()
     expect(tree().getByRole('link', { name: /Gateway/ }).getAttribute('data-folder')).toBeNull()
   })
@@ -99,12 +99,12 @@ describe('telling folders and hosts apart', () => {
     expect(screen.queryByText('No check')).toBeNull()
   })
 
-  it('files a new endpoint next to the host that is open', async () => {
+  it('files a new host next to the host that is open', async () => {
     prepare('/targets/5')
     serveFolders()
     history.pushState(null, '', '/targets/3')
     render(<App />)
-    await screen.findByRole('navigation', { name: 'Monitored endpoints' })
+    await screen.findByRole('navigation', { name: 'Monitored hosts' })
     await screen.findByRole('heading', { name: 'Warehouse' })
     fireEvent.click(screen.getByRole('button', { name: 'New folder' }))
     const dialog = await screen.findByRole('dialog', { name: 'New folder' })

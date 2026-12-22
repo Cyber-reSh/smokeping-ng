@@ -7,7 +7,7 @@ import { t, tn } from '../i18n'
 import { linkClick } from '../router'
 import { pathOf, targetPath, useApp } from '../state'
 import { hostsBelow } from '../graph/compare'
-import { countBelow, detailOf, severityOf, stateName, summarize, worst, type HostState, type HostSummary } from '../status'
+import { countBelow, detailUnderGraph, emptyGraphText, severityOf, stateName, summarize, worst, type HostState, type HostSummary } from '../status'
 import { cn } from '../ui/Button'
 import { TONE_TEXT } from '../ui/Controls'
 import { SmokeGraph } from './SmokeGraph'
@@ -111,7 +111,7 @@ export function HostTile({ target, summary, showPath, hours, large }: { target: 
   }, [near, rowId, app.checks, hours])
   const step = main?.check.stepSeconds || app.stepSeconds
   const hasChecks = app.checks.some((c) => c.targetId === target.id)
-  const text = main ? detailOf(summary.state, main.row, step) : ''
+  const text = main ? detailUnderGraph(summary.state, main.row, step) : ''
   const { alarm, tone, median, loss, lossClass, where } = hostFacts(app, target, summary, showPath)
   return (
     <li ref={ref} class="min-w-0" data-view="graph">
@@ -130,7 +130,7 @@ export function HostTile({ target, summary, showPath, hours, large }: { target: 
         </div>
         <div class="mt-3" aria-hidden="true">
           {main
-            ? <SmokeGraph compact height={large ? 'h-24' : 'h-12'} title={target.name} rangeText="" points={data?.points ?? []} loading={!loaded} from={from} to={to}
+            ? <SmokeGraph compact height={large ? 'h-24' : 'h-12'} title={target.name} rangeText="" empty={emptyGraphText(main.row.status)} points={data?.points ?? []} loading={!loaded} from={from} to={to}
                 stepSeconds={estimateStepSeconds(data?.points ?? [], data?.bucketSeconds || step)} lossSteps={app.lossSteps} />
             : <div class={cn('grid place-items-center rounded-md bg-muted text-xs text-muted-foreground', large ? 'h-24' : 'h-12')}>{hasChecks ? t('Its checks are switched off') : t('No check yet')}</div>}
         </div>

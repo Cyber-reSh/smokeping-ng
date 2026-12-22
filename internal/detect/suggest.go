@@ -33,7 +33,7 @@ type CheckProposal struct {
 	Settings map[string]any `json:"settings,omitempty"`
 }
 
-// Suggestion is what the interface shows after a person typed an endpoint.
+// Suggestion is what the interface shows after a person typed a host.
 type Suggestion struct {
 	Name      string          `json:"name"`
 	Host      string          `json:"host"`

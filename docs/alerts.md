@@ -1,7 +1,8 @@
 # Alarms
 
 Smokeping-ng checks every finished round of every check (ping, TCP, HTTP and DNS, see [checks.md](checks.md)) against your alert rules. When a rule fires, the
-alarm shows up on the **Alarms** page, as a red notice above every page and as a marker in the tree of endpoints. The
+alarm shows up on the **Alarms** page, as a red notice above every page and as a marker in the tree of hosts. On a
+phone the notice takes one line with the number of alarms; wider screens name the hosts as well. The
 history keeps every alarm that started and ended.
 
 ## A rule in plain words
@@ -35,9 +36,9 @@ were not measured at all (the machine slept, the server was stopped) are gaps an
 ## What happens to alarms
 
 - An alarm is stored, so it survives a restart of the server and continues where it was.
-- Turning a rule off, deleting it or removing the endpoint ends its alarms. The history then says why.
+- Turning a rule off, deleting it or removing the host ends its alarms. The history then says why.
 - Changing the limits of a rule starts the count of rounds again.
-- The history keeps the names of the rule and the endpoint as they were, even after they are deleted.
+- The history keeps the names of the rule and the host as they were, even after they are deleted.
 - When an alarm starts, Smokeping-ng measures the path to the host. The history links the trace with **Show path**
   (see [traceroute.md](traceroute.md)).
 

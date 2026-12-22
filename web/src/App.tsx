@@ -1,7 +1,7 @@
 import { Component } from 'preact'
 import { useCallback, useEffect, useState } from 'preact/hooks'
 import { api, ApiError, onUnauthenticated, type ActiveAlert, type Check, type Target, type User } from './api'
-import { AddEndpoint } from './components/AddEndpoint'
+import { AddHost } from './components/AddHost'
 import { NewFolder } from './components/NewFolder'
 import { Alert } from './components/Alert'
 import { AlarmNotice } from './components/AlarmNotice'
@@ -138,7 +138,7 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
       setLost(e)
     }
     setLoaded(true)
-    // A failed health request must not hide the endpoints; the notice simply stays as it was.
+    // A failed health request must not hide the hosts; the notice simply stays as it was.
     api.health().then((h) => setProblems(h.problems)).catch(() => undefined)
     api.alerts(1).then((a) => setAlarms(a.active)).catch(() => undefined)
   }, [])
@@ -227,7 +227,7 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
     { href: '/settings', icon: 'settings', text: t('Settings') },
   ]
   const actions: PaletteAction[] = [
-    { id: 'add', text: t('Add endpoint'), icon: 'plus', run: () => setAdd({ parentId: selectedFolder }) },
+    { id: 'add', text: t('Add host'), icon: 'plus', run: () => setAdd({ parentId: selectedFolder }) },
     { id: 'folder', text: t('New folder'), icon: 'folder-plus', run: () => setNewFolder(selectedFolder) },
     { id: 'import', text: t('Import many hosts'), icon: 'import', run: () => navigate('/import') },
     { id: 'theme', text: t('Switch between light and dark'), icon: 'moon', run: () => chooseTheme(document.documentElement.getAttribute('data-theme') === 'dark' || (!theme && matchMedia('(prefers-color-scheme: dark)').matches) ? 'light' : 'dark') },
@@ -278,7 +278,7 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
           <nav id="topnav" aria-label={t('Pages')} class="space-y-0.5 px-3 pt-3">{nav}</nav>
           <div class="mt-5 flex items-center gap-0.5 pl-5 pr-3">
             <p class="flex-1 text-xs font-medium text-muted-foreground" aria-hidden="true">{t('Hosts and folders')}</p>
-            <button type="button" class={buttonClass('ghost', 'icon-sm', 'size-7')} aria-label={t('Add endpoint')} title={t('Add endpoint')} onClick={() => setAdd({ parentId: selectedFolder })}><Icon name="plus" /></button>
+            <button type="button" class={buttonClass('ghost', 'icon-sm', 'size-7')} aria-label={t('Add host')} title={t('Add host')} onClick={() => setAdd({ parentId: selectedFolder })}><Icon name="plus" /></button>
             <button type="button" class={buttonClass('ghost', 'icon-sm', 'size-7')} aria-label={t('New folder')} title={t('New folder')} onClick={() => setNewFolder(selectedFolder)}><Icon name="folder-plus" /></button>
             <a href="/import" onClick={linkClick} class={buttonClass('ghost', 'icon-sm', 'size-7')} aria-label={t('Import many hosts')} title={t('Import many hosts')}
               aria-current={path === '/import' || path === '/import/measurements' ? 'page' : undefined}><Icon name="import" /></a>
@@ -321,7 +321,7 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
           </main>
         </div>
       </div>
-      {add && <AddEndpoint parentId={add.parentId} onClose={() => setAdd(null)} />}
+      {add && <AddHost parentId={add.parentId} onClose={() => setAdd(null)} />}
       {newFolder !== null && <NewFolder parentId={newFolder} onClose={() => setNewFolder(null)} />}
       {palette && <CommandPalette targets={targets} checks={checks} pages={pages} actions={actions} onClose={() => setPalette(false)} />}
       {keysHelp && <Shortcuts onClose={() => setKeysHelp(false)} />}

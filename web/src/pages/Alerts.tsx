@@ -310,7 +310,7 @@ export function Alerts() {
             <div class="relative overflow-x-auto rounded-xl border bg-card shadow-xs">
               <table class="w-full text-[13px]">
                 <thead class="bg-muted/60 text-xs text-muted-foreground">
-                  <tr><th class={th}>{t('Time')}</th><th class={th}>{t('Event')}</th><th class={cn(th, 'hidden md:table-cell')}>{t('Endpoint')}</th><th class={th}>{t('Message')}</th></tr>
+                  <tr><th class={th}>{t('Time')}</th><th class={th}>{t('Event')}</th><th class={cn(th, 'hidden md:table-cell')}>{t('Host')}</th><th class={th}>{t('Message')}</th></tr>
                 </thead>
                 <tbody>
                   {events.map((e) => (

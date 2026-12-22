@@ -34,8 +34,8 @@ function dragAt(kind: 'dragOver' | 'drop', el: Element, dataTransfer: object, cl
   fireEvent(el, ev)
 }
 
-const tree = () => within(screen.getByRole('navigation', { name: 'Monitored endpoints' }))
-const treeNames = () => within(screen.getByRole('navigation', { name: 'Monitored endpoints' })).getAllByRole('link').map((a) => a.textContent)
+const tree = () => within(screen.getByRole('navigation', { name: 'Monitored hosts' }))
+const treeNames = () => within(screen.getByRole('navigation', { name: 'Monitored hosts' })).getAllByRole('link').map((a) => a.textContent)
 
 beforeEach(() => {
   prepare('/')
@@ -52,14 +52,14 @@ describe('folders and their order', () => {
   it('shows the tree in the stored order', async () => {
     serveTree()
     render(<App />)
-    await screen.findByRole('navigation', { name: 'Monitored endpoints' })
+    await screen.findByRole('navigation', { name: 'Monitored hosts' })
     expect(treeNames()).toEqual(['Zulu', 'Office', 'Printer', 'Alpha'])
   })
 
   it('creates a folder inside another folder', async () => {
     const calls = serveTree()
     render(<App />)
-    await screen.findByRole('navigation', { name: 'Monitored endpoints' })
+    await screen.findByRole('navigation', { name: 'Monitored hosts' })
     fireEvent.click(screen.getByRole('button', { name: 'New folder' }))
     const dialog = await screen.findByRole('dialog', { name: 'New folder' })
     fireEvent.input(within(dialog).getByLabelText('Name'), { target: { value: 'Floor 2' } })
@@ -114,7 +114,7 @@ describe('folders and their order', () => {
   it('drops a host into a folder of the tree', async () => {
     const calls = serveTree()
     render(<App />)
-    await screen.findByRole('navigation', { name: 'Monitored endpoints' })
+    await screen.findByRole('navigation', { name: 'Monitored hosts' })
     const zulu = tree().getByRole('link', { name: /Zulu/ })
     const alpha = tree().getByRole('link', { name: /^Folder.*Alpha$/ })
     const data = new Map<string, string>()
@@ -129,7 +129,7 @@ describe('folders and their order', () => {
   it('drops an item above another to reorder', async () => {
     const calls = serveTree()
     render(<App />)
-    await screen.findByRole('navigation', { name: 'Monitored endpoints' })
+    await screen.findByRole('navigation', { name: 'Monitored hosts' })
     const zulu = tree().getByRole('link', { name: /Zulu/ })
     const office = tree().getByRole('link', { name: /^Folder.*Office$/ })
     const data = new Map<string, string>()

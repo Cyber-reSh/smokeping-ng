@@ -14,7 +14,7 @@ import { Dot, Switch, TONE_TEXT } from '../ui/Controls'
 import { confirmAction } from '../ui/Feedback'
 import { Menu } from '../ui/Menu'
 import { toneOf } from './Tree'
-import { detailOf, stateName, stateOfRow, type HostState, type Row } from '../status'
+import { detailUnderGraph, emptyGraphText, stateName, stateOfRow, type HostState, type Row } from '../status'
 
 interface Props {
   check: Check
@@ -74,10 +74,10 @@ export function CheckCard({ check, target, from, to, selected, certWarnDays, onS
       return { cls: 'off', badge: t('Switched off'), text: text === t('Switched off') ? '' : text }
     }
     const s = stateOfRow(r, check.enabled)
-    if (app.alarms.some((a) => a.checkId === r.checkId)) return { cls: 'down', badge: t('Alarm'), text: detailOf(s, r, step) }
+    if (app.alarms.some((a) => a.checkId === r.checkId)) return { cls: 'down', badge: t('Alarm'), text: detailUnderGraph(s, r, step) }
     // A row that answers within the limits keeps the reason of a single lost packet out of the way.
     const note = s !== 'ok' && s !== 'error' && r.problem ? r.problem : ''
-    return { cls: s, badge: stateName(s), text: detailOf(s, r, step), note }
+    return { cls: s, badge: stateName(s), text: detailUnderGraph(s, r, step), note }
   }
   const stateLine = (s: ReturnType<typeof stateOf>, name?: string) => (
     <>
@@ -144,7 +144,7 @@ export function CheckCard({ check, target, from, to, selected, certWarnDays, onS
       </div>
       {!onFolder && (
         <div class="min-w-0 cursor-pointer" onClick={onSelect} aria-hidden="true">
-          <SmokeGraph compact height="h-12" title={label} rangeText="" points={data?.points ?? []} from={from} to={to} stepSeconds={stepSeconds} lossSteps={app.lossSteps} />
+          <SmokeGraph compact height="h-12" title={label} rangeText="" empty={emptyGraphText(rows[0]?.status ?? check.status)} points={data?.points ?? []} from={from} to={to} stepSeconds={stepSeconds} lossSteps={app.lossSteps} />
         </div>
       )}
       <div class="flex flex-wrap items-center gap-2 md:justify-end">

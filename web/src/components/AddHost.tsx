@@ -9,8 +9,8 @@ import { navigate } from '../router'
 import { pathOf, targetPath, useApp } from '../state'
 import { t } from '../i18n'
 
-/** Dialog for adding an endpoint: paste an address, see what the server finds, confirm. */
-export function AddEndpoint({ parentId, onClose }: { parentId: number; onClose: () => void }) {
+/** Dialog for adding a host: paste an address, see what the server finds, confirm. */
+export function AddHost({ parentId, onClose }: { parentId: number; onClose: () => void }) {
   const app = useApp()
   const [input, setInput] = useState('')
   const [found, setFound] = useState<Suggestion | null>(null)
@@ -66,12 +66,12 @@ export function AddEndpoint({ parentId, onClose }: { parentId: number; onClose: 
   const folders = app.targets.filter((x) => x.kind === 'folder')
   const ready = found !== null || detectError != null
   return (
-    <Dialog wide title={t('Add endpoint')} description={t('Paste a host name, an IP address or a full URL. Smokeping-ng extracts the host and tests it.')}
+    <Dialog wide title={t('Add host')} description={t('Paste a host name, an IP address or a full URL. Smokeping-ng extracts the host and tests it.')}
       onClose={onClose} onSubmit={() => void (ready ? add() : check())}
       footer={<>
         <Button onClick={onClose}>{t('Cancel')}</Button>
         {ready
-          ? <Button type="submit" variant="default" disabled={busy || chosen.length === 0}>{busy ? t('Adding…') : t('Add endpoint')}</Button>
+          ? <Button type="submit" variant="default" disabled={busy || chosen.length === 0}>{busy ? t('Adding…') : t('Add host')}</Button>
           : <Button type="submit" variant="default" disabled={busy || !input.trim()}>{busy ? t('Checking…') : t('Check address')}</Button>}
       </>}>
       <div class="space-y-5">
@@ -82,7 +82,7 @@ export function AddEndpoint({ parentId, onClose }: { parentId: number; onClose: 
         {detectError != null && (
           <div class="space-y-2">
             <Alert error={detectError} />
-            <p class="text-xs text-muted-foreground">{t('You can add the endpoint anyway. It is measured as soon as the name resolves, and the graph shows the gap until then.')}</p>
+            <p class="text-xs text-muted-foreground">{t('You can add the host anyway. It is measured as soon as the name resolves, and the graph shows the gap until then.')}</p>
           </div>
         )}
 

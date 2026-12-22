@@ -119,7 +119,7 @@ function FolderView({ target }: { target: Target }) {
         actions={<>
           {below.length > 1 && <a class={buttonClass('outline')} href={`/compare?hosts=${below.slice(0, COMPARE_MAX_HOSTS).map((id) => targetKey(app.targets.find((x) => x.id === id) ?? { id })).join(',')}`} onClick={linkClick}><Icon name="compare" />{t('Compare hosts')}</a>}
           <Menu label={t('Add')} icon="plus" variant="default" text={t('Add')} align="end" items={[
-            { label: t('Add endpoint here'), icon: 'plus', onSelect: () => app.openAdd(target.id) },
+            { label: t('Add host here'), icon: 'plus', onSelect: () => app.openAdd(target.id) },
             { label: t('New subfolder'), icon: 'folder', onSelect: () => app.openNewFolder(target.id) },
             { label: t('Import hosts here'), icon: 'import', onSelect: () => navigate(`/import?folder=${target.id}`) },
           ]} />
@@ -128,9 +128,9 @@ function FolderView({ target }: { target: Target }) {
       {kids.length === 0 && (
         <div class="flex flex-col items-center gap-3 rounded-xl border border-dashed px-6 py-10 text-center">
           <p class="font-medium">{t('This folder is empty.')}</p>
-          <p class="max-w-prose text-muted-foreground">{t('Add an endpoint, a subfolder or import many hosts at once. Checks below apply to every host that lands here.')}</p>
+          <p class="max-w-prose text-muted-foreground">{t('Add a host, a subfolder or import many hosts at once. Checks below apply to every host that lands here.')}</p>
           <div class="flex flex-wrap justify-center gap-2">
-            <Button variant="default" onClick={() => app.openAdd(target.id)}><Icon name="plus" />{t('Add endpoint here')}</Button>
+            <Button variant="default" onClick={() => app.openAdd(target.id)}><Icon name="plus" />{t('Add host here')}</Button>
             <Button onClick={() => app.openNewFolder(target.id)}><Icon name="folder" />{t('New subfolder')}</Button>
           </div>
         </div>

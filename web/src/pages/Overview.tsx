@@ -72,11 +72,11 @@ export function Overview() {
         <PageHeader title={t('Welcome')} />
         <div class="mx-auto mt-10 flex max-w-xl flex-col items-center gap-3 rounded-xl border border-dashed px-8 py-12 text-center">
           <span class="grid size-11 place-items-center rounded-full bg-muted"><Icon name="overview" /></span>
-          <h2 class="text-lg font-semibold">{t('Add your first endpoint')}</h2>
-          <p class="text-muted-foreground">{t('Every endpoint you add gets a smoke graph: the median round trip time as a line, the spread of all pings as smoke around it.')}</p>
+          <h2 class="text-lg font-semibold">{t('Add your first host')}</h2>
+          <p class="text-muted-foreground">{t('Every host you add gets a smoke graph: the median round trip time as a line, the spread of all pings as smoke around it.')}</p>
           <p class="text-muted-foreground">{t('Paste a host name, an IP address or a URL. Smokeping-ng resolves it, tests it and starts measuring.')}</p>
           <div class="mt-3 flex flex-wrap justify-center gap-2">
-            <Button variant="default" onClick={() => app.openAdd(0)}><Icon name="plus" />{t('Add endpoint')}</Button>
+            <Button variant="default" onClick={() => app.openAdd(0)}><Icon name="plus" />{t('Add host')}</Button>
             <a class={buttonClass('outline')} href="/import" onClick={linkClick}><Icon name="import" />{t('Import many hosts')}</a>
           </div>
         </div>
@@ -131,7 +131,7 @@ export function Overview() {
         actions={<>
           <Segmented label={t('Time range')} value={preset} onChange={(id) => setParam('range', id)}
             options={RANGES.map((r) => ({ id: r.id, label: t(r.label), short: t(r.short) }))} compact />
-          <Button variant="default" onClick={() => app.openAdd(0)}><Icon name="plus" /><span class="hidden sm:inline">{t('Add endpoint')}</span><span class="sr-only sm:hidden">{t('Add endpoint')}</span></Button>
+          <Button variant="default" onClick={() => app.openAdd(0)}><Icon name="plus" /><span class="hidden sm:inline">{t('Add host')}</span><span class="sr-only sm:hidden">{t('Add host')}</span></Button>
         </>} />
       <div class="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2">
         {chips}

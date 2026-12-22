@@ -15,7 +15,7 @@ web
 
 ## Product Purpose
 
-Smokeping-ng measures latency and packet loss to hosts, websites, DNS servers and APIs and draws the classic smoke graph: the median round-trip time as a line, the spread of all answers as smoke around it, loss as the line color. Around that graph it makes monitoring easy: add an endpoint by pasting a name, see at once which hosts have problems, and get told when something breaks.
+Smokeping-ng measures latency and packet loss to hosts, websites, DNS servers and APIs and draws the classic smoke graph: the median round-trip time as a line, the spread of all answers as smoke around it, loss as the line color. Around that graph it makes monitoring easy: add a host by pasting a name, see at once which hosts have problems, and get told when something breaks.
 
 ## Positioning
 

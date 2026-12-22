@@ -44,7 +44,7 @@ API in one program. It runs as a container or as a single file that installs its
   scale, export a PNG or share a link to the exact view. A table view gives the same numbers to screen readers.
 - **More than ping.** TCP, HTTP(S), DNS and mail sign-in checks (IMAP, JMAP) draw the same graph, so a slow website,
   a slow mail server and a slow line can sit next to each other on one host.
-- **Endpoints in seconds.** Paste a host name, an address or a URL. Smokeping-ng resolves it, tests it and proposes
+- **Hosts in seconds.** Paste a host name, an address or a URL. Smokeping-ng resolves it, tests it and proposes
   checks for the ping and every open port.
 - **The view from several places.** Measure a host over several uplinks of the server, or from satellites in an office,
   at a customer or on an OPNsense firewall. Each place gets its own line in the same graph.
