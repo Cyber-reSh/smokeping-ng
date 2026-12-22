@@ -3,6 +3,10 @@
 Every release with the pull request that made it. Longer notes are on the
 [releases page](https://github.com/brightcolor/spng/releases). CI adds the entry when a pull request is merged.
 
+## 0.46.0 (2026-12-22)
+
+- Keep alarms until they are delivered, report the server's own problems and copy the database daily ([#130](https://github.com/brightcolor/spng/pull/130))
+
 ## 0.45.0 (2026-12-21)
 
 - Ask the name server less and purge old breakdowns through the key ([#128](https://github.com/brightcolor/spng/pull/128))
