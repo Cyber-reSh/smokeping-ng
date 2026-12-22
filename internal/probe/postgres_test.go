@@ -571,6 +571,9 @@ func TestPostgresAgainstAServerThatIsNoPostgres(t *testing.T) {
 				buf := make([]byte, 64)
 				_, _ = c.Read(buf)
 				_, _ = c.Write([]byte("HTTP/1.1 400 Bad Request\r\n\r\n"))
+				// Closing with unread bytes would reset the connection and could take the answer with it.
+				_ = c.(*net.TCPConn).CloseWrite()
+				_, _ = io.Copy(io.Discard, c)
 			}()
 		}
 	}()

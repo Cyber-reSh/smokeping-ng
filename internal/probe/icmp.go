@@ -51,7 +51,7 @@ type icmpProbe struct {
 	sockets map[socketKey]*socket // opened with the first round that needs the family and source address
 	closed  bool
 
-	names namesCache
+	names names
 }
 
 // NewICMP returns the ping probe. It uses unprivileged datagram sockets where the system offers them
@@ -78,51 +78,10 @@ func (p *icmpProbe) Close() error {
 	return nil
 }
 
-// namesCache remembers resolved host names for a while, so that a round does not ask the resolver again.
-type namesCache struct {
-	mu        sync.Mutex
-	entries   map[string]nameEntry
-	nextPrune time.Time
-}
-
 // socketKey names a socket: the address family and the local address it is bound to ("" for any).
 type socketKey struct {
 	v6     bool
 	source string
-}
-
-type nameEntry struct {
-	ip      net.IP
-	expires time.Time
-}
-
-func (c *namesCache) get(host string, now time.Time) (net.IP, bool) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	e, ok := c.entries[host]
-	if !ok || !now.Before(e.expires) {
-		return nil, false
-	}
-	return e.ip, true
-}
-
-// put stores an answer for ttl. Expired entries are dropped once per ttl, so names of removed checks
-// do not pile up.
-func (c *namesCache) put(host string, ip net.IP, ttl time.Duration, now time.Time) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.entries == nil {
-		c.entries = map[string]nameEntry{}
-	}
-	if now.After(c.nextPrune) {
-		for h, e := range c.entries {
-			if !now.Before(e.expires) {
-				delete(c.entries, h)
-			}
-		}
-		c.nextPrune = now.Add(ttl)
-	}
-	c.entries[host] = nameEntry{ip: ip, expires: now.Add(ttl)}
 }
 
 func familyName(version int) string {
@@ -143,43 +102,18 @@ func matches(ip net.IP, version int) bool {
 	return true
 }
 
-// resolve turns a host name or literal address into the IP to ping, taking the first answer of the resolver
-// that belongs to the IP version (0: any). With a positive ttl the answer is remembered for that long.
-func (p *icmpProbe) resolve(ctx context.Context, host string, version int, ttl time.Duration) (net.IP, error) {
+// resolve turns a host name or literal address into the IP to ping. The notice says when a name goes to its last known
+// address because the name server gives no answer.
+func (p *icmpProbe) resolve(ctx context.Context, host string, version int, opts Options) (ip net.IP, notice string, err error) {
 	if ip := net.ParseIP(host); ip != nil {
 		if !matches(ip, version) {
-			return nil, apperr.New("ip_version_mismatch",
+			return nil, "", apperr.New("ip_version_mismatch",
 				fmt.Sprintf("The address %s is not an %s address, but this check is set to %s only.", host, familyName(version), familyName(version)),
 				"Set the IP version of the check to auto, or enter an address of the chosen version.")
 		}
-		return ip, nil
+		return ip, "", nil
 	}
-	key := fmt.Sprintf("%s|%d", host, version)
-	if ttl > 0 {
-		if ip, ok := p.names.get(key, time.Now()); ok {
-			return ip, nil
-		}
-	}
-	addrs, err := net.DefaultResolver.LookupIPAddr(ctx, host)
-	if err != nil || len(addrs) == 0 {
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
-		return nil, apperr.New("host_unresolvable",
-			fmt.Sprintf("The name %q could not be resolved to an IP address.", host),
-			"Check the spelling of the name and the DNS settings of the machine running Smokeping-ng.")
-	}
-	for _, a := range addrs {
-		if matches(a.IP, version) {
-			if ttl > 0 {
-				p.names.put(key, a.IP, ttl, time.Now())
-			}
-			return a.IP, nil
-		}
-	}
-	return nil, apperr.New("host_unresolvable",
-		fmt.Sprintf("The name %q has no %s address.", host, familyName(version)),
-		"Set the IP version of the check to auto, or check the DNS records of the name.")
+	return p.names.resolve(ctx, host, version, opts)
 }
 
 // wantedVersion combines the IP version and the source address of a round: the source address decides the
@@ -448,7 +382,7 @@ func (p *icmpProbe) Run(ctx context.Context, address string, opts Options) (Resu
 	if err != nil {
 		return Result{}, err
 	}
-	ip, err := p.resolve(ctx, address, version, opts.ResolveCacheTTL)
+	ip, notice, err := p.resolve(ctx, address, version, opts)
 	if err != nil {
 		return Result{}, err
 	}
@@ -538,7 +472,7 @@ func (p *icmpProbe) Run(ctx context.Context, address string, opts Options) (Resu
 	case <-ctx.Done():
 		return Result{}, ctx.Err()
 	}
-	res := Result{Sent: opts.Count, RTTs: r.answers()}
+	res := Result{Sent: opts.Count, RTTs: r.answers(), Notice: notice}
 	if unsent > 0 {
 		res.Note = fmt.Sprintf("%d of %d packets could not be sent (%v). Check the route and the network interface of this server.", unsent, opts.Count, sendReason(sendProblem))
 	}

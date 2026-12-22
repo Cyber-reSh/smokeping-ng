@@ -87,6 +87,7 @@ export function CheckCard({ check, target, from, to, selected, certWarnDays, onS
       {s.note ? <span class="text-bad">{s.note}</span> : null}
     </>
   )
+  const noticeLine = (notice?: string) => (check.enabled && notice ? <span class="basis-full text-warn">{notice}</span> : null)
   const rows: Row[] = paths.map((p) => ({ checkId: p.checkId, name: p.name, status: p.status, problem: p.note ?? '' }))
   const single: Row = { ...rows[0]!, status: rows[0]?.status ?? check.status, problem: paths.length === 1 ? (first.note || check.lastError || check.note || '') : '' }
   const state = stateOf(single)
@@ -132,10 +133,10 @@ export function CheckCard({ check, target, from, to, selected, certWarnDays, onS
           <p class={line}><Dot tone={check.enabled ? 'ok' : 'none'} state={check.enabled ? 'ok' : 'off'} /><span>{check.enabled ? t('Measures on every host in this folder: {count}.', { count: reach }) : t('Switched off')}</span></p>
         ) : paths.length > 1 ? (
           <ul class="space-y-0.5" aria-label={t('Measured from')}>
-            {rows.map((r, i) => <li key={paths[i]!.pathId} class={line}>{stateLine(stateOf(r), r.name)}</li>)}
+            {rows.map((r, i) => <li key={paths[i]!.pathId} class={line}>{stateLine(stateOf(r), r.name)}{noticeLine(paths[i]!.notice)}</li>)}
           </ul>
         ) : (
-          <p class={line}>{stateLine(state)}</p>
+          <p class={line}>{stateLine(state)}{noticeLine(first.notice || check.notice)}</p>
         )}
         {Number.isFinite(expires) && (
           <p class={cn('text-xs', near ? 'font-medium text-warn' : 'text-muted-foreground')}>{t('Certificate expires {date}', { date: new Date(expires).toLocaleDateString() })}</p>

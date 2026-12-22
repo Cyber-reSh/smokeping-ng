@@ -19,6 +19,7 @@ type AgentHub interface {
 	Accept(ctx context.Context, p store.Path, b agenthub.Batch) (agenthub.Accepted, error)
 	AcceptTrace(path int64, r agenthub.TraceResult) bool
 	LastError(id int64) (string, bool)
+	Notice(id int64) string
 }
 
 var errAgentsDisabled = apperr.New("agents_disabled", "This server does not take satellites.",

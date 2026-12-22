@@ -429,3 +429,23 @@ func TestCredentialChecksNeedTLSUnderTheSettingAndGoOutOverIt(t *testing.T) {
 		t.Error("a value other than on and off must be refused")
 	}
 }
+
+func TestANoticeOfASatelliteIsKeptBesideItsRound(t *testing.T) {
+	f := newFixture(t, nil)
+	_, row := f.check("icmp", nil)
+	round := Round{CheckID: row.ID, At: t0, Sent: 3, RTTs: []float64{1, 2}, Notice: "The name server gives no answer."}
+	if _, err := f.hub.Accept(context.Background(), f.path(), Batch{SentAt: t0, Rounds: []Round{round}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.hub.Notice(row.ID); got != round.Notice {
+		t.Errorf("notice = %q, want %q", got, round.Notice)
+	}
+	if note, _ := f.hub.LastError(row.ID); note != "" {
+		t.Errorf("note = %q, want none: the round ran", note)
+	}
+	round.At, round.Notice = t0.Add(time.Second), ""
+	_, _ = f.hub.Accept(context.Background(), f.path(), Batch{SentAt: t0, Rounds: []Round{round}})
+	if got := f.hub.Notice(row.ID); got != "" {
+		t.Errorf("notice = %q, want it gone with the next round", got)
+	}
+}

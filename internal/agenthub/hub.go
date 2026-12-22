@@ -71,7 +71,9 @@ type Round struct {
 	// Stages is where the time went, per stage in milliseconds; older satellites send none.
 	Stages  map[string]float64 `json:"stages,omitempty"`
 	Problem string             `json:"problem,omitempty"`
-	Late    bool               `json:"late,omitempty"`
+	// Notice says what is wrong around a round that ran; older satellites send none.
+	Notice string `json:"notice,omitempty"`
+	Late   bool   `json:"late,omitempty"`
 }
 
 // Batch is what an agent delivers at once.
@@ -94,17 +96,19 @@ type Hub struct {
 	now  func() time.Time
 	log  *slog.Logger
 
-	mu     sync.Mutex
-	vals   config.Values
-	obs    Observer
-	sink   func(store.AlertEvent)
-	notes  map[int64]string // the latest note per row of an agent
-	traces *traceQueue
+	mu    sync.Mutex
+	vals  config.Values
+	obs   Observer
+	sink  func(store.AlertEvent)
+	notes map[int64]string // the latest note per row of an agent
+	// notices holds what is wrong around the latest round of a row although it ran.
+	notices map[int64]string
+	traces  *traceQueue
 }
 
 // New builds a hub.
 func New(st *store.Store, opts OptionSource, vals config.Values, now func() time.Time) *Hub {
-	return &Hub{st: st, opts: opts, vals: vals, now: now, log: slog.Default(), notes: map[int64]string{}, traces: newTraceQueue()}
+	return &Hub{st: st, opts: opts, vals: vals, now: now, log: slog.Default(), notes: map[int64]string{}, notices: map[int64]string{}, traces: newTraceQueue()}
 }
 
 // SetValues replaces the settings.
@@ -142,6 +146,24 @@ func (h *Hub) setNote(id int64, note string) {
 	} else {
 		h.notes[id] = note
 	}
+}
+
+func (h *Hub) setNotice(id int64, notice string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if notice == "" {
+		delete(h.notices, id)
+	} else {
+		h.notices[id] = notice
+	}
+}
+
+// Notice returns what is wrong around the latest round of a row an agent measures although the round ran, for example
+// that the name server of the agent gives no answer; empty when all is well.
+func (h *Hub) Notice(id int64) string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.notices[id]
 }
 
 // LastError returns the latest note of a row an agent measures, for the state lines of the checks.
@@ -294,6 +316,7 @@ func (h *Hub) Accept(ctx context.Context, p store.Path, b Batch) (Accepted, erro
 		}
 		res.Accepted++
 		h.setNote(r.CheckID, Clip(r.Problem, longest))
+		h.setNotice(r.CheckID, Clip(r.Notice, longest))
 		if r.Sent == 0 {
 			continue // the round could not run: a gap, its note says why
 		}

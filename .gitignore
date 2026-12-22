@@ -5,6 +5,8 @@
 /web/dist/*
 !/web/dist/.gitkeep
 /web/node_modules/
+__pycache__/
+*.pyc
 
 # Local data and configuration
 /data/

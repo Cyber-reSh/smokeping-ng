@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build && node scripts/budget.mjs",
+    "build": "tsc --noEmit && vite build && node scripts/precompress.mjs && node scripts/budget.mjs",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "lint": "oxlint src",

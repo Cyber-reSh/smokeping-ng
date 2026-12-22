@@ -49,6 +49,8 @@ export interface Check {
   lastError?: string
   /** The reason of the latest lost packet or request; empty when nothing was lost. */
   note?: string
+  /** What is wrong around the latest round although it ran, for example a name server without an answer. */
+  notice?: string
   /** When the certificate of an HTTPS check expires (ISO time). */
   certExpires?: string
   /** The own choice of paths and groups; missing follows the host and its folders. */
@@ -91,6 +93,8 @@ export interface PathState {
   enabled: boolean
   /** Why the latest round over this path could not run or lost packets. */
   note?: string
+  /** What is wrong around the latest round although it ran, for example a name server without an answer. */
+  notice?: string
   status?: RowStatus
 }
 /** A way a check measures its host: from the server, over its own source address, or from an agent. */
@@ -286,6 +290,8 @@ export interface SeriesResponse {
   to: string
   points: Point[]
   lastError: string
+  /** What is wrong around the latest round although it ran; missing from an older server. */
+  notice?: string
   /** The path the measurements came over. */
   path?: string
   /** What the check measures; absent when talking to an older server. */

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -317,9 +318,28 @@ func (f *fixture) run() func() {
 	return func() { cancel(); <-stopped }
 }
 
+// holdWindow keeps the window in which alarms are collected open until the returned function is called. That function
+// first waits until the loop has taken every alarm, so no test depends on how fast the machine is.
+func (f *fixture) holdWindow() (end func()) {
+	over := make(chan time.Time)
+	f.svc.after = func(time.Duration) <-chan time.Time { return over }
+	return func() {
+		f.t.Helper()
+		for deadline := time.Now().Add(patience); len(f.svc.queue) > 0; time.Sleep(time.Millisecond) {
+			if time.Now().After(deadline) {
+				f.t.Fatal("the delivery loop did not take the alarms")
+			}
+		}
+		close(over)
+	}
+}
+
+// patience is how long a test waits for something that must happen. Only a failing test uses it up.
+const patience = 30 * time.Second
+
 func (f *fixture) waitSent(n int) {
 	f.t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(patience)
 	for f.fs.count() < n && time.Now().Before(deadline) {
 		time.Sleep(10 * time.Millisecond)
 	}
@@ -335,10 +355,12 @@ func alarm(kind string, i int) store.AlertEvent {
 func TestManyAlarmsBecomeOneSummary(t *testing.T) {
 	f := newFixture(t, map[string]string{"notify.group_window_seconds": "1"})
 	f.channel("A", "ntfy://ntfy.sh/a")
+	end := f.holdWindow()
 	defer f.run()()
 	for i := 0; i < 12; i++ {
 		f.svc.Event(alarm(store.EventRaised, i))
 	}
+	end()
 	f.waitSent(1)
 	time.Sleep(300 * time.Millisecond)
 	if f.fs.count() != 1 {
@@ -357,6 +379,7 @@ func TestManyAlarmsBecomeOneSummary(t *testing.T) {
 func TestFewAlarmsStayIndividualAfterTheWindow(t *testing.T) {
 	f := newFixture(t, map[string]string{"notify.group_window_seconds": "1"})
 	f.channel("A", "ntfy://ntfy.sh/a")
+	end := f.holdWindow()
 	defer f.run()()
 	for i := 0; i < 3; i++ {
 		f.svc.Event(alarm(store.EventRaised, i))
@@ -365,6 +388,7 @@ func TestFewAlarmsStayIndividualAfterTheWindow(t *testing.T) {
 	if f.fs.count() != 0 {
 		t.Fatal("the alarms must wait for the end of the window")
 	}
+	end()
 	f.waitSent(3)
 	for _, m := range f.fs.sent {
 		if !strings.HasPrefix(m.title, "Alarm started: ") {
@@ -376,10 +400,12 @@ func TestFewAlarmsStayIndividualAfterTheWindow(t *testing.T) {
 func TestGroupingFollowsTheSettings(t *testing.T) {
 	f := newFixture(t, map[string]string{"notify.group_window_seconds": "1", "notify.group_threshold": "1", "notify.group_list_max": "2"})
 	f.channel("A", "ntfy://ntfy.sh/a")
+	end := f.holdWindow()
 	defer f.run()()
 	f.svc.Event(alarm(store.EventRaised, 0))
 	f.svc.Event(alarm(store.EventRaised, 1))
 	f.svc.Event(alarm(store.EventRaised, 2))
+	end()
 	f.waitSent(1)
 	if m := f.fs.sent[0]; m.title != "3 alarms started" || strings.Count(m.body, "\n- ") != 2 || !strings.Contains(m.body, "... and 1 more.") {
 		t.Errorf("summary = %q / %q", m.title, m.body)
@@ -394,6 +420,7 @@ func TestStartedAndEndedAlarmsGetTheirOwnSummary(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = quiet
+	end := f.holdWindow()
 	defer f.run()()
 	for i := 0; i < 5; i++ {
 		f.svc.Event(alarm(store.EventRaised, i))
@@ -401,6 +428,7 @@ func TestStartedAndEndedAlarmsGetTheirOwnSummary(t *testing.T) {
 	for i := 0; i < 4; i++ {
 		f.svc.Event(alarm(store.EventCleared, i))
 	}
+	end()
 	f.waitSent(3) // All: started and ended summary, Quiet: started summary only
 	time.Sleep(300 * time.Millisecond)
 	if f.fs.count() != 3 {
@@ -542,27 +570,33 @@ func TestNoPathSourceMeansNoPath(t *testing.T) {
 	}
 }
 
-// slowPaths stands for traces that are not ready: every question waits for the whole time it may wait.
+// slowPaths stands for traces that are not ready: every question uses up the whole time it may wait, on a clock of
+// its own that moves only through these waits.
 type slowPaths struct {
 	mu    sync.Mutex
+	clock time.Time
 	waits []time.Duration
 }
 
-func (p *slowPaths) Summary(ctx context.Context, _ int64, wait time.Duration) string {
+func (p *slowPaths) now() time.Time {
 	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.clock
+}
+
+func (p *slowPaths) Summary(_ context.Context, _ int64, wait time.Duration) string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	p.waits = append(p.waits, wait)
-	p.mu.Unlock()
-	select {
-	case <-time.After(wait):
-	case <-ctx.Done():
-	}
+	p.clock = p.clock.Add(wait)
 	return ""
 }
 
 func TestAWholeBatchWaitsOnlyOnceForTheTraces(t *testing.T) {
 	f := newFixture(t, map[string]string{"notify.group_threshold": "5", "trace.notification_wait_seconds": "1"})
 	f.channel("A", "ntfy://ntfy.sh/a")
-	p := &slowPaths{}
+	p := &slowPaths{clock: time.Date(2026, 12, 22, 6, 0, 0, 0, time.UTC)}
+	f.svc.now = p.now
 	f.svc.SetPaths(p)
 	var batch []store.AlertEvent
 	for i := 0; i < 4; i++ {
@@ -570,10 +604,9 @@ func TestAWholeBatchWaitsOnlyOnceForTheTraces(t *testing.T) {
 		ev.ID = int64(i + 1)
 		batch = append(batch, ev)
 	}
-	start := time.Now()
 	f.svc.deliverBatch(context.Background(), batch)
-	if took := time.Since(start); took > 1800*time.Millisecond {
-		t.Errorf("four alarms with slow traces took %v; the batch may wait for the traces once (trace.notification_wait_seconds = 1)", took)
+	if want := []time.Duration{time.Second, 0, 0, 0}; !slices.Equal(p.waits, want) {
+		t.Errorf("four alarms with slow traces waited %v, want %v: the batch waits for the traces once (trace.notification_wait_seconds = 1)", p.waits, want)
 	}
 	if f.fs.count() != 4 {
 		t.Errorf("every alarm is still announced: sent %d", f.fs.count())

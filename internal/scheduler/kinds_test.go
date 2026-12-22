@@ -700,3 +700,28 @@ func TestEveryNewKindGetsTheDeniedNetworks(t *testing.T) {
 		}
 	}
 }
+
+func TestTheNoticeOfARoundIsKeptUntilTheNextOne(t *testing.T) {
+	f := &probe.Fake{Results: []probe.Result{
+		{Sent: 3, RTTs: []time.Duration{time.Millisecond}, Notice: "The name server gives no answer."},
+		ok3,
+	}}
+	e := newEnv(t, allKinds(f), nil)
+	c := e.addCheck(t, "icmp", "192.0.2.3", map[string]any{})
+	e.run(t)
+	e.idle(t, 2)
+	e.clock.Advance(60 * time.Second)
+	waitFor(t, "the first round", func() bool { return len(e.rounds(t, c.ID)) == 1 })
+	if got := e.sched.Hints(c.ID).Notice; got != "The name server gives no answer." {
+		t.Errorf("notice = %q", got)
+	}
+	if msg, bad := e.sched.LastError(c.ID); bad {
+		t.Errorf("last error = %q, a round with a notice did run", msg)
+	}
+	e.idle(t, 2)
+	e.clock.Advance(60 * time.Second)
+	waitFor(t, "the second round", func() bool { return len(e.rounds(t, c.ID)) == 2 })
+	if got := e.sched.Hints(c.ID).Notice; got != "" {
+		t.Errorf("notice = %q, want it gone after a round without one", got)
+	}
+}

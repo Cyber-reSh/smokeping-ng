@@ -29,6 +29,26 @@ Changes apply from the next round. The line under the graph names what the check
   it. A source address also decides the IP version when the version is `auto`, and a source address of the
   other version than the one set is refused. Each source address uses its own socket.
 
+## When the name server gives no answer
+
+Since version @@VERSION@@ an outage of the name server no longer looks like an outage of every host with a name.
+
+- Once `probe.icmp.dns_cache_seconds` (default 300) are over, a round asks the name server again. While that server is
+  silent or fails, the pings go to the last known address of the name for up to `probe.icmp.dns_outage_hours`
+  (default 24, 0 switches this off). The check keeps its state and says that the name could not be renewed, on the
+  page of the host and in `notice` of the API.
+- A name the name server reports as missing counts as unreachable at once and is stored as a fully lost round.
+- A name without a known address, for example right after a start, counts as unreachable too, and the reason names the
+  name server.
+- `probe.icmp.dns_timeout_ms` (default 10000) limits a question to the name server. A round that knows an address waits
+  only as long as for a ping, at least a second; an answer that comes later counts for the next round, so a silent
+  name server holds a measuring slot only briefly.
+
+Satellites do the same with their own name server.
+
+The other kinds of checks (TCP, HTTP, sign-ins and so on) measure the lookup as a part of what a user waits for, so an
+outage of the name server counts for them as before.
+
 ## API
 
 `PATCH /api/v1/checks/{id}` with any of `stepSeconds`, `enabled` and `settings`. `settings` replaces all own

@@ -25,21 +25,28 @@ func isCompressible(contentType string) bool {
 	return err == nil && compressible[kind]
 }
 
-// acceptsGzip reads the Accept-Encoding header of a request; gzip;q=0 refuses it.
-func acceptsGzip(r *http.Request) bool {
+// acceptsGzip says whether the client takes gzip.
+func acceptsGzip(r *http.Request) bool { return weightOf(r, "gzip") > 0 }
+
+// weightOf reads how much a client wants a coding from its Accept-Encoding header: 0 when it does not take the coding
+// (also with q=0), 1 when it names no weight.
+func weightOf(r *http.Request, coding string) float64 {
 	for _, part := range strings.Split(strings.Join(r.Header.Values("Accept-Encoding"), ","), ",") {
 		name, params, _ := strings.Cut(strings.TrimSpace(part), ";")
-		if name = strings.TrimSpace(name); !strings.EqualFold(name, "gzip") {
+		if name = strings.TrimSpace(name); !strings.EqualFold(name, coding) {
 			continue
 		}
 		key, value, weighted := strings.Cut(strings.TrimSpace(params), "=")
 		if weighted && strings.EqualFold(strings.TrimSpace(key), "q") {
 			q, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
-			return err == nil && q > 0
+			if err != nil {
+				return 0
+			}
+			return q
 		}
-		return true
+		return 1
 	}
-	return false
+	return 0
 }
 
 var gzipWriters = sync.Pool{New: func() any { return gzip.NewWriter(io.Discard) }}
@@ -165,6 +172,26 @@ func (a *assetFiles) gzipped(web fs.FS, name string) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
+// brotliSuffix is the ending of the files that web/scripts/precompress.mjs writes next to the scripts and styles.
+const brotliSuffix = ".br"
+
+// compressed returns the smallest form of a file the client takes: the brotli file made at build time, else gzip.
+// The empty coding means that the file goes out as it is.
+func (s *server) compressed(r *http.Request, name string) (body []byte, coding string) {
+	br, gz := weightOf(r, "br"), weightOf(r, "gzip")
+	if br > 0 && br >= gz {
+		if body, err := fs.ReadFile(s.Web, name+brotliSuffix); err == nil {
+			return body, "br"
+		}
+	}
+	if gz > 0 {
+		if body, err := s.files.gzipped(s.Web, name); err == nil {
+			return body, "gzip"
+		}
+	}
+	return nil, ""
+}
+
 // assets serves the scripts, styles and fonts of the interface. Their names carry a hash of the content, so a browser
 // may keep them for server.asset_cache_days without asking again.
 func (s *server) assets(w http.ResponseWriter, r *http.Request) {
@@ -191,14 +218,12 @@ func (s *server) assets(w http.ResponseWriter, r *http.Request) {
 	least := v.Int("server.compress_min_bytes")
 	if least > 0 && info.Size() >= int64(least) && isCompressible(contentType) {
 		w.Header().Add("Vary", "Accept-Encoding")
-		if acceptsGzip(r) {
-			if body, err := s.files.gzipped(s.Web, name); err == nil {
-				w.Header().Set("Content-Type", contentType)
-				w.Header().Set("Content-Encoding", "gzip")
-				w.Header().Set("Content-Length", strconv.Itoa(len(body)))
-				_, _ = w.Write(body)
-				return
-			}
+		if body, coding := s.compressed(r, name); coding != "" {
+			w.Header().Set("Content-Type", contentType)
+			w.Header().Set("Content-Encoding", coding)
+			w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+			_, _ = w.Write(body)
+			return
 		}
 	}
 	http.ServeFileFS(w, r, s.Web, name)

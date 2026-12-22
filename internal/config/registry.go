@@ -70,7 +70,7 @@ func baseRegistry() []Setting {
 		},
 		{
 			Key: "server.compress_min_bytes", Default: "1400", Kind: KindInt, Min: bound(0), Max: bound(1048576),
-			Help: "Answers from this size in bytes on are compressed with gzip for browsers that support it, which makes the interface load faster over slow connections. 0 switches the compression off, for example when a proxy in front compresses already.",
+			Help: "Answers from this size in bytes on are compressed for browsers that support it (gzip, and brotli for the files of the interface), which makes the interface load faster over slow connections. 0 switches the compression off, for example when a proxy in front compresses already.",
 		},
 		{
 			Key: "server.content_security_policy", Kind: KindString, AllowEmpty: true, rule: ruleHeaderValue,
@@ -173,6 +173,14 @@ func baseRegistry() []Setting {
 		{
 			Key: "probe.icmp.dns_cache_seconds", Default: "300", Kind: KindInt, Unit: "s", Min: bound(0), Max: bound(86400),
 			Help: "How long a resolved host name is remembered before the name server is asked again. 0 asks every round. A changed address of a host is picked up after this time.",
+		},
+		{
+			Key: "probe.icmp.dns_timeout_ms", Default: "10000", Kind: KindInt, Unit: "ms", Min: bound(500), Max: bound(60000),
+			Help: "How long a ping check gives the name server for an answer. The default leaves a machine with two name servers time to ask the second one. A round that knows an address from before waits only as long as for a ping and goes to that address; the answer counts for the next round.",
+		},
+		{
+			Key: "probe.icmp.dns_outage_hours", Default: "24", Kind: KindInt, Unit: "h", Min: bound(0), Max: bound(720),
+			Help: "How long pings go on to the last known address of a named host while the name server gives no answer, so that an outage of the name server does not look like an outage of every host. The check says so meanwhile. A name the name server reports as missing counts as lost at once. 0 counts every round without an answer of the name server as lost.",
 		},
 		{
 			Key: "probe.icmp.receive_buffer_kb", Restart: true, Default: "4096", Kind: KindInt, Min: bound(64), Max: bound(1048576),

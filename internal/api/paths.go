@@ -31,6 +31,8 @@ type pathState struct {
 	CheckID int64  `json:"checkId"`
 	Enabled bool   `json:"enabled"`
 	Note    string `json:"note,omitempty"`
+	// Notice says what is wrong around the latest round although it ran, for example that the name server is silent.
+	Notice string `json:"notice,omitempty"`
 	// Status says how the row is doing right now. Only the list of targets fills it.
 	Status *status.Status `json:"status,omitempty"`
 }
@@ -116,7 +118,7 @@ func (s *server) statesOf(c store.Check, pc pathContext) []pathState {
 		return out // a check on a folder measures nothing itself
 	} else if store.ServerSelected(sel, pc.groups) {
 		note, _ := s.Scheduler.LastError(c.ID)
-		out = append(out, pathState{PathID: store.ServerPathID, Name: pc.paths[store.ServerPathID].Name, CheckID: c.ID, Enabled: c.Enabled, Note: note})
+		out = append(out, pathState{PathID: store.ServerPathID, Name: pc.paths[store.ServerPathID].Name, CheckID: c.ID, Enabled: c.Enabled, Note: note, Notice: s.Scheduler.Hints(c.ID).Notice})
 	}
 	var rows []pathState
 	for _, row := range pc.rows[c.ID] {
@@ -130,10 +132,22 @@ func (s *server) statesOf(c store.Check, pc pathContext) []pathState {
 				note = s.agentNote(row, p, s.Now())
 			}
 		}
-		rows = append(rows, pathState{PathID: row.PathID, Name: pc.paths[row.PathID].Name, CheckID: row.ID, Enabled: c.Enabled, Note: note})
+		notice := s.noticeOf(row, pc.paths[row.PathID].Kind)
+		rows = append(rows, pathState{PathID: row.PathID, Name: pc.paths[row.PathID].Name, CheckID: row.ID, Enabled: c.Enabled, Note: note, Notice: notice})
 	}
 	sort.Slice(rows, func(i, j int) bool { return strings.ToLower(rows[i].Name) < strings.ToLower(rows[j].Name) })
 	return append(out, rows...)
+}
+
+// noticeOf says what is wrong around the latest round of a row although it ran, from the place that measures it.
+func (s *server) noticeOf(row store.Check, kind string) string {
+	if kind != store.PathAgent {
+		return s.Scheduler.Hints(row.ID).Notice
+	}
+	if s.Agents == nil {
+		return ""
+	}
+	return s.Agents.Notice(row.ID)
 }
 
 func (s *server) listPaths(w http.ResponseWriter, r *http.Request, _ auth.User) {
