@@ -5,9 +5,9 @@ import { linkClick } from '../router'
 export function MeasuringNotice({ problems }: { problems: string[] }) {
   if (!problems.length) return null
   return (
-    <div class="border-b border-warn/25 bg-warn-soft px-6 py-2.5 text-[13px] text-warn">
+    <div class="border-b border-warn/25 bg-warn-soft px-4 py-2.5 text-[13px] text-warn sm:px-6">
       {problems.map((p) => (
-        <div class="mx-auto flex max-w-[1400px] flex-wrap items-center gap-x-1.5" role="status" key={p}>
+        <div class="mx-auto flex max-w-(--page-max-wide) flex-wrap items-center gap-x-1.5" role="status" key={p}>
           <strong class="font-semibold">{t('The server reports a problem.')}</strong> {p}
           <a class="ml-auto font-medium underline underline-offset-2" href="/settings" onClick={linkClick}>{t('Open settings')}</a>
         </div>

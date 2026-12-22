@@ -9,8 +9,8 @@ export function StaleNotice({ error, since, onRetry }: { error: unknown; since: 
   if (!error) return null
   const message = error instanceof Error ? error.message : String(error)
   return (
-    <div class="sticky top-14 z-10 border-b border-bad/25 bg-bad-soft px-6 py-2.5 text-[13px] text-bad md:top-0" role="alert">
-      <div class="mx-auto flex max-w-[1400px] flex-wrap items-center gap-x-1.5 gap-y-1">
+    <div class="sticky top-14 z-10 border-b border-bad/25 bg-bad-soft px-4 py-2.5 text-[13px] text-bad short:top-0 sm:px-6 lg:top-0" role="alert">
+      <div class="mx-auto flex max-w-(--page-max-wide) flex-wrap items-center gap-x-1.5 gap-y-1">
         <Icon name="alert" class="mr-1 shrink-0" />
         <strong class="font-semibold">{message}</strong>
         <span>
