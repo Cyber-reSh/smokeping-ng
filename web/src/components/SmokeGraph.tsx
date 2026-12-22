@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'preact/hooks'
-import { draw, readPalette } from '../graph/draw'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { draw, readPalette, type Plot } from '../graph/draw'
 import { downloadCanvas, renderImage } from '../graph/export'
 import { fmtLoss, fmtMs, imageFileName, legendRows, lossLegend, probeText, type Probe } from '../graph/legend'
 import { computeStats, hitTest, toTable, type Point } from '../graph/math'
@@ -47,20 +47,26 @@ export function SmokeGraph({ title, rangeText, points, from, to, stepSeconds, lo
     from, to, onZoom, onZoomBy, onPan, onReset,
     onHover: (px) => setHover(px === null ? -1 : hitTest(points, (ms) => gc.xOf(ms), px)),
   })
-  const { wrap, canvas, size, theme, drag, xOf } = gc
+  const { wrap, canvas, layer, size, theme, drag, xOf } = gc
+  const plot = useRef<Plot | null>(null)
 
+  // The graph is painted when its data, range or size change. The pointer only moves the layer above it.
   useEffect(() => {
     const c = canvas.current
     const ctx = c?.getContext('2d')
     if (!c || !ctx) return
-    const dpr = window.devicePixelRatio || 1
-    c.width = Math.round(size.w * dpr)
-    c.height = Math.round(size.h * dpr)
-    draw(ctx, points, {
-      width: size.w, height: size.h, dpr, from, to, stepMs: stepSeconds * 1000, lossSteps,
-      palette: readPalette(c), hoverIndex: hover, selection: drag ?? undefined, logScale, showSmoke, compact,
+    plot.current = draw(ctx, points, {
+      width: size.w, height: size.h, dpr: gc.fit(c), from, to, stepMs: stepSeconds * 1000, lossSteps,
+      palette: readPalette(c), logScale, showSmoke, compact,
     })
-  }, [points, from, to, stepSeconds, lossSteps, size, hover, drag, theme, logScale, showSmoke, compact])
+  }, [points, from, to, stepSeconds, lossSteps, size, theme, logScale, showSmoke, compact])
+
+  useEffect(() => {
+    const p = hover >= 0 ? points[hover] : undefined
+    const at = p ? Date.parse(p.at) : NaN
+    const marked = p && p.median !== null && p.ranks.length > 0 && at >= from && at <= to
+    gc.paintLayer(plot.current, marked && plot.current ? { ms: at, dots: [{ value: p.median as number, color: plot.current.palette.hover, radius: 3.5 }] } : null)
+  }, [points, from, to, stepSeconds, lossSteps, size, theme, logScale, showSmoke, compact, hover, drag])
 
   const stats = useMemo(() => computeStats(points), [points])
   const rows = useMemo(() => legendRows(stats, t, probe?.kind), [stats, probe?.kind])
@@ -107,6 +113,7 @@ export function SmokeGraph({ title, rangeText, points, from, to, stepSeconds, lo
           style={{ width: `${size.w}px`, height: `${size.h}px`, touchAction: 'pan-y' }}
           {...gc.handlers}
         />
+        <canvas ref={layer} aria-hidden="true" class="pointer-events-none absolute left-0 top-0" style={{ width: `${size.w}px`, height: `${size.h}px` }} />
         {points.length === 0 && <p class="pointer-events-none absolute inset-0 grid place-items-center p-4 text-center text-muted-foreground">{t('No measurements in this range yet. The first values appear after one measuring round.')}</p>}
         {hovered && hover >= 0 && (
           <div class="pointer-events-none absolute top-4 z-10 flex w-48 flex-col rounded-lg border bg-popover px-3 py-2 text-xs shadow-lg num" style={{ left: `${Math.min(xOf(Date.parse(hovered.at)) + 12, size.w - 190)}px` }}>

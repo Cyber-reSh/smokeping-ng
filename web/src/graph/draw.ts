@@ -20,16 +20,81 @@ export interface DrawOptions {
   stepMs: number
   lossSteps: Array<[number, string]>
   palette: Palette
-  /** Index into `points` of the point under the pointer, or -1. */
-  hoverIndex: number
-  /** Pixel range of an ongoing drag selection. */
-  selection?: [number, number]
   /** Logarithmic value axis; the default is linear. */
   logScale?: boolean
   /** Draw the smoke bands; the default is true. */
   showSmoke?: boolean
   /** A small graph without axes and labels, as on the card of a check. */
   compact?: boolean
+}
+
+/** Where a painted graph has its plot, for the layer above it that follows the pointer. */
+export interface Plot {
+  left: number
+  top: number
+  width: number
+  height: number
+  from: number
+  to: number
+  /** Pixel y of a value in ms, measured from the top of the plot. */
+  yOf: (v: number) => number
+  palette: Palette
+}
+
+/** What the pointer marks: a moment, and a dot per line at its value. */
+export interface Marker {
+  ms: number
+  dots: Array<{ value: number; color: string; radius: number; ring?: string }>
+}
+
+export interface LayerOptions {
+  width: number
+  height: number
+  dpr: number
+  marker?: Marker | null
+  /** Pixel range of an ongoing drag selection. */
+  selection?: [number, number] | null
+}
+
+/**
+ * Paints the layer above a graph: the marker under the pointer and the range being dragged. The graph below
+ * stays as it is, so moving the pointer costs a line and a dot.
+ */
+export function drawLayer(ctx: CanvasRenderingContext2D, plot: Plot | null, o: LayerOptions): void {
+  ctx.setTransform(o.dpr, 0, 0, o.dpr, 0, 0)
+  ctx.clearRect(0, 0, o.width, o.height)
+  if (!plot) return
+  if (o.marker) {
+    const x = ((o.marker.ms - plot.from) / (plot.to - plot.from)) * plot.width
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(plot.left, plot.top, plot.width, plot.height)
+    ctx.clip()
+    ctx.translate(plot.left, plot.top)
+    ctx.strokeStyle = plot.palette.hover
+    ctx.lineWidth = 1
+    ctx.beginPath()
+    ctx.moveTo(x, 0)
+    ctx.lineTo(x, plot.height)
+    ctx.stroke()
+    for (const d of o.marker.dots) {
+      ctx.fillStyle = d.color
+      ctx.beginPath()
+      ctx.arc(x, plot.yOf(d.value), d.radius, 0, Math.PI * 2)
+      ctx.fill()
+      if (d.ring) {
+        ctx.strokeStyle = d.ring
+        ctx.lineWidth = 2
+        ctx.stroke()
+      }
+    }
+    ctx.restore()
+  }
+  if (o.selection) {
+    const [a, b] = o.selection
+    ctx.fillStyle = plot.palette.selection
+    ctx.fillRect(Math.min(a, b), plot.top, Math.abs(b - a), plot.height)
+  }
 }
 
 /** Text for a value on the vertical axis: "0.5", "20", "1000". */
@@ -118,7 +183,8 @@ export function paintAxes(
   }
 }
 
-export function draw(ctx: CanvasRenderingContext2D, points: Point[], o: DrawOptions): void {
+/** Paints the graph and says where its plot lies; null when the canvas is too small for one. */
+export function draw(ctx: CanvasRenderingContext2D, points: Point[], o: DrawOptions): Plot | null {
   const { palette: pal } = o
   ctx.setTransform(o.dpr, 0, 0, o.dpr, 0, 0)
   ctx.clearRect(0, 0, o.width, o.height)
@@ -128,7 +194,7 @@ export function draw(ctx: CanvasRenderingContext2D, points: Point[], o: DrawOpti
   const MARGIN = o.compact ? COMPACT_MARGIN : DEFAULT_MARGIN
   const plotW = o.width - MARGIN.left - MARGIN.right
   const plotH = o.height - MARGIN.top - MARGIN.bottom
-  if (plotW <= 10 || plotH <= 10) return
+  if (plotW <= 10 || plotH <= 10) return null
   const log = o.logScale ? logAxis(points) : null
   const axis = log ? { ticks: log.ticks, max: log.max } : niceTicks(yMaxFor(points))
   const view = { width: plotW, height: plotH, from: o.from, to: o.to, yMax: axis.max, yMin: log?.min }
@@ -206,32 +272,8 @@ export function draw(ctx: CanvasRenderingContext2D, points: Point[], o: DrawOpti
       })
     }
   }
-
-  // hover marker
-  if (o.hoverIndex >= 0) {
-    for (const run of geo.runs) {
-      const at = run.index.indexOf(o.hoverIndex)
-      if (at >= 0) {
-        ctx.strokeStyle = pal.hover
-        ctx.lineWidth = 1
-        ctx.beginPath()
-        ctx.moveTo(run.xs[at] as number, 0)
-        ctx.lineTo(run.xs[at] as number, plotH)
-        ctx.stroke()
-        ctx.fillStyle = pal.hover
-        ctx.beginPath()
-        ctx.arc(run.xs[at] as number, run.median[at] as number, 3.5, 0, Math.PI * 2)
-        ctx.fill()
-      }
-    }
-  }
   ctx.restore()
-
-  if (o.selection) {
-    const [a, b] = o.selection
-    ctx.fillStyle = pal.selection
-    ctx.fillRect(Math.min(a, b), MARGIN.top, Math.abs(b - a), plotH)
-  }
+  return { left: MARGIN.left, top: MARGIN.top, width: plotW, height: plotH, from: o.from, to: o.to, yOf, palette: pal }
 }
 
 /** Reads the colors from the CSS custom properties, so the graph follows light and dark mode. */

@@ -74,6 +74,7 @@ func boot(ctx context.Context, configFile string) (*store.Store, *settings.Manag
 		st.Close()
 		return nil, nil, err
 	}
+	st.SetConnections(mgr.Current().Int("store.connections"))
 	return st, mgr, nil
 }
 
@@ -156,6 +157,7 @@ func serveUntil(ctx context.Context, configFile string, out io.Writer) int {
 	agents.SetSink(notifier.Event) // an agent that goes offline has no host to trace
 	tracer.SetAgentTracers(agents.Tracer)
 	mgr.OnChange(func(v config.Values) {
+		st.SetConnections(v.Int("store.connections"))
 		authSvc.SetValues(v)
 		sched.SetValues(v)
 		alarms.SetValues(v)

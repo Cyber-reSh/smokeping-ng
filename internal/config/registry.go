@@ -355,6 +355,10 @@ func baseRegistry() []Setting {
 			Help: "After the server refused a sign-in, sign-in checks (IMAP, JMAP, POP3, SMTP, FTP, SSH, SFTP, Redis, PostgreSQL, MySQL and LDAP) that sign in with the credentials of the check stop signing in for this many minutes, so that the server does not block this machine and the check cannot be used to try passwords. Changing the check ends the pause.",
 		},
 		{
+			Key: "store.connections", Default: "8", Kind: KindInt, Min: bound(1), Max: bound(256),
+			Help: "How many connections to the database stay open and are used at the same time. They serve the pages and the API; writing takes one at a time. More connections answer more requests at once and need more memory. Requests beyond this number wait for a free connection.",
+		},
+		{
 			Key: "store.write_queue_rounds", Restart: true, Default: "10000", Kind: KindInt, Min: bound(100), Max: bound(1000000),
 			Help: "How many finished rounds wait for the database at most. When the database falls behind and the queue is full, checks pause until there is room.",
 		},
@@ -725,6 +729,10 @@ func baseRegistry() []Setting {
 		{
 			Key: "graph.default_points", Default: "800", Kind: KindInt, Min: bound(50), Max: bound(5000),
 			Help: "Number of points a graph asks for when the browser does not say. More points give finer detail and more data to load.",
+		},
+		{
+			Key: "api.max_series_checks", Default: "100", Kind: KindInt, Min: bound(1), Max: bound(2000),
+			Help: "How many checks one request for several graphs may name. The overview loads the small graphs of the cards on the screen in one request.",
 		},
 		{
 			Key: "api.max_series_points", Default: "5000", Kind: KindInt, Min: bound(100), Max: bound(50000),

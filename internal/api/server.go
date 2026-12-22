@@ -80,7 +80,7 @@ type server struct {
 
 // knownPaths lists the shapes of the API paths, so that a wrong method can be told from an unknown path.
 var knownPaths = []*regexp.Regexp{
-	regexp.MustCompile(`^/api/v1/(status|setup|session|health|detect|targets|settings|alerts|alert-rules|notification-channels|notification-tests|imports|paths|path-groups|trash)$`),
+	regexp.MustCompile(`^/api/v1/(status|setup|session|health|detect|targets|series|settings|alerts|alert-rules|notification-channels|notification-tests|imports|paths|path-groups|trash)$`),
 	regexp.MustCompile(`^/api/v1/trash/(targets|checks)/\d+(/restore)?$`),
 	regexp.MustCompile(`^/api/v1/account/totp(/setup|/enable|/disable|/recovery-codes)?$`),
 	regexp.MustCompile(`^/api/v1/paths/(\d+|test)$`),
@@ -137,6 +137,7 @@ func NewServer(d Deps) http.Handler {
 	mux.HandleFunc("DELETE /api/v1/checks/{id}", s.authed(s.deleteCheck))
 	mux.HandleFunc("POST /api/v1/checks/test", s.authed(s.throttled(s.testCheck)))
 	mux.HandleFunc("GET /api/v1/targets/{id}/series", s.authed(s.series))
+	mux.HandleFunc("GET /api/v1/series", s.authed(s.seriesMany))
 	mux.HandleFunc("GET /api/v1/checks/{id}/stages", s.authed(s.checkStages))
 	mux.HandleFunc("POST /api/v1/targets/{id}/traces", s.authed(s.throttled(s.traceTarget)))
 	mux.HandleFunc("GET /api/v1/targets/{id}/traces", s.authed(s.listTraces))

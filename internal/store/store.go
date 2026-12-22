@@ -76,6 +76,18 @@ func openError(path string, err error) error {
 // Close closes the database.
 func (s *Store) Close() error { return s.db.Close() }
 
+// SetConnections sets how many connections to the database stay open and are used at the same time. They stay
+// open between requests: a new connection reads the whole schema before its first query, which costs more than
+// the query of a page. A value below one changes nothing.
+func (s *Store) SetConnections(n int) {
+	if n < 1 {
+		return
+	}
+	// The idle limit goes up first and down last, so no connection is closed in between.
+	s.db.SetMaxIdleConns(n)
+	s.db.SetMaxOpenConns(n)
+}
+
 // DB exposes the connection to sibling packages of this module (users, sessions).
 func (s *Store) DB() *sql.DB { return s.db }
 

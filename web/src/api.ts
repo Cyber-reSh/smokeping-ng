@@ -291,6 +291,13 @@ export interface SeriesResponse {
   /** What the check measures; absent when talking to an older server. */
   probe?: { kind: string; count: number; stepSeconds: number; label?: string; packetSize?: number; ipVersion?: string; sourceAddress?: string; depth?: string }
 }
+/** The measurements of one check in the answer for several checks. */
+export interface CardSeries {
+  checkId: number
+  targetId: number
+  bucketSeconds: number
+  points: Point[]
+}
 export interface Health {
   checks: number
   maxParallel: number
@@ -572,6 +579,11 @@ export const api = {
     // A round without answers has no rank list; the graph code works with an empty list.
     r.points = (r.points ?? []).map((p) => ({ ...p, ranks: p.ranks ?? [] }))
     return r
+  },
+  /** The graphs of several checks in one answer; a check the server does not know is left out. */
+  seriesMany: async (checkIds: number[], from: string, to: string, maxPoints: number) => {
+    const r = await request<{ from: string; to: string; series: CardSeries[] | null }>('GET', `${base}/series?checks=${checkIds.join(',')}&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&max_points=${maxPoints}`)
+    return { ...r, series: (r.series ?? []).map((s) => ({ ...s, points: (s.points ?? []).map((p) => ({ ...p, ranks: p.ranks ?? [] })) })) }
   },
   alerts: async (limit?: number) => {
     const r = await request<{ active: ActiveAlert[] | null; events: AlertEvent[] | null }>('GET', `${base}/alerts${limit ? `?limit=${limit}` : ''}`)

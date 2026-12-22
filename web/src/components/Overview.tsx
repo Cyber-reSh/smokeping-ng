@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { api, type Check, type SeriesResponse, type Target } from '../api'
-import { CARD_GRAPH_POINTS, FOLDER_CARD_PROBLEM_NAMES } from '../defaults'
+import type { CardSeries, Check, Target } from '../api'
+import { cardSeries } from '../cardSeries'
+import { CARD_NEAR_SCREEN_MARGIN, FOLDER_CARD_PROBLEM_NAMES } from '../defaults'
 import { estimateStepSeconds } from '../graph/math'
 import { t, tn } from '../i18n'
 import { linkClick } from '../router'
@@ -13,16 +14,16 @@ import { SmokeGraph } from './SmokeGraph'
 import { FolderGlyph, StateDot, toneOf } from './Tree'
 import { Icon } from './Icon'
 
-/** Loads once the element comes near the screen, so a folder with hundreds of hosts asks only for what is seen. */
+/** Says whether the element is on or near the screen, so a page with hundreds of hosts asks only for what is seen. */
 function useNearScreen<T extends Element>(): [preact.RefObject<T | null>, boolean] {
   const ref = useRef<T>(null)
   const [near, setNear] = useState(typeof IntersectionObserver === 'undefined')
   useEffect(() => {
-    if (near || !ref.current) return
-    const o = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) setNear(true) }, { rootMargin: '200px' })
+    if (typeof IntersectionObserver === 'undefined' || !ref.current) return
+    const o = new IntersectionObserver((entries) => setNear(entries[entries.length - 1]!.isIntersecting), { rootMargin: CARD_NEAR_SCREEN_MARGIN })
     o.observe(ref.current)
     return () => o.disconnect()
-  }, [near])
+  }, [])
   return [ref, near]
 }
 
@@ -46,24 +47,28 @@ function fmt(n: number): string {
 export function HostTile({ target, summary, showPath, hours, large }: { target: Target; summary: HostSummary; showPath?: boolean; hours: number; large?: boolean }) {
   const app = useApp()
   const [ref, near] = useNearScreen<HTMLLIElement>()
-  const [data, setData] = useState<SeriesResponse | null>(null)
+  const [data, setData] = useState<CardSeries | null>(null)
   const [loaded, setLoaded] = useState(false)
+  // What the graph on the card was loaded for: the list of checks, the check and the range.
+  const shown = useRef<{ checks: Check[]; rowId: number; hours: number } | null>(null)
   const main = summary.main
   const rowId = main?.row.checkId
   const to = Date.now()
   const from = to - hours * 3600e3
-  // Reload with every reload of the list, so the small graphs follow the states next to them.
+  // A card near the screen reloads with every reload of the list, so its graph follows the state next to it. A
+  // card elsewhere waits until it comes near and loads then, when the list is newer than its graph.
   useEffect(() => {
     if (!near || !rowId) return
+    const was = shown.current
+    if (was && was.checks === app.checks && was.rowId === rowId && was.hours === hours) return
     let current = true
-    api.series(target.id, new Date(from).toISOString(), new Date(to).toISOString(), CARD_GRAPH_POINTS, rowId)
-      .then((r) => { if (current) setData(r) })
-      .catch(() => { if (current) setData(null) })
+    cardSeries(rowId, hours)
+      .then((r) => { if (current) { shown.current = { checks: app.checks, rowId, hours }; setData(r) } })
+      // A request that fails leaves the graph the card already shows; the next reload of the list tries again.
+      .catch(() => { if (current && (was?.rowId !== rowId || was.hours !== hours)) setData(null) })
       .finally(() => { if (current) setLoaded(true) })
     return () => { current = false }
-    // the list of checks changes with every reload
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [near, rowId, target.id, app.checks, hours])
+  }, [near, rowId, app.checks, hours])
   const step = main?.check.stepSeconds || app.stepSeconds
   const hasChecks = app.checks.some((c) => c.targetId === target.id)
   const text = main ? detailOf(summary.state, main.row, step) : ''

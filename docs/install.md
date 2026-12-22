@@ -119,6 +119,11 @@ Condensing and removing old values runs every `retention.consolidate_interval_mi
 took about 5 s (desktop PC, one hour of rounds per check). It works check by check, so new rounds are saved in between.
 One goroutine reads the answers of a ping socket; it takes in about 20 million answers per second.
 
+The pages and the API read through `store.connections` connections to the database (default 8), which stay open
+between requests. A request beyond that number waits for a free connection. With many people on the interface at the
+same time, raise it; each connection needs a few megabytes of memory. In a test with 40 requests at once on Windows,
+keeping the connections open brought the slowest twentieth of the answers from 206–355 ms down to 46–49 ms.
+
 ## Disk space
 
 One check with the default settings (a round of 20 pings every 30 s) needs about 6 to 7 MB once all retention

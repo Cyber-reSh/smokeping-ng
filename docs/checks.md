@@ -644,6 +644,7 @@ The expiry date of a certificate is shown in the row of the check and does not r
 | `GET /api/v1/checks/{id}/stages?from=&to=&max_points=` | Where the time of a check went over a range: `stages` (the ones that occur, in order), `median` (milliseconds per stage), `rounds`, `points` (mean per stage and moment), `bucketSeconds` and `keepDays`. |
 | `POST /api/v1/checks/test` | Measure one round without saving: `{"targetId": 2, "kind": "tcp", "settings": {"port": 22}}`. Add `checkId` to keep the saved headers of a check. The answer holds `sent`, `rtts`, `lossPercent`, `note`, `certExpires`, for the kinds with stages (not ping and DNS) `stages` and, for an HTTP check, `answer` (`protocol`, `status`, `contentType`, `size`, `snippet`). |
 | `GET /api/v1/targets/{id}/series?check=` | The values of one check; without `check` the first active check answers. |
+| `GET /api/v1/series?checks=4,7,9&from=&to=&max_points=` | The values of several checks in one answer: `series` holds `checkId`, `targetId`, `bucketSeconds` and `points` per check, in the order asked for. One request may name `api.max_series_checks` checks (default 100); a check that does not exist is left out. |
 
 `GET /api/v1/targets` lists `label`, `note` (the reason of the latest lost request) and `certExpires` per check.
 Errors name the key and the next step, for example "Use a port from 1 to 65535."

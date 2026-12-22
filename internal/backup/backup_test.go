@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -71,6 +72,27 @@ func TestACopyHoldsTheDatabaseAndTheKeyFile(t *testing.T) {
 	}
 	if entries, _ := os.ReadDir(filepath.Join(dir, "backups")); len(entries) != 1 {
 		t.Errorf("the folder holds %d entries, want only the finished copy", len(entries))
+	}
+}
+
+func TestOnlyTheOwnerCanReadACopy(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows keeps the rights of a file in a list this test does not read.")
+	}
+	data, st := dataFolder(t)
+	dir, err := Create(context.Background(), st, values(t, data, nil), day)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The database holds the sealed addresses of the channels and the password hashes.
+	for _, name := range []string{DatabaseName, "secret.key"} {
+		info, err := os.Stat(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := info.Mode().Perm(); got != 0o600 {
+			t.Errorf("%s has the rights %o, want 600", name, got)
+		}
 	}
 }
 

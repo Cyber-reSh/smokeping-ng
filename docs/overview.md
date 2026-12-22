@@ -7,6 +7,9 @@ the folders, then the hosts that answer cleanly and those without data. Every ti
 loss and a small graph of the chosen range. A folder page shows its subfolders first, then its hosts, the worst on
 top.
 
+The small graphs load for the tiles on and near the screen, all of them in one request, and follow each refresh of
+the list. A tile further down loads its graph when it is scrolled into view.
+
 ## The states
 
 | State | Mark | Meaning |
