@@ -29,6 +29,16 @@ func splitStrict(value string) ([]string, *ruleError) {
 	return parts, nil
 }
 
+// ruleHeaderValue keeps a value that becomes an HTTP header on one line of printable characters.
+func ruleHeaderValue(value string) *ruleError {
+	for _, r := range value {
+		if r < 0x20 || r == 0x7f {
+			return &ruleError{"the value contains a line break or a control character.", "Write the whole value on one line."}
+		}
+	}
+	return nil
+}
+
 func ruleListen(value string) *ruleError {
 	_, port, err := net.SplitHostPort(value)
 	if err != nil {

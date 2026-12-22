@@ -104,6 +104,10 @@ The web interface and `GET /api/v1/health` warn before it gets that far. The war
 A warning also appears when finished rounds cannot be saved, for example because the disk is full. The rounds wait in
 memory, up to `store.write_queue_rounds`, and are saved as soon as the database takes them.
 
+A warning that lasts `health.notify_after_minutes` (default 5) also goes to the notification channels, see
+[notifications.md](notifications.md#problems-of-the-server-itself). A failed copy of the database counts as well, see
+[backup.md](backup.md).
+
 For a monitor, `GET /healthz` answers without a sign-in: `{"status":"ok"}`, or `{"status":"degraded"}` while one of these
 warnings is active. The status code stays 200 in both cases, so that a proxy keeps showing the interface that explains the
 problem; it is 503 when the database does not answer at all.
@@ -188,6 +192,13 @@ trusted all private networks by default.
 
 `server.read_timeout_seconds`, `server.write_timeout_seconds` and `server.idle_timeout_seconds` limit how long a slow
 or idle client keeps a connection.
+
+Every answer carries headers that protect the interface in the browser: `Content-Security-Policy` (setting
+`server.content_security_policy`; scripts, styles and data only from the server itself), `X-Frame-Options`
+(`server.frame_options`, default `DENY`), `Referrer-Policy` (`server.referrer_policy`, default `same-origin`) and
+`X-Content-Type-Options: nosniff`. A proxy that sets the same headers can stay as it is; empty a setting to leave its
+header to the proxy alone. `Strict-Transport-Security` belongs to the proxy, because only it knows whether the site
+is reached over HTTPS.
 
 The server compresses answers from `server.compress_min_bytes` (default 1400) on with gzip. Set it to 0 when a proxy in
 front compresses already. Browsers keep the scripts, styles and fonts of the interface for `server.asset_cache_days`

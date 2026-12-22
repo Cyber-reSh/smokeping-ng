@@ -72,20 +72,56 @@ describe('measuring notice', () => {
     routes(signedIn({ checks: 3, maxParallel: 100, late: 2, skipping: 0, utilization: 0.4, problems: ['2 of 3 checks started late. Raise check.max_parallel.'] }))
     render(<App />)
     expect(await screen.findByText(/2 of 3 checks started late/)).toBeTruthy()
-    expect(screen.getByText('Measuring falls behind.')).toBeTruthy()
+    expect(screen.getByText('The server reports a problem.')).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Open settings' }).getAttribute('href')).toBe('/settings')
   })
   it('shows nothing while measuring keeps up', async () => {
     routes(signedIn({ checks: 3, maxParallel: 100, late: 0, skipping: 0, utilization: 0.1, problems: [] }))
     render(<App />)
     await screen.findByText('Nothing is monitored yet.')
-    expect(screen.queryByText('Measuring falls behind.')).toBeNull()
+    expect(screen.queryByText('The server reports a problem.')).toBeNull()
   })
   it('keeps working when the health request fails', async () => {
     const r = signedIn({})
     routes({ ...r, 'GET /api/v1/health': json(500, { error: { code: 'x', message: 'broken', hint: '' } }) })
     render(<App />)
     expect(await screen.findByText('Nothing is monitored yet.')).toBeTruthy()
+  })
+})
+
+describe('notice of an old display', () => {
+  const signedIn = {
+    'GET /api/v1/status': json(200, { setupRequired: false, version: '1', language: 'en' }),
+    'GET /api/v1/session': json(200, { user: { id: 1, name: 'admin', role: 'admin' } }),
+    'GET /api/v1/targets': json(200, { targets: [], checks: [] }),
+    'GET /api/v1/settings': json(200, { settings: [], problems: [] }),
+    'GET /api/v1/health': json(200, { health: { problems: [] } }),
+  }
+  it('says in the page since when it shows an old state while the server does not answer, and recovers', async () => {
+    const fetching = routes(signedIn)
+    render(<App />)
+    await screen.findByText('Nothing is monitored yet.')
+    expect(screen.queryByRole('alert')).toBeNull()
+
+    fetching.mockRejectedValue(new TypeError('Failed to fetch'))
+    window.dispatchEvent(new Event('offline'))
+    const notice = await screen.findByRole('alert')
+    expect(notice.textContent).toContain('Smokeping-ng cannot be reached.')
+    expect(notice.textContent).toMatch(/This page shows the state of \d/)
+    // The notice stands in the content, which a phone shows, and the list is still there.
+    expect(document.getElementById('main')!.contains(notice)).toBe(true)
+    expect(document.getElementById('sidebar')!.contains(notice)).toBe(false)
+    expect(screen.getByText('Nothing is monitored yet.')).toBeTruthy()
+
+    routes(signedIn)
+    fireEvent.click(within(notice).getByRole('button', { name: 'Try now' }))
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+  })
+  it('names the problems of the server without calling each one a measuring problem', async () => {
+    routes({ ...signedIn, 'GET /api/v1/health': json(200, { health: { problems: ['The copy of the database failed: the disk is full.'] } }) })
+    render(<App />)
+    const text = await screen.findByText(/The copy of the database failed/)
+    expect(text.closest('[role=status]')!.textContent).toContain('The server reports a problem.')
   })
 })
 

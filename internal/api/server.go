@@ -186,7 +186,27 @@ func NewServer(d Deps) http.Handler {
 	mux.HandleFunc("/setup", s.index)
 	mux.HandleFunc("/", s.index)
 
-	return s.compress(s.recoverPanics(s.setupGate(s.requireJSON(mux))))
+	return s.protect(s.compress(s.recoverPanics(s.setupGate(s.requireJSON(mux)))))
+}
+
+// protect adds the headers that tell a browser what a page of Smokeping-ng may load and who may embed it. The
+// values come from the settings server.content_security_policy, server.frame_options and server.referrer_policy;
+// an empty one leaves its header out, for a proxy that sets it.
+func (s *server) protect(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		v, h := s.Settings.Current(), w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		for header, key := range map[string]string{
+			"Content-Security-Policy": "server.content_security_policy",
+			"X-Frame-Options":         "server.frame_options",
+			"Referrer-Policy":         "server.referrer_policy",
+		} {
+			if value := v.String(key); value != "" {
+				h.Set(header, value)
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func (s *server) recoverPanics(next http.Handler) http.Handler {

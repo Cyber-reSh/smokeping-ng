@@ -73,6 +73,20 @@ func baseRegistry() []Setting {
 			Help: "Answers from this size in bytes on are compressed with gzip for browsers that support it, which makes the interface load faster over slow connections. 0 switches the compression off, for example when a proxy in front compresses already.",
 		},
 		{
+			Key: "server.content_security_policy", Kind: KindString, AllowEmpty: true, rule: ruleHeaderValue,
+			Default: "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+			Help:    "The header Content-Security-Policy of every answer. It tells the browser to load scripts, styles and data only from this server, so that foreign code cannot run in the interface. Empty sends no such header, for a proxy that sets its own.",
+		},
+		{
+			Key: "server.frame_options", Default: "DENY", Kind: KindString, AllowEmpty: true, Options: []string{"DENY", "SAMEORIGIN"},
+			Help: "The header X-Frame-Options: DENY keeps other sites from showing the interface inside a frame, SAMEORIGIN allows it for pages of this address. To embed it elsewhere, empty this setting and change frame-ancestors in server.content_security_policy.",
+		},
+		{
+			Key: "server.referrer_policy", Default: "same-origin", Kind: KindString, AllowEmpty: true,
+			Options: []string{"no-referrer", "same-origin", "strict-origin", "strict-origin-when-cross-origin", "origin", "origin-when-cross-origin", "no-referrer-when-downgrade"},
+			Help:    "The header Referrer-Policy: how much of the address of a page the browser tells another site when a link leads there. same-origin tells other sites nothing. Empty sends no such header.",
+		},
+		{
 			Key: "server.asset_cache_days", Default: "365", Kind: KindInt, Unit: "d", Min: bound(0), Max: bound(365),
 			Help: "Days a browser keeps the scripts, styles and fonts of the interface without asking again. Their names change with every version, so an update shows at once. 0 makes browsers ask every time.",
 		},
@@ -107,6 +121,10 @@ func baseRegistry() []Setting {
 		{
 			Key: "health.utilization_warning_percent", Default: "80", Kind: KindInt, Min: bound(10), Max: bound(100),
 			Help: "Warn when this share of the measuring slots (check.max_parallel) is in use on average, before rounds start late.",
+		},
+		{
+			Key: "health.notify_after_minutes", Default: "5", Kind: KindInt, Unit: "min", Min: bound(0), Max: bound(1440),
+			Help: "A problem of the server itself, for example that rounds cannot be saved or start late, is sent to the notification channels when it lasts this many minutes. Its end is announced after the server was well for as long. 0 sends nothing; the interface and /healthz still show the problem.",
 		},
 		{
 			Key: "status.recent_rounds", Default: "3", Kind: KindInt, Min: bound(1), Max: bound(60),
@@ -498,7 +516,39 @@ func baseRegistry() []Setting {
 		},
 		{
 			Key: "notify.queue_size", Restart: true, Default: "1000", Kind: KindInt, Min: bound(10), Max: bound(100000),
-			Help: "How many notifications may wait for delivery. When more arrive, the newest are dropped and the log says so.",
+			Help: "How many alarms may wait to be collected and announced. When more arrive, the newest are dropped and the log says so.",
+		},
+		{
+			Key: "notify.waiting_retry_seconds", Default: "60", Kind: KindInt, Unit: "s", Min: bound(5), Max: bound(3600),
+			Help: "A notification that did not reach its channel waits in the database and is tried again after this many seconds. Every further failure doubles the wait, up to notify.waiting_retry_max_seconds.",
+		},
+		{
+			Key: "notify.waiting_retry_max_seconds", Default: "900", Kind: KindInt, Unit: "s", Min: bound(5), Max: bound(86400),
+			Help: "The longest wait between two attempts to deliver a waiting notification.",
+		},
+		{
+			Key: "notify.waiting_keep_hours", Default: "24", Kind: KindInt, Unit: "h", Min: bound(1), Max: bound(720),
+			Help: "How long a notification is tried again while its channel cannot be reached. After that it is given up, and the channel shows a note.",
+		},
+		{
+			Key: "notify.waiting_check_seconds", Default: "30", Kind: KindInt, Unit: "s", Min: bound(1), Max: bound(3600),
+			Help: "How often the server looks whether waiting notifications are due for another attempt.",
+		},
+		{
+			Key: "backup.dir", Default: "backups", Kind: KindString,
+			Help: "The folder for the copies of the database and the key file. A relative path lies in the data folder. A copy in the data folder protects against a damaged database and a mistake; copy the folder to another machine as well, so that a lost disk does not take both.",
+		},
+		{
+			Key: "backup.interval_hours", Default: "24", Kind: KindInt, Unit: "h", Min: bound(0), Max: bound(8760),
+			Help: "The server makes a copy of the database and the key file whenever the newest copy is older than this many hours. 0 makes none; the command spng backup still makes one on demand.",
+		},
+		{
+			Key: "backup.keep", Default: "7", Kind: KindInt, Min: bound(1), Max: bound(1000),
+			Help: "How many copies are kept. Older ones are removed after every new copy. Each copy needs about as much space as the database.",
+		},
+		{
+			Key: "backup.retry_minutes", Default: "60", Kind: KindInt, Unit: "min", Min: bound(1), Max: bound(1440),
+			Help: "How long the server waits after a failed copy before it tries again.",
 		},
 		{
 			Key: "security.key_file", Restart: true, Startup: true, Default: "secret.key", Kind: KindString,

@@ -62,7 +62,7 @@ func (s *Scheduler) Health() Health {
 		stats[id] = *st
 	}
 	parallel := cap(s.sem)
-	vals, writeProblem := s.vals, s.writeProblem
+	vals, writeProblem, others := s.vals, s.writeProblem, s.others
 	s.mu.Unlock()
 	if parallel == 0 {
 		parallel = vals.Int("check.max_parallel")
@@ -71,7 +71,18 @@ func (s *Scheduler) Health() Health {
 	if writeProblem != "" {
 		h.Problems = append([]string{"Finished rounds cannot be saved: " + strings.TrimSuffix(writeProblem, ".") + ". They wait in memory and are saved as soon as the database takes them; a restart loses them. Check the disk space of the data folder and whether another program holds the database."}, h.Problems...)
 	}
+	for _, problems := range others {
+		h.Problems = append(h.Problems, problems()...)
+	}
 	return h
+}
+
+// AddProblems adds a part of the server whose problems count for the health as well, for example the copies of
+// the database. The function returns readable descriptions with the next step, or nothing when all is well.
+func (s *Scheduler) AddProblems(problems func() []string) {
+	s.mu.Lock()
+	s.others = append(s.others, problems)
+	s.mu.Unlock()
 }
 
 // assess judges the remembered state. It has no side effects, so tests can feed it any numbers.

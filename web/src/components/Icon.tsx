@@ -38,6 +38,7 @@ const PATHS = {
   'eye-off': <><path d="M6.6 3.7A6.4 6.4 0 0 1 8 3.5C12.1 3.5 14.5 8 14.5 8a11 11 0 0 1-1.7 2.2M4.1 4.9C2.4 6.1 1.5 8 1.5 8s2.4 4.5 6.5 4.5c1.1 0 2.1-.3 2.9-.8" /><path d="M2 2l12 12" /></>,
   lock: <><rect x="3" y="7" width="10" height="7" rx="1.5" /><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2M8 10v1.5" /></>,
   alert: <><path d="M8 2 14.5 13.5h-13z" /><path d="M8 6.5v3M8 11.5h.01" /></>,
+  clock: <><circle cx="8" cy="8" r="5.75" /><path d="M8 4.75V8l2.25 1.5" /></>,
 }
 
 export type IconName = keyof typeof PATHS
