@@ -99,8 +99,20 @@ export const OVERVIEW_PROBLEMS_MAX = 20
 /** How many hosts with problems a folder card names before it only counts the rest. */
 export const FOLDER_CARD_PROBLEM_NAMES = 2
 
+/** How long after the start page stands the other pages are fetched in the background, in milliseconds. */
+export const PAGE_PRELOAD_DELAY_MS = 2000
+
 /** How many points the small graph on the card of a check asks for. */
 export const CARD_GRAPH_POINTS = 120
+
+/** How many small graphs one request asks for; the server allows api.max_series_checks. More cards ask in several requests. */
+export const CARD_SERIES_PER_REQUEST = 50
+
+/** How long the cards that ask for their graph are collected before the request leaves, in milliseconds. */
+export const CARD_SERIES_COLLECT_MS = 10
+
+/** How far outside the screen a card already loads its graph, as a CSS margin. */
+export const CARD_NEAR_SCREEN_MARGIN = '200px'
 
 /** The kinds of check a host can have, in the order of the form. The words go through t(). */
 export const CHECK_KINDS: Array<{ id: string; label: string }> = [

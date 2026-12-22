@@ -1,6 +1,6 @@
 // Canvas drawing of the comparison: one median line per host in its own color on shared axes.
-import { compareAxis, smokeOf, valuesAt, type CompareSeries } from './compare'
-import { MARGIN, paintAxes, type Palette } from './draw'
+import { compareAxis, smokeOf, type CompareSeries } from './compare'
+import { MARGIN, paintAxes, type Palette, type Plot } from './draw'
 import { buildGeometry, yScale } from './math'
 
 export interface CompareDrawOptions {
@@ -11,10 +11,6 @@ export interface CompareDrawOptions {
   to: number
   palette: Palette
   logScale?: boolean
-  /** Time (ms) of the round under the pointer, or null. */
-  hoverMs: number | null
-  /** Pixel range of an ongoing drag selection. */
-  selection?: [number, number]
   /** Draws the smoke around the line when only one line is shown. */
   smoke?: boolean
 }
@@ -22,7 +18,8 @@ export interface CompareDrawOptions {
 /** Height in pixels of the lane at the bottom of the plot in which every host marks its rounds with lost packets. */
 const LANE = 3
 
-export function drawCompare(ctx: CanvasRenderingContext2D, series: CompareSeries[], o: CompareDrawOptions): void {
+/** Paints the comparison and says where its plot lies; null when the canvas is too small for one. */
+export function drawCompare(ctx: CanvasRenderingContext2D, series: CompareSeries[], o: CompareDrawOptions): Plot | null {
   const pal = o.palette
   ctx.setTransform(o.dpr, 0, 0, o.dpr, 0, 0)
   ctx.clearRect(0, 0, o.width, o.height)
@@ -31,7 +28,7 @@ export function drawCompare(ctx: CanvasRenderingContext2D, series: CompareSeries
 
   const plotW = o.width - MARGIN.left - MARGIN.right
   const plotH = o.height - MARGIN.top - MARGIN.bottom
-  if (plotW <= 10 || plotH <= 10) return
+  if (plotW <= 10 || plotH <= 10) return null
   const axis = compareAxis(series, !!o.logScale, o.smoke)
   const withSmoke = smokeOf(series, o.smoke)
   const view = { width: plotW, height: plotH, from: o.from, to: o.to, yMax: axis.max, yMin: axis.min }
@@ -117,32 +114,6 @@ export function drawCompare(ctx: CanvasRenderingContext2D, series: CompareSeries
     }
   })
 
-  if (o.hoverMs !== null) {
-    const x = ((o.hoverMs - o.from) / span) * plotW
-    ctx.strokeStyle = pal.hover
-    ctx.lineWidth = 1
-    ctx.beginPath()
-    ctx.moveTo(x, 0)
-    ctx.lineTo(x, plotH)
-    ctx.stroke()
-    const visible = series.filter((s) => s.visible)
-    valuesAt(visible, o.hoverMs).forEach((v, i) => {
-      const median = v.point?.median
-      if (median === null || median === undefined) return
-      ctx.fillStyle = (visible[i] as CompareSeries).color
-      ctx.strokeStyle = pal.background
-      ctx.lineWidth = 2
-      ctx.beginPath()
-      ctx.arc(x, yOf(median), 4, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.stroke()
-    })
-  }
   ctx.restore()
-
-  if (o.selection) {
-    const [a, b] = o.selection
-    ctx.fillStyle = pal.selection
-    ctx.fillRect(Math.min(a, b), MARGIN.top, Math.abs(b - a), plotH)
-  }
+  return { left: MARGIN.left, top: MARGIN.top, width: plotW, height: plotH, from: o.from, to: o.to, yOf, palette: pal }
 }

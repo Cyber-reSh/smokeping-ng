@@ -33,7 +33,7 @@ export function renderImage(points: Point[], o: Omit<DrawOptions, 'width' | 'hei
   const ctx = out.getContext('2d')
   if (!gctx || !ctx) return out
 
-  draw(gctx, points, { ...o, width: WIDTH, height: GRAPH_HEIGHT, dpr: SCALE, hoverIndex: -1 })
+  draw(gctx, points, { ...o, width: WIDTH, height: GRAPH_HEIGHT, dpr: SCALE })
 
   ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0)
   ctx.fillStyle = o.palette.background
@@ -89,7 +89,7 @@ export function renderCompareImage(series: CompareSeries[], o: Omit<CompareDrawO
   const ctx = out.getContext('2d')
   if (!gctx || !ctx) return out
 
-  drawCompare(gctx, series, { ...o, width: WIDTH, height: GRAPH_HEIGHT, dpr: SCALE, hoverMs: null })
+  drawCompare(gctx, series, { ...o, width: WIDTH, height: GRAPH_HEIGHT, dpr: SCALE })
 
   ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0)
   ctx.fillStyle = o.palette.background

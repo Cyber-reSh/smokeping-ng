@@ -600,6 +600,94 @@ func parseTimeParam(name, value string, def, now time.Time) (time.Time, error) {
 	return t, nil
 }
 
+// seriesRange reads the range and the number of points of a graph request: from, to and max_points, with the
+// settings as the values of a request that names none.
+func (s *server) seriesRange(r *http.Request, vals config.Values) (from, to time.Time, maxPoints int, err error) {
+	now := s.Now().UTC()
+	q := r.URL.Query()
+	if to, err = parseTimeParam("to", q.Get("to"), now, now); err != nil {
+		return from, to, 0, err
+	}
+	if from, err = parseTimeParam("from", q.Get("from"), to.Add(-vals.Duration("graph.default_range_hours")), now); err != nil {
+		return from, to, 0, err
+	}
+	if !from.Before(to) {
+		return from, to, 0, apperr.New("invalid_range", "The start of the range (from) must lie before its end (to).", "Swap the two values or choose a longer range.")
+	}
+	maxPoints = vals.Int("graph.default_points")
+	if v := q.Get("max_points"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 {
+			return from, to, 0, apperr.New("invalid_max_points", fmt.Sprintf("The value %q for max_points is not a positive whole number.", v), "Pass a number such as 800.")
+		}
+		maxPoints = n
+	}
+	if limit := vals.Int("api.max_series_points"); maxPoints > limit {
+		maxPoints = limit
+	}
+	return from, to, maxPoints, nil
+}
+
+// seriesMany answers the graphs of several checks in one request, for a page that shows many small graphs. A
+// check that does not exist is left out, so one that was deleted a moment ago does not cost the other graphs.
+func (s *server) seriesMany(w http.ResponseWriter, r *http.Request, _ auth.User) {
+	vals := s.Settings.Current()
+	raw := strings.TrimSpace(r.URL.Query().Get("checks"))
+	if raw == "" {
+		writeError(w, r, apperr.New("checks_missing", "The request names no checks.", "Pass the numbers of the checks separated by commas, for example checks=4,7,9."))
+		return
+	}
+	var ids []int64
+	seen := map[int64]bool{}
+	for _, part := range strings.Split(raw, ",") {
+		part = strings.TrimSpace(part)
+		id, err := strconv.ParseInt(part, 10, 64)
+		if err != nil || id < 1 {
+			writeError(w, r, apperr.New("invalid_checks_list", fmt.Sprintf("The value %q in checks is not the number of a check.", part), "Pass the numbers of the checks separated by commas, for example checks=4,7,9."))
+			return
+		}
+		if !seen[id] {
+			seen[id] = true
+			ids = append(ids, id)
+		}
+	}
+	if limit := vals.Int("api.max_series_checks"); len(ids) > limit {
+		writeError(w, r, apperr.New("too_many_series",
+			fmt.Sprintf("The request names %d checks; one request may name %d (setting api.max_series_checks).", len(ids), limit),
+			"Ask for the checks in several requests, or raise the setting api.max_series_checks."))
+		return
+	}
+	from, to, maxPoints, err := s.seriesRange(r, vals)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	checks, err := s.Store.ListChecks(r.Context())
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	targetOf := make(map[int64]int64, len(checks))
+	for _, c := range checks {
+		targetOf[c.ID] = c.TargetID
+	}
+	list := make([]map[string]any, 0, len(ids))
+	for _, id := range ids {
+		target, ok := targetOf[id]
+		if !ok {
+			continue
+		}
+		series, err := s.Store.Series(r.Context(), id, from, to, maxPoints)
+		if err != nil {
+			writeError(w, r, err)
+			return
+		}
+		roundPoints(series.Points)
+		list = append(list, map[string]any{"checkId": id, "targetId": target, "bucketSeconds": series.BucketSeconds, "points": series.Points})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"from": from, "to": to, "series": list})
+}
+
 func (s *server) series(w http.ResponseWriter, r *http.Request, _ auth.User) {
 	id, err := parseID(r)
 	if err != nil {
@@ -648,34 +736,10 @@ func (s *server) series(w http.ResponseWriter, r *http.Request, _ auth.User) {
 	}
 
 	vals := s.Settings.Current()
-	now := s.Now().UTC()
-	q := r.URL.Query()
-	to, err := parseTimeParam("to", q.Get("to"), now, now)
+	from, to, maxPoints, err := s.seriesRange(r, vals)
 	if err != nil {
 		writeError(w, r, err)
 		return
-	}
-	from, err := parseTimeParam("from", q.Get("from"), to.Add(-vals.Duration("graph.default_range_hours")), now)
-	if err != nil {
-		writeError(w, r, err)
-		return
-	}
-	if !from.Before(to) {
-		writeError(w, r, apperr.New("invalid_range", "The start of the range (from) must lie before its end (to).", "Swap the two values or choose a longer range."))
-		return
-	}
-	limit := vals.Int("api.max_series_points")
-	maxPoints := vals.Int("graph.default_points")
-	if v := q.Get("max_points"); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil || n < 1 {
-			writeError(w, r, apperr.New("invalid_max_points", fmt.Sprintf("The value %q for max_points is not a positive whole number.", v), "Pass a number such as 800."))
-			return
-		}
-		maxPoints = n
-	}
-	if maxPoints > limit {
-		maxPoints = limit
 	}
 
 	series, err := s.Store.Series(r.Context(), chosen.ID, from, to, maxPoints)

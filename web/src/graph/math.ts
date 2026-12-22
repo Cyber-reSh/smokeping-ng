@@ -197,7 +197,9 @@ export function yMaxFor(points: Point[]): number {
 
 /**
  * Turns points into pixel geometry. A run ends where the median is missing (all packets lost) or where
- * two points lie more than 1.5 steps apart. Fully lost rounds become outage columns.
+ * two points lie more than 1.5 steps apart. Fully lost rounds become outage columns: each reaches half way to
+ * its neighbouring rounds and at most half a step, so a column covers its own round also where the rounds lie
+ * closer together than the step the graph is told (the step of a check can be raised later).
  */
 export function buildGeometry(points: Point[], view: View, stepMs: number): Geometry {
   const bandCount = bandCountFor(points)
@@ -223,14 +225,19 @@ export function buildGeometry(points: Point[], view: View, stepMs: number): Geom
     index: [],
   })
 
+  const times = points.map((p) => Date.parse(p.at))
+  // Half the distance to the neighbouring round, at most half a step; without a neighbour half a step.
+  const reach = (t: number, other: number | undefined) =>
+    Math.min(stepMs, other !== undefined && Number.isFinite(other) && other !== t ? Math.abs(other - t) : stepMs) / 2
+
   points.forEach((p, i) => {
-    const t = Date.parse(p.at)
+    const t = times[i] as number
     if (!Number.isFinite(t) || t < view.from || t > view.to) return
     if (p.median === null || p.ranks.length === 0) {
       flush()
       outages.push({
-        x0: Math.max(0, xOf(t - stepMs / 2)),
-        x1: Math.min(view.width, xOf(t + stepMs / 2)),
+        x0: Math.max(0, xOf(t - reach(t, times[i - 1]))),
+        x1: Math.min(view.width, xOf(t + reach(t, times[i + 1]))),
       })
       lastTime = t
       return

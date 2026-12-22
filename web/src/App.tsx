@@ -16,22 +16,27 @@ import { MeasuringNotice } from './components/MeasuringNotice'
 import { StaleNotice } from './components/StaleNotice'
 import { Overview } from './pages/Overview'
 import { StateLegend, Tree } from './components/Tree'
-import { FALLBACK_LOSS_STEPS, FALLBACK_OVERVIEW_HOURS, FALLBACK_STEP_SECONDS, TARGETS_REFRESH_SECONDS, THEME_KEY } from './defaults'
+import { FALLBACK_LOSS_STEPS, FALLBACK_OVERVIEW_HOURS, FALLBACK_STEP_SECONDS, PAGE_PRELOAD_DELAY_MS, TARGETS_REFRESH_SECONDS, THEME_KEY } from './defaults'
 import { parseLossSteps } from './graph/math'
 import { setLanguage, t, tn } from './i18n'
-import { Alerts } from './pages/Alerts'
+import { lazyPage } from './lazy'
 import { Login, Setup } from './pages/Auth'
-import { Compare } from './pages/Compare'
-import { Import } from './pages/Import'
-import { ImportMeasurements } from './pages/ImportMeasurements'
-import { Satellites } from './pages/Satellites'
-import { Trash } from './pages/Trash'
-import { Account } from './pages/Account'
-import { Settings } from './pages/Settings'
 import { TargetDetail } from './pages/TargetDetail'
 import { refreshEvery } from './refresh'
 import { linkClick, navigate, usePath } from './router'
 import { AppContext, targetByKey } from './state'
+
+// The start page and the page of a host arrive with the first load. The other pages arrive when they are opened,
+// or a moment after the start while the browser has nothing else to do.
+const Alerts = lazyPage('Alarms', () => import('./pages/Alerts').then((m) => m.Alerts))
+const Compare = lazyPage('Compare hosts', () => import('./pages/Compare').then((m) => m.Compare))
+const Import = lazyPage('Import hosts', () => import('./pages/Import').then((m) => m.Import))
+const ImportMeasurements = lazyPage('Import SmokePing measurements', () => import('./pages/ImportMeasurements').then((m) => m.ImportMeasurements))
+const Satellites = lazyPage('Satellites', () => import('./pages/Satellites').then((m) => m.Satellites))
+const Trash = lazyPage('Trash', () => import('./pages/Trash').then((m) => m.Trash))
+const Account = lazyPage('Account', () => import('./pages/Account').then((m) => m.Account))
+const Settings = lazyPage('Settings', () => import('./pages/Settings').then((m) => m.Settings))
+const LATER_PAGES = [Alerts, Compare, Satellites, Settings, Account, Trash, Import, ImportMeasurements]
 
 type Phase = 'loading' | 'setup' | 'login' | 'ready' | 'down'
 
@@ -201,6 +206,13 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
     document.addEventListener('keydown', key)
     return () => document.removeEventListener('keydown', key)
   }, [])
+
+  // Once the start page stands, the other pages are fetched, so opening one shows it at once.
+  useEffect(() => {
+    if (!loaded) return
+    const timer = setTimeout(() => LATER_PAGES.forEach((p) => void p.preload()), PAGE_PRELOAD_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [loaded])
 
   // The page was called Paths, then Agents & paths, now Satellites; old bookmarks and links keep working.
   useEffect(() => { if (path === '/paths' || path === '/agents') navigate('/satellites', true) }, [path])

@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'preact/hooks'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { smokeOf, snapTime, valuesAt, type CompareSeries } from '../graph/compare'
-import { MARGIN, readPalette } from '../graph/draw'
+import { MARGIN, readPalette, type Plot } from '../graph/draw'
 import { drawCompare } from '../graph/drawCompare'
 import { downloadCanvas, renderCompareImage } from '../graph/export'
 import { fmtLoss, fmtMs, imageFileName } from '../graph/legend'
@@ -46,17 +46,27 @@ export function CompareGraph({ series, from, to, logScale, rangeText, onToggle, 
       setHoverMs(snapTime(series, ms))
     },
   })
-  const { wrap, canvas, size, theme, drag, xOf } = gc
+  const { wrap, canvas, layer, size, theme, drag, xOf } = gc
+  const plot = useRef<Plot | null>(null)
 
+  // The graph is painted when its data, range or size change. The pointer only moves the layer above it.
   useEffect(() => {
     const c = canvas.current
     const ctx = c?.getContext('2d')
     if (!c || !ctx) return
-    const dpr = window.devicePixelRatio || 1
-    c.width = Math.round(size.w * dpr)
-    c.height = Math.round(size.h * dpr)
-    drawCompare(ctx, series, { width: size.w, height: size.h, dpr, from, to, palette: readPalette(c), logScale, hoverMs, selection: drag ?? undefined, smoke })
-  }, [series, from, to, size, hoverMs, drag, theme, logScale, smoke])
+    plot.current = drawCompare(ctx, series, { width: size.w, height: size.h, dpr: gc.fit(c), from, to, palette: readPalette(c), logScale, smoke })
+  }, [series, from, to, size, theme, logScale, smoke])
+
+  useEffect(() => {
+    const p = plot.current
+    if (hoverMs === null || !p) return gc.paintLayer(p, null)
+    const shown = series.filter((s) => s.visible)
+    const dots = valuesAt(shown, hoverMs).flatMap((v, i) => {
+      const median = v.point?.median
+      return median === null || median === undefined ? [] : [{ value: median, color: (shown[i] as CompareSeries).color, radius: 4, ring: p.palette.background }]
+    })
+    gc.paintLayer(p, { ms: hoverMs, dots })
+  }, [series, from, to, size, theme, logScale, smoke, hoverMs, drag])
 
   const stats = useMemo(() => series.map((s) => computeStats(s.points)), [series])
   const visible = series.filter((s) => s.visible)
@@ -98,6 +108,7 @@ export function CompareGraph({ series, from, to, logScale, rangeText, onToggle, 
           style={{ width: `${size.w}px`, height: `${size.h}px`, touchAction: 'pan-y' }}
           {...gc.handlers}
         />
+        <canvas ref={layer} aria-hidden="true" class="pointer-events-none absolute left-0 top-0" style={{ width: `${size.w}px`, height: `${size.h}px` }} />
         {nothing && <p class="pointer-events-none absolute inset-0 grid place-items-center p-4 text-center text-muted-foreground">{t('No measurements in this range yet. The first values appear after one measuring round.')}</p>}
         {hoverMs !== null && hovered.length > 0 && (
           <div class="pointer-events-none absolute top-4 z-10 flex w-60 flex-col gap-0.5 rounded-lg border bg-popover px-3 py-2 text-xs shadow-lg num" style={{ left: `${Math.min(xOf(hoverMs) + 12, size.w - 250)}px` }}>

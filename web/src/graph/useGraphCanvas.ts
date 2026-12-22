@@ -2,7 +2,7 @@
 // Ctrl+wheel zoom. The pages decide what the pointer position means (which point or time is under it).
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { PAN_KEY_SHARE, ZOOM_FACTOR, ZOOM_WHEEL_FACTOR } from '../defaults'
-import { MARGIN } from './draw'
+import { drawLayer, MARGIN, type Marker, type Plot } from './draw'
 
 export interface CanvasOptions {
   from: number
@@ -23,6 +23,8 @@ const MIN_WIDTH = 160
 export function useGraphCanvas(o: CanvasOptions) {
   const wrap = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
+  // The layer above the graph: the marker under the pointer and the range being dragged.
+  const layer = useRef<HTMLCanvasElement>(null)
   const [size, setSize] = useState({ w: 800, h: 300 })
   const [drag, setDrag] = useState<[number, number] | null>(null)
   const [theme, setTheme] = useState(0)
@@ -99,5 +101,20 @@ export function useGraphCanvas(o: CanvasOptions) {
       else if (e.key === '0' || e.key === 'Home') act(o.onReset)
     },
   }
-  return { wrap, canvas, size, theme, drag, plotW, xOf, handlers }
+  /** Gives the canvas the size of the graph in device pixels; a canvas that already has it keeps its picture. */
+  const fit = (c: HTMLCanvasElement): number => {
+    const dpr = window.devicePixelRatio || 1
+    const w = Math.round(size.w * dpr), h = Math.round(size.h * dpr)
+    if (c.width !== w) c.width = w
+    if (c.height !== h) c.height = h
+    return dpr
+  }
+  /** Paints the marker and the dragged range above the graph that `plot` describes. */
+  const paintLayer = (plot: Plot | null, marker: Marker | null) => {
+    const c = layer.current
+    const ctx = c?.getContext('2d')
+    if (!c || !ctx) return
+    drawLayer(ctx, plot, { width: size.w, height: size.h, dpr: fit(c), marker, selection: drag })
+  }
+  return { wrap, canvas, layer, size, theme, drag, plotW, xOf, handlers, fit, paintLayer }
 }

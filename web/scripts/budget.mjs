@@ -5,7 +5,8 @@ import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 
 const DEFAULT_CSS_KB = 35
-const DEFAULT_JS_KB = 82
+// The JavaScript index.html loads: the start page and the page of a host. The other pages load when opened.
+const DEFAULT_JS_KB = 70
 
 function limit(name, fallback) {
   const raw = process.env[name]

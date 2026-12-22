@@ -318,6 +318,19 @@ paths:
       responses:
         "2XX": {description: Done}
         default: {$ref: "#/components/responses/Error"}
+  /api/v1/series:
+    get:
+      operationId: seriesMany
+      tags: [Measurements]
+      summary: "The data of the graphs of several checks in one answer"
+      parameters:
+        - {name: checks, in: query, required: true, description: "Numbers of the checks, separated by commas; at most api.max_series_checks", schema: {type: string}}
+        - {name: from, in: query, schema: {type: string}}
+        - {name: to, in: query, schema: {type: string}}
+        - {name: max_points, in: query, description: "Points per check", schema: {type: integer}}
+      responses:
+        "2XX": {description: "from, to and series: one entry per check that exists, in the order asked for, with checkId, targetId, bucketSeconds and points"}
+        default: {$ref: "#/components/responses/Error"}
   /api/v1/checks/{id}/stages:
     get:
       operationId: checkStages

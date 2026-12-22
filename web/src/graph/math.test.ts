@@ -124,6 +124,30 @@ describe('buildGeometry', () => {
     expect(o.x1).toBeGreaterThan((300 / 600) * view.width)
   })
 
+  it('keeps an outage column between its neighbouring rounds when the step of the check was raised later', () => {
+    // Measured every 30 s; the check now runs every 300 s, which is the step the graph is told.
+    const pts = [pt(0, ranks20), pt(30, ranks20), pt(60, [], 1), pt(90, ranks20), pt(120, ranks20)]
+    const g = buildGeometry(pts, view, 300_000)
+    const x = (seconds: number) => (seconds / ((view.to - view.from) / 1000)) * view.width
+    expect(g.outages).toHaveLength(1)
+    expect(g.outages[0]!.x0).toBeCloseTo(x(45), 5)
+    expect(g.outages[0]!.x1).toBeCloseTo(x(75), 5)
+  })
+
+  it('joins the columns of rounds lost in a row', () => {
+    const pts = [pt(0, ranks20), pt(30, [], 1), pt(60, [], 1), pt(90, ranks20)]
+    const g = buildGeometry(pts, view, 300_000)
+    const x = (seconds: number) => (seconds / ((view.to - view.from) / 1000)) * view.width
+    expect(g.outages.map((o) => [o.x0, o.x1])).toEqual([[x(15), x(45)], [x(45), x(75)]])
+  })
+
+  it('gives a lost round without a near neighbour half a step to each side', () => {
+    const g = buildGeometry([pt(0, ranks20), pt(300, [], 1)], view, 30_000)
+    const x = (seconds: number) => (seconds / ((view.to - view.from) / 1000)) * view.width
+    expect(g.outages[0]!.x0).toBeCloseTo(x(285), 5)
+    expect(g.outages[0]!.x1).toBeCloseTo(x(315), 5)
+  })
+
   it('splits runs at data gaps longer than one and a half steps', () => {
     const pts = [pt(0, ranks20), pt(30, ranks20), pt(200, ranks20), pt(230, ranks20)]
     expect(buildGeometry(pts, view, 30_000).runs).toHaveLength(2)
