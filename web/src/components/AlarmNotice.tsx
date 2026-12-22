@@ -11,8 +11,8 @@ export function AlarmNotice({ alarms, targets = [] }: { alarms: ActiveAlert[]; t
   const shown = alarms.slice(0, ALARM_NOTICE_NAMES)
   const more = alarms.length - shown.length
   return (
-    <div class="border-b border-bad/25 bg-bad-soft px-6 py-2.5 text-[13px] text-bad">
-      <div class="mx-auto flex max-w-[1400px] flex-wrap items-center gap-x-1.5" role="status">
+    <div class="border-b border-bad/25 bg-bad-soft px-4 py-2.5 text-[13px] text-bad sm:px-6">
+      <div class="mx-auto flex max-w-(--page-max-wide) flex-wrap items-center gap-x-1.5" role="status">
         <Icon name="alarms" class="mr-1" />
         <strong>{alarms.length === 1 ? t('1 alarm is active.') : t('{count} alarms are active.', { count: alarms.length })}</strong>{' '}
         <span>
@@ -24,7 +24,7 @@ export function AlarmNotice({ alarms, targets = [] }: { alarms: ActiveAlert[]; t
           ))}
           {more > 0 && ' ' + t('and {count} more', { count: more })}
         </span>
-        <a class="ml-auto font-medium underline underline-offset-2" href="/alerts" onClick={linkClick}>{t('Open alarms')}</a>
+        <a class="touch-area ml-auto font-medium underline underline-offset-2" href="/alerts" onClick={linkClick}>{t('Open alarms')}</a>
       </div>
     </div>
   )

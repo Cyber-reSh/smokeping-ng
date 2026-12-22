@@ -17,14 +17,20 @@ interface LayerProps {
 }
 
 /** A native modal dialog in the middle of the screen: the browser keeps focus inside and Escape closes it.
- * Title and footer stay in place; a long body scrolls between them. */
+ * Title and footer stay in place; a long body scrolls between them. A click beside the dialog closes it while
+ * nothing was typed into it; after that only the buttons and Escape close it, so a stray click loses no text. */
 export function Dialog({ title, description, onClose, children, footer, onSubmit, wide }: LayerProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
+  // Something was typed or chosen in the dialog.
+  const touched = useRef(false)
+  // The pointer went down beside the dialog; a drag that began inside it and ends outside is no click beside it.
+  const pressedBeside = useRef(false)
   useEffect(() => {
+    // Opening moves the focus into the dialog, so the control that had it is read first.
+    const back = document.activeElement as HTMLElement | null
     const d = ref.current
     if (d && !d.open) d.showModal()
-    const back = document.activeElement as HTMLElement | null
     return () => back?.focus?.()
   }, [])
   const body = (
@@ -43,7 +49,9 @@ export function Dialog({ title, description, onClose, children, footer, onSubmit
   const frame = 'flex max-h-[calc(100dvh-2rem)] flex-col rounded-xl border bg-card shadow-xl'
   return (
     <dialog ref={ref} aria-labelledby={`${id}-title`} onClose={onClose} onCancel={(e) => { e.preventDefault(); onClose() }}
-      onClick={(e) => { if (e.target === ref.current) onClose() }}
+      onInput={() => { touched.current = true }}
+      onPointerDown={(e) => { pressedBeside.current = e.target === ref.current }}
+      onClick={(e) => { if (e.target === ref.current && pressedBeside.current && !touched.current) onClose() }}
       class={cn('m-auto max-h-none max-w-none bg-transparent p-0 text-foreground backdrop:bg-backdrop',
         wide ? 'w-[min(40rem,calc(100vw-2rem))]' : 'w-[min(32rem,calc(100vw-2rem))]')}>
       {onSubmit

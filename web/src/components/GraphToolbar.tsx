@@ -7,7 +7,7 @@ import { t } from '../i18n'
 import { Button, buttonClass, cn } from '../ui/Button'
 import { Segmented, Switch } from '../ui/Controls'
 import { inputClass, toast } from '../ui/Feedback'
-import { Popover } from '../ui/Menu'
+import { Menu, Popover } from '../ui/Menu'
 import { Icon } from './Icon'
 
 /** The value of an <input type="datetime-local"> for a time: local time without seconds. */
@@ -98,12 +98,24 @@ export function GraphToolbar({ gv, smokeSwitch = true, heading, children }: { gv
           {t('Back to live')}
         </button>
       )}
-      {heading && <h2 class="min-w-0 truncate text-[13px] font-normal text-muted-foreground">{heading}</h2>}
+      {heading && <h2 class={cn('min-w-0 truncate text-[13px] font-normal text-muted-foreground', narrow && live && 'sr-only')}>{heading}</h2>}
       <div class="ml-auto flex flex-wrap items-center gap-x-4 gap-y-2">
         {children}
-        <Switch label={t('Logarithmic scale')} checked={log} onChange={(next) => show(view, { log: next }, true)} />
-        {smokeSwitch && <Switch label={t('Smoke')} checked={smoke} onChange={(next) => show(view, { smoke: next }, true)} />}
-        <button type="button" class={icon} aria-label={t('Copy link')} title={t('Copy the link to exactly this view')} onClick={() => void copyLink()}><Icon name="link" /></button>
+        {narrow ? (
+          // On a narrow screen the switches would take a row of their own and push the graph down.
+          <Menu label={t('Display of the graph')} icon="settings" size="icon-sm" align="end" items={[
+            { label: t('Logarithmic scale'), icon: log ? 'check' : undefined, hint: log ? t('on') : t('off'), onSelect: () => show(view, { log: !log }, true) },
+            smokeSwitch && { label: t('Smoke'), icon: smoke ? 'check' : undefined, hint: smoke ? t('on') : t('off'), onSelect: () => show(view, { smoke: !smoke }, true) },
+            'separator',
+            { label: t('Copy link'), icon: 'link', onSelect: () => void copyLink() },
+          ]} />
+        ) : (
+          <>
+            <Switch label={t('Logarithmic scale')} checked={log} onChange={(next) => show(view, { log: next }, true)} />
+            {smokeSwitch && <Switch label={t('Smoke')} checked={smoke} onChange={(next) => show(view, { smoke: next }, true)} />}
+            <button type="button" class={icon} aria-label={t('Copy link')} title={t('Copy the link to exactly this view')} onClick={() => void copyLink()}><Icon name="link" /></button>
+          </>
+        )}
       </div>
     </div>
   )

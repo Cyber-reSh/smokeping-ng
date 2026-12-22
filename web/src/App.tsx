@@ -15,6 +15,7 @@ import { Menu } from './ui/Menu'
 import { MeasuringNotice } from './components/MeasuringNotice'
 import { StaleNotice } from './components/StaleNotice'
 import { Overview } from './pages/Overview'
+import { NotFound } from './pages/NotFound'
 import { StateLegend, Tree } from './components/Tree'
 import { FALLBACK_LOSS_STEPS, FALLBACK_OVERVIEW_HOURS, FALLBACK_STEP_SECONDS, PAGE_PRELOAD_DELAY_MS, TARGETS_REFRESH_SECONDS, THEME_KEY } from './defaults'
 import { parseLossSteps } from './graph/math'
@@ -261,13 +262,14 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
   else if (path === '/import') page = <Import />
   else if (path === '/import/measurements') page = <ImportMeasurements />
   else if (match) page = <TargetDetail id={selected} />
-  else page = <Overview />
+  else if (path === '/') page = <Overview />
+  else page = <NotFound path={path} />
 
   return (
     <AppContext.Provider value={{ user, targets, checks, alarms, lossSteps, stepSeconds, overviewHours, loaded, reload, reloadSettings, openAdd: (parentId = 0) => setAdd({ parentId }), openNewFolder: (parentId = 0) => setNewFolder(parentId), signOut: onSignOut }}>
       <a class="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-[70] focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-primary-foreground" href="#main">{t('Skip to content')}</a>
       <div class="flex min-h-dvh">
-        <aside id="sidebar" class={cn('fixed inset-y-0 left-0 z-40 flex w-72 flex-col overflow-y-auto border-r bg-sidebar transition-transform md:sticky md:top-0 md:h-dvh md:w-64 md:translate-x-0',
+        <aside id="sidebar" class={cn('fixed inset-y-0 left-0 z-40 flex w-72 flex-col overflow-y-auto border-r bg-sidebar transition-transform lg:sticky lg:top-0 lg:h-dvh lg:w-64 lg:translate-x-0 2xl:w-72',
           menu ? 'translate-x-0 shadow-xl' : '-translate-x-full')}>
           <div class="flex h-14 shrink-0 items-center gap-2 px-4">
             <a href="/" class="flex items-center gap-2 font-semibold" onClick={linkClick}><BrandMark />Smokeping-ng</a>
@@ -302,9 +304,9 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
             ]} />
           </div>
         </aside>
-        {menu && <button type="button" class="fixed inset-0 z-30 bg-backdrop md:hidden" aria-label={t('Close the menu')} onClick={() => setMenu(false)} />}
+        {menu && <button type="button" class="fixed inset-0 z-30 bg-backdrop lg:hidden" aria-label={t('Close the menu')} onClick={() => setMenu(false)} />}
         <div class="flex min-w-0 flex-1 flex-col">
-          <header class="sticky top-0 z-20 flex h-14 items-center gap-2 border-b bg-background/95 px-3 backdrop-blur md:hidden">
+          <header class="sticky top-0 z-20 flex h-14 items-center gap-2 border-b bg-background/95 px-3 backdrop-blur short:static lg:hidden">
             <button type="button" class={buttonClass('ghost', 'icon')} aria-expanded={menu} aria-controls="sidebar" onClick={() => setMenu(!menu)}><Icon name="menu" /><span class="sr-only">{t('Menu')}</span></button>
             <a href="/" class="flex min-w-0 items-center gap-2 font-semibold" onClick={linkClick}><BrandMark /><span class="truncate">Smokeping-ng</span></a>
             <span class="ml-auto" />

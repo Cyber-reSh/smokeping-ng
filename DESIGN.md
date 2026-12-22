@@ -12,6 +12,7 @@ colors:
   hover: "#f1f1f3"
   border: "#e4e4e7"
   input: "#d9d9de"
+  field: "#8f8f98"
   primary: "#18181b"
   primary-foreground: "#fafafa"
   brand: "#2459d1"
@@ -153,7 +154,9 @@ Every colour is a custom property in `web/src/ui/theme.css`, mapped to Tailwind 
 - **card / popover:** cards, and menus, dialogs and toasts that float above the page.
 - **muted / muted-foreground:** quiet grounds (segmented controls, skeletons, avatar) and secondary text.
 - **hover:** the hover ground of rows and ghost buttons.
-- **border / input:** hairlines of cards and regions; borders of controls.
+- **border / input:** hairlines of cards and regions; borders of buttons, and of cards under the pointer.
+- **field:** the border of text fields and selects. It holds a contrast of 3 to 1 against the card and the page in
+  light and dark, so the edge of a field reads without its label; `web/src/ui/theme.test.ts` checks it.
 
 ### Action
 - **primary / primary-foreground:** the default button, the chosen filter chip, the current segment. Black in light, white in dark.
@@ -186,9 +189,11 @@ Headings, labels and buttons are written in sentence case.
 
 The shell is a sidebar of 16rem beside the content. The sidebar holds, top to bottom: the BrandMark with the product name, the search button with Ctrl K, the page navigation with the red alarm count, the "Endpoints" header with Add endpoint, New folder and Import, the filter field, the tree, the state legend, and the account row with the account menu.
 
-Below the `lg` breakpoint the sidebar becomes a drawer over a scrim, opened from a sticky header that also carries search and the alarm count.
+Below the `lg` breakpoint the sidebar becomes a drawer over a scrim, opened from a sticky header that also carries search and the alarm count. From `2xl` on the sidebar is 18rem wide. The tree in it is one stop for the Tab key; the arrow keys move between its rows.
 
-Pages sit in `Page` (`web/src/ui/Page.tsx`), up to 1400px wide with 1.5rem side padding. Each starts with `PageHeader`: breadcrumbs, title, a muted line, actions on the right, a hairline below. Sections are 2rem apart; cards sit in grids with a 1rem gap.
+Pages sit in `Page` (`web/src/ui/Page.tsx`) with 1.5rem side padding. Pages of text and forms hold to `--page-max` (1400px); pages of graphs and cards (overview, folder, host, Compare) pass `wide` and use the screen up to `--page-max-wide` (2400px). Each page starts with `PageHeader`: breadcrumbs, title, a muted line, actions on the right, a hairline below; the header also names the page in the browser tab. Sections are 2rem apart; cards sit in grids with a 1rem gap and take as many columns as fit (`--card-min`, `--card-min-large`, `--row-min`).
+
+The main graph is `--graph-height` tall: it grows with the height of the window between 11rem and 44rem. The `short` variant (a window up to 30rem high) lets the sticky header scroll away and tightens the page header, so the content keeps the screen. The layout values above are custom properties next to the colours in `theme.css`.
 
 ## Elevation
 
@@ -205,18 +210,21 @@ The components live in `web/src/ui/` and are built on Preact with native element
 - **Button** (`Button.tsx`): variants default, outline, ghost, secondary, destructive; sizes sm, md, icon, icon-sm. `buttonClass()` gives the same look to links.
 - **Controls** (`Controls.tsx`): `Dot`, `Badge`, `Count`, `Switch` (role switch), `Segmented` (pressed buttons in a group), `Tabs` (arrow keys, Home, End), `Kbd`, `Skeleton`, `Card`, `Empty`.
 - **Menu and Popover** (`Menu.tsx`): a trigger with `aria-haspopup`, arrow keys, Home and End, Escape returns focus to the trigger.
-- **Dialog** (`Dialog.tsx`): native `<dialog>` with `showModal`, always in the middle of the screen, with a title, an optional description, a footer, an optional form. `wide` gives longer forms and lists more room; title and actions stay while the body scrolls. Forms never open as a panel from the side.
+- **Dialog** (`Dialog.tsx`): native `<dialog>` with `showModal`, always in the middle of the screen, with a title, an optional description, a footer, an optional form. `wide` gives longer forms and lists more room; title and actions stay while the body scrolls. Forms never open as a panel from the side. A click beside the dialog closes it while nothing was typed; afterwards only its buttons and Escape do. Closing returns the focus to the control that opened it.
 - **Feedback** (`Feedback.tsx`): `confirmAction` (with type-to-confirm for deletions that take hosts with them), `toast` (errors stay until closed, others close after `TOAST_SECONDS`), `Field`, `CopyField`, `inputClass`.
 - **Page** (`Page.tsx`): `Page`, `PageHeader`, `SectionTitle`.
 
 ### Host card
-A card with the state dot, name, folder and address on the left, the median and the loss on the right in tabular figures, and the compact smoke graph below (taller for hosts that need attention). A host with a problem or an alarm gets a line with its state in words underneath.
+A card with the state dot, name, folder and address on the left, the median and the loss on the right in tabular figures, and the compact smoke graph below (taller for hosts that need attention). A host with a problem or an alarm gets a line with its state in words underneath. Loss of a host that answers stays in the muted text colour.
+
+### Host row
+The short form of the card for long lists: state dot, name, folder and address, median and loss in one row without a graph.
 
 ### Folder or host
 A host is a state mark and its name. A folder is the filled folder symbol with the worst state of its hosts as a mark at its corner, its name set stronger (`FolderGlyph`). The same pair appears in the sidebar, the search, the folder cards and the folder page title. A folder card sits on the sidebar ground, names the worst hosts in trouble and ends with a chevron; it never carries a graph.
 
 ### Overview
-State chips filter the hosts (`?state=`), the segmented range sets the graph span (`?range=`). Without a filter: "Problems now" as large cards, then the folders, then "Answer cleanly" and "No data or off" as small cards. Folder pages list subfolders above hosts.
+State chips filter the hosts (`?state=`), the segmented range sets the graph span (`?range=`). Without a filter: "Problems now" as large cards, then the folders, then "Answer cleanly" and "No data or off" as small cards or, with the view "Compact", as host rows. A narrow screen starts with Compact, a wide one with Graphs; the choice is remembered. Folder pages list subfolders above hosts; the line under the name of a folder gives every count the colour of its own state.
 
 ### Trash
 Deleted folders, hosts and checks share one list: symbol, name, what comes back with it and where it was. "Restore" is the plain button, "Delete for good" the quiet red one behind a confirmation. Deleting something that lands here needs no typed name.
@@ -235,6 +243,8 @@ A dialog with a combobox: hosts with their state and numbers, folders, pages and
 - Use `confirmAction` for anything that deletes, and `toast` to report a result.
 - Use tabular figures for numbers that line up.
 - Keep every control reachable by keyboard with a visible focus ring.
+- Give a small text link or switch the `touch-area` utility, so it is easy to hit on a touch screen.
+- Ask before a page with unsaved input is left (`useLeaveGuard` in `web/src/router.ts`).
 
 ### Don't
 - Add a second accent hue.

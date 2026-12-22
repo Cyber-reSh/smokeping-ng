@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'preact/hooks'
+import { useCallback, useEffect, useState } from 'preact/hooks'
 import { api, type SettingItem } from '../api'
 import { Alert } from '../components/Alert'
 import { t, tn } from '../i18n'
 import { Icon } from '../components/Icon'
 import { Button, cn } from '../ui/Button'
-import { Badge, Count, Switch } from '../ui/Controls'
-import { inputClass, toast } from '../ui/Feedback'
+import { Badge, Count, Skeleton, Switch } from '../ui/Controls'
+import { confirmAction, inputClass, toast } from '../ui/Feedback'
+import { useLeaveGuard } from '../router'
 import { useApp } from '../state'
 import { Page, PageHeader } from '../ui/Page'
 
@@ -152,13 +153,23 @@ export function Settings() {
   const [busy, setBusy] = useState(false)
   const [query, setQuery] = useState('')
   const [onlyChanged, setOnlyChanged] = useState(false)
-  useEffect(() => {
-    api.settings().then((r) => { setItems(r.settings); setProblems(r.problems ?? []) }).catch(setError)
+  const [loading, setLoading] = useState(true)
+  const load = useCallback(() => {
+    setLoading(true)
+    setError(null)
+    api.settings().then((r) => { setItems(r.settings); setProblems(r.problems ?? []) }).catch(setError).finally(() => setLoading(false))
   }, [])
+  useEffect(load, [load])
 
   const update = (n: SettingItem) => setItems((all) => all.map((x) => (x.key === n.key ? n : x)))
   const valueOf = (i: SettingItem) => draft[i.key] ?? i.value
   const dirty = items.filter((i) => draft[i.key] !== undefined && draft[i.key] !== i.value)
+  useLeaveGuard(dirty.length > 0, () => confirmAction({
+    title: t('Leave the settings without saving?'),
+    body: tn(dirty.length, '{count} change is not saved yet. It is lost when you leave the page.', '{count} changes are not saved yet. They are lost when you leave the page.', { count: dirty.length }),
+    action: t('Leave without saving'),
+  }))
+  const jumpTo = (group: string) => document.getElementById(`group-${group}`)?.scrollIntoView({ block: 'start' })
 
   const saveAll = async () => {
     setBusy(true)
@@ -215,9 +226,24 @@ export function Settings() {
         description={t('Most changes apply right away. Settings read at start take effect after the server restarts. Values from the environment or a file can be overridden here; Reset returns to the default.')} />
       <div class="space-y-4">
         <Alert error={error} />
+        {error != null && items.length === 0 && !loading && <Button onClick={load}>{t('Try again')}</Button>}
         {problems.map((p) => <Alert key={p} error={p} kind="warning" />)}
       </div>
-      <div class="grid items-start gap-6 lg:grid-cols-[13rem_minmax(0,1fr)]">
+      {loading && items.length === 0 && (
+        <div class="space-y-4" role="status" aria-busy="true">
+          <span class="sr-only">{t('Loading the settings…')}</span>
+          {[0, 1, 2].map((n) => <Skeleton key={n} class="h-40 rounded-xl" />)}
+        </div>
+      )}
+      {items.length > 0 && groups.size > 1 && (
+        <div class="sticky top-14 z-10 -mx-4 mb-4 border-b bg-background/95 px-4 py-2 backdrop-blur short:top-0 sm:-mx-6 sm:px-6 lg:hidden">
+          <select class={inputClass} aria-label={t('Go to a group of settings')} value="" onChange={(e) => { jumpTo(e.currentTarget.value); e.currentTarget.value = '' }}>
+            <option value="">{t('Go to a group of settings…')}</option>
+            {[...groups].map(([g, list]) => <option key={g} value={g}>{titleOf(g)} ({list.length})</option>)}
+          </select>
+        </div>
+      )}
+      <div class={cn('grid items-start gap-6 lg:grid-cols-[13rem_minmax(0,1fr)]', items.length === 0 && 'hidden')}>
         <nav class="hidden lg:sticky lg:top-4 lg:block" aria-label={t('Groups of settings')}>
           <ul class="space-y-0.5">
             {[...groups].map(([g, list]) => (
@@ -244,7 +270,7 @@ export function Settings() {
             const live = list.filter((i) => !i.restart)
             const atStart = list.filter((i) => i.restart)
             return (
-              <section key={group} id={`group-${group}`} class="scroll-mt-4 overflow-hidden rounded-xl border bg-card shadow-xs" aria-labelledby={`group-${group}-title`}>
+              <section key={group} id={`group-${group}`} class="scroll-mt-32 overflow-hidden lg:scroll-mt-4 rounded-xl border bg-card shadow-xs" aria-labelledby={`group-${group}-title`}>
                 <h2 id={`group-${group}-title`} class="border-b bg-muted/40 px-5 py-3 text-sm font-semibold">{titleOf(group)}</h2>
                 <div class="divide-y">{live.map(row)}</div>
                 {atStart.length > 0 && (

@@ -102,7 +102,7 @@ export function Toaster() {
 
 /* ---------- Fields ---------- */
 
-export const inputClass = 'h-9 w-full min-w-0 rounded-md border border-input bg-card px-3 text-sm shadow-xs placeholder:text-muted-foreground disabled:opacity-50 aria-invalid:border-bad'
+export const inputClass = 'h-9 w-full min-w-0 rounded-md border border-field bg-card px-3 text-sm shadow-xs placeholder:text-muted-foreground disabled:opacity-50 aria-invalid:border-bad'
 
 /** A label with its control, a help text and an error that says what to change. */
 export function Field({ label, help, error, children, class: cls }: { label: ComponentChildren; help?: ComponentChildren; error?: string; children: ComponentChildren; class?: string }) {

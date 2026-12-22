@@ -93,6 +93,8 @@ export function Tree({ targets, checks, alarms = [], selected, stepSeconds = 30,
   const [hint, setHint] = useState<{ id: number; zone: Zone } | null>(null)
   const [closed, setClosed] = useState(readClosed)
   const [filter, setFilter] = useState('')
+  // The row the keyboard was on last. The tree is one stop for the Tab key; the arrow keys move inside it.
+  const [active, setActive] = useState(0)
   useEffect(() => { try { localStorage.setItem(TREE_CLOSED_KEY, JSON.stringify([...closed])) } catch { /* private mode keeps it for this page */ } }, [closed])
   const toggle = (id: number, open?: boolean) => setClosed((c) => {
     const n = new Set(c)
@@ -158,11 +160,25 @@ export function Tree({ targets, checks, alarms = [], selected, stepSeconds = 30,
 
   // Folder names are set stronger than host names, so the two read apart even without their marks.
   const rowClass = (x: Target, on: boolean) => cn(
-    'flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-md px-1.5 text-[13px] outline-none pointer-coarse:h-10',
+    'flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-md px-1.5 text-[13px] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring pointer-coarse:h-10',
     on ? 'bg-hover font-medium text-foreground' : cn(x.kind === 'folder' ? 'font-medium text-foreground' : 'text-muted-foreground hover:text-foreground', 'hover:bg-hover'),
     dragging === x.id && 'opacity-50',
     hint?.id === x.id && (hint.zone === 'into' ? 'ring-2 ring-ring' : hint.zone === 'before' ? 'shadow-[inset_0_2px_0_var(--ring)]' : 'shadow-[inset_0_-2px_0_var(--ring)]'),
   )
+
+  // The rows on the screen, top to bottom. One of them takes the Tab key: the row the keyboard was on, else the
+  // open host or folder, else the first row.
+  const visible: number[] = []
+  const walk = (parent: number) => {
+    for (const x of childrenOf(targets, parent)) {
+      if (q && !keep.has(x.id)) continue
+      visible.push(x.id)
+      if (x.kind === 'folder' && (Boolean(q) || !closed.has(x.id))) walk(x.id)
+    }
+  }
+  walk(0)
+  const tabStop = visible.includes(active) ? active : visible.includes(selected) ? selected : visible[0]
+  const stop = (id: number) => (id === tabStop ? 0 : -1)
 
   const render = (parent: number, depth: number) => {
     const items = childrenOf(targets, parent).filter((x) => !q || keep.has(x.id))
@@ -184,7 +200,7 @@ export function Tree({ targets, checks, alarms = [], selected, stepSeconds = 30,
                       <Icon name={open ? 'down' : 'right'} class="size-3.5" />
                     </button>
                   ) : <span class="w-6 shrink-0" />}
-                  <a href={targetPath(x)} onClick={linkClick} data-tree-row={x.id} data-folder="" aria-expanded={filled ? open : undefined}
+                  <a href={targetPath(x)} onClick={linkClick} data-tree-row={x.id} data-folder="" aria-expanded={filled ? open : undefined} tabIndex={stop(x.id)}
                     class={rowClass(x, selected === x.id)} aria-current={selected === x.id ? 'page' : undefined} title={x.name} {...dnd(x)}>
                     <FolderGlyph state={state} />
                     <span class="truncate">{x.name}</span>
@@ -200,7 +216,7 @@ export function Tree({ targets, checks, alarms = [], selected, stepSeconds = 30,
           const label = hostLabel(summary, stepSeconds)
           return (
             <li key={x.id} class="pl-6">
-              <a href={targetPath(x)} onClick={linkClick} data-tree-row={x.id} class={rowClass(x, selected === x.id)} {...dnd(x)}
+              <a href={targetPath(x)} onClick={linkClick} data-tree-row={x.id} tabIndex={stop(x.id)} class={rowClass(x, selected === x.id)} {...dnd(x)}
                 aria-current={selected === x.id ? 'page' : undefined} title={`${x.name} · ${label}`}>
                 <span class="flex w-[18px] shrink-0 justify-center"><StateDot state={summary.state} label={label} /></span>
                 <span class="truncate">{x.name}</span>
@@ -241,7 +257,8 @@ export function Tree({ targets, checks, alarms = [], selected, stepSeconds = 30,
         <input type="search" class={cn(inputClass, 'h-8 text-[13px]')} placeholder={t('Filter by name or address')} aria-label={t('Filter hosts and folders')}
           value={filter} onInput={(e) => setFilter(e.currentTarget.value)} />
       </div>
-      <nav aria-label={t('Monitored endpoints')} class="px-2" onKeyDown={keys}>
+      <nav aria-label={t('Monitored endpoints')} class="px-2" onKeyDown={keys}
+        onFocusIn={(e) => { const id = Number((e.target as HTMLElement).dataset?.treeRow); if (id) setActive(id) }}>
         {tree ?? <p class="px-2 py-1 text-[13px] text-muted-foreground">{t('Nothing matches "{text}".', { text: filter.trim() })}</p>}
       </nav>
     </div>
