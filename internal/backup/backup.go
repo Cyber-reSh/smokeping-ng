@@ -219,11 +219,10 @@ func (s *Service) Run(ctx context.Context) {
 		interval := vals.Duration("backup.interval_hours")
 		var timer <-chan time.Time
 		if interval > 0 {
-			next := interval
+			// Without a copy so far, one is due now.
+			var next time.Duration
 			if last, ok := Latest(vals); ok {
 				next = last.Add(interval).Sub(s.now())
-			} else {
-				next = 0
 			}
 			if next <= 0 {
 				next = interval
