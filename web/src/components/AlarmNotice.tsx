@@ -24,7 +24,7 @@ export function AlarmNotice({ alarms, targets = [] }: { alarms: ActiveAlert[]; t
           ))}
           {more > 0 && ' ' + t('and {count} more', { count: more })}
         </span>
-        <a class="ml-auto font-medium underline underline-offset-2" href="/alerts" onClick={linkClick}>{t('Open alarms')}</a>
+        <a class="touch-area ml-auto font-medium underline underline-offset-2" href="/alerts" onClick={linkClick}>{t('Open alarms')}</a>
       </div>
     </div>
   )

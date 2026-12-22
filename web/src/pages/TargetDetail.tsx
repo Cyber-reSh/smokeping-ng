@@ -34,7 +34,7 @@ export function TargetDetail({ id }: { id: number }) {
   const target = app.targets.find((x) => x.id === id)
   if (!target) {
     return (
-      <Page>
+      <Page wide>
         <PageHeader title={t('Not found')} />
         <Empty title={t('This item does not exist (any more). Pick another one in the list.')}
           action={<a class={buttonClass('outline')} href="/" onClick={linkClick}>{t('Open the overview')}</a>} />
@@ -95,8 +95,8 @@ function Crumbs({ target }: { target: Target }) {
   return (
     <nav aria-label={t('Breadcrumb')} class="mb-1">
       <ol class="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
-        <li><a class="hover:text-foreground" href="/" onClick={linkClick}>{t('Overview')}</a></li>
-        {chain.map((f) => <li key={f.id} class="flex items-center gap-1"><Icon name="right" class="size-3" /><a class="hover:text-foreground" href={targetPath(f)} onClick={linkClick}>{f.name}</a></li>)}
+        <li><a class="touch-area hover:text-foreground" href="/" onClick={linkClick}>{t('Overview')}</a></li>
+        {chain.map((f) => <li key={f.id} class="flex items-center gap-1"><Icon name="right" class="size-3" /><a class="touch-area hover:text-foreground" href={targetPath(f)} onClick={linkClick}>{f.name}</a></li>)}
       </ol>
     </nav>
   )
@@ -110,11 +110,11 @@ function FolderView({ target }: { target: Target }) {
   const below = hostsBelow(app.targets, target.id)
   const inside = folderSummary(app.targets, app.checks, target.id)
   return (
-    <Page>
+    <Page wide>
       <PageHeader crumbs={<Crumbs target={target} />} title={target.name} mark={<FolderGlyph state={inside.state} ground="bg-background" />}
         description={<>
           {tn(below.length, '{n} host in this folder and below', '{n} hosts in this folder and below', { n: below.length })}
-          {inside.words && <span class={inside.state ? TONE_TEXT[toneOf(inside.state)] : undefined}> · {inside.words}</span>}
+          {inside.parts.map((p) => <span key={p.state}> · <span class={TONE_TEXT[toneOf(p.state)]}>{p.text}</span></span>)}
         </>}
         actions={<>
           {below.length > 1 && <a class={buttonClass('outline')} href={`/compare?hosts=${below.slice(0, COMPARE_MAX_HOSTS).map((id) => targetKey(app.targets.find((x) => x.id === id) ?? { id })).join(',')}`} onClick={linkClick}><Icon name="compare" />{t('Compare hosts')}</a>}
@@ -303,12 +303,12 @@ function HostView({ target }: { target: Target }) {
     { id: 'traces', label: t('Traces') },
   ]
   return (
-    <Page>
+    <Page wide>
       <PageHeader crumbs={<Crumbs target={target} />} title={target.name}
         badge={
           <span class="inline-flex" aria-label={hostLabel(summary, step)}><StateBadge state={summary.state} /></span>
         }
-        description={<>{summary.main && summary.state !== 'off' && summary.state !== 'ok' && <span class={TONE_TEXT[toneOf(summary.state)]}>{detailOf(summary.state, summary.main.row, step)} · </span>}{target.address} · <span>{check?.enabled ? t('{label} every {n} s', { label: labelOf(check), n: data?.probe?.stepSeconds ?? (check.stepSeconds || stepSeconds) }) : t('No active check')}</span></>}
+        description={<>{summary.main && summary.state !== 'off' && summary.state !== 'ok' && <span class={TONE_TEXT[toneOf(summary.state)]}>{detailOf(summary.state, summary.main.row, step)} · </span>}{target.address} · <span>{check?.enabled ? t('{label} every {n} s', { label: labelOf(check), n: data?.probe?.stepSeconds ?? step }) : t('No active check')}</span></>}
         actions={<>
           <a class={buttonClass('outline')} href={`/compare?hosts=${targetKey(target)}`} onClick={linkClick} aria-label={t('Compare with other hosts')}><Icon name="compare" />{t('Compare')}</a>
           <Actions target={target} />

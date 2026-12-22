@@ -26,6 +26,7 @@
   --hover: #f1f1f3;
   --border: #e4e4e7;
   --input: #d9d9de;
+  --field: #8f8f98;
   --primary: #18181b;
   --primary-foreground: #fafafa;
   --brand: #2459d1;
@@ -59,6 +60,15 @@
   --stage-work: #b0307a;
   --stage-transfer: #6b7280;
   color-scheme: light;
+  /* Layout. Pages hold to --page-max; pages that show graphs or many cards use the screen up to --page-max-wide.
+     The graph grows with the height of the window between its two limits. Cards and rows take as many columns
+     as fit with their smallest width. */
+  --page-max: 1400px;
+  --page-max-wide: 2400px;
+  --graph-height: clamp(11rem, 46dvh, 44rem);
+  --card-min: 22rem;
+  --card-min-large: 26rem;
+  --row-min: 17rem;
 }
 
 :root[data-theme='dark'] {
@@ -72,6 +82,7 @@
   --hover: #1f1f23;
   --border: #27272a;
   --input: #3f3f46;
+  --field: #686870;
   --primary: #fafafa;
   --primary-foreground: #18181b;
   --brand: #7aa3ff;
@@ -119,6 +130,7 @@
     --hover: #1f1f23;
     --border: #27272a;
     --input: #3f3f46;
+    --field: #686870;
     --primary: #fafafa;
     --primary-foreground: #18181b;
     --brand: #7aa3ff;
@@ -168,6 +180,7 @@
   --color-hover: var(--hover);
   --color-border: var(--border);
   --color-input: var(--input);
+  --color-field: var(--field);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-brand: var(--brand);
@@ -216,6 +229,17 @@
   }
   dialog::backdrop {
     background: var(--backdrop);
+  }
+}
+
+/* A window that is low, such as a phone held sideways: the frame around the content gives way to the content. */
+@custom-variant short (@media (max-height: 30rem));
+
+/* On a touch screen a small link or button keeps its look and its place and gets a taller area to hit. */
+@utility touch-area {
+  @media (pointer: coarse) {
+    padding-block: 0.5rem;
+    margin-block: -0.5rem;
   }
 }
 

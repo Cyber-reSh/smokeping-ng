@@ -102,7 +102,7 @@ export function SmokeGraph({ title, rangeText, points, from, to, stepSeconds, lo
     <>
     <section class="overflow-hidden rounded-xl border bg-card shadow-xs" aria-label={t('Smoke graph')}>
       {toolbar}
-      <div class="px-2 pt-3"><div class="relative h-72 sm:h-80" ref={wrap}>
+      <div class="px-2 pt-3"><div class="relative h-(--graph-height)" ref={wrap}>
         <canvas
           ref={canvas}
           role="img"
@@ -145,8 +145,8 @@ export function SmokeGraph({ title, rangeText, points, from, to, stepSeconds, lo
       {probe && <p>{t('Probe')}: {probeText(probe, t)}</p>}
       <p class="ml-auto flex flex-wrap items-center gap-x-3">
         {onZoom && <span class="hidden md:inline">{t('Drag across the graph to zoom in. Ctrl and the mouse wheel zoom around the pointer; with the graph selected the arrow keys move it, plus and minus zoom, 0 resets.')}</span>}
-        <button type="button" class="inline-flex items-center gap-1 font-medium text-foreground hover:underline" onClick={saveImage}><Icon name="download" class="size-3.5" />{t('Save as image')}</button>
-        <button type="button" class="font-medium text-foreground hover:underline" aria-pressed={table} onClick={() => setTable(!table)}>
+        <button type="button" class="touch-area inline-flex items-center gap-1 font-medium text-foreground hover:underline" onClick={saveImage}><Icon name="download" class="size-3.5" />{t('Save as image')}</button>
+        <button type="button" class="touch-area font-medium text-foreground hover:underline" aria-pressed={table} onClick={() => setTable(!table)}>
           {table ? t('Hide table') : t('Show values as table')}
         </button>
       </p>

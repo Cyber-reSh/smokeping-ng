@@ -18,8 +18,9 @@ export const RANGES: Array<{ id: string; label: string; short: string; hours: nu
 /** Share of a folder row at its top and bottom edge where a dragged item lands before or after it; between them it lands inside. */
 export const DROP_EDGE_SHARE = 0.3
 
-/** Screens up to this width get the compact graph toolbar (the sm breakpoint of Tailwind, 40rem). */
-export const NARROW_QUERY = '(max-width: 40rem)'
+/** Screens up to this width (the sm breakpoint of Tailwind, 40rem) and windows up to this height (the `short`
+ * variant of the theme, 30rem) get the compact graph toolbar, so the graph starts higher on the screen. */
+export const NARROW_QUERY = '(max-width: 40rem), (max-height: 30rem)'
 
 /** The shortest range the graph can zoom in to, in seconds. */
 export const MIN_SPAN_SECONDS = 120
@@ -168,3 +169,13 @@ export const TREE_CLOSED_KEY = 'spng-tree-closed'
 
 /** Key in the browser storage that remembers the chosen theme: light, dark or empty for the system. */
 export const THEME_KEY = 'spng-theme'
+
+/** The name of the product in the title of the browser tab, after the name of the page. */
+export const PRODUCT_NAME = 'Smokeping-ng'
+
+/** Below this width of the screen the hosts without a problem start as short rows on the start page; from it
+ * on they start as cards with a graph. The choice made with the switch on the page wins over both. */
+export const OVERVIEW_COMPACT_BELOW_PX = 640
+
+/** Where the browser keeps the chosen view of the hosts without a problem ("graphs" or "compact"). */
+export const OVERVIEW_VIEW_KEY = 'spng-overview-view'

@@ -1,4 +1,5 @@
-import { FALLBACK_OVERVIEW_HOURS, OVERVIEW_PROBLEMS_MAX, RANGES } from '../defaults'
+import { useState } from 'preact/hooks'
+import { FALLBACK_OVERVIEW_HOURS, OVERVIEW_COMPACT_BELOW_PX, OVERVIEW_PROBLEMS_MAX, OVERVIEW_VIEW_KEY, RANGES } from '../defaults'
 import { t, tn } from '../i18n'
 import { linkClick, navigate, useSearch } from '../router'
 import { childrenOf, useApp } from '../state'
@@ -35,13 +36,31 @@ function setParam(key: string, value: string | null) {
   navigate(`${location.pathname}${s ? `?${s}` : ''}`, true)
 }
 
-/** The start page: what needs attention now, then the folders, then every other host as a card. */
+type HostView = 'graphs' | 'compact'
+
+/** The view of the hosts without a problem: the stored choice, else short rows on a narrow screen and cards with
+ * a graph on a wide one. */
+function startView(): HostView {
+  try {
+    const stored = localStorage.getItem(OVERVIEW_VIEW_KEY)
+    if (stored === 'graphs' || stored === 'compact') return stored
+  } catch { /* private mode: the width decides */ }
+  return typeof matchMedia === 'function' && matchMedia(`(max-width: ${OVERVIEW_COMPACT_BELOW_PX - 1}px)`).matches ? 'compact' : 'graphs'
+}
+
+/** The start page: what needs attention now, then the folders, then every other host as a card or a short row. */
 export function Overview() {
   const app = useApp()
   const params = new URLSearchParams(useSearch())
+  const [view, setView] = useState<HostView>(startView)
+  const chooseView = (next: string) => {
+    const v: HostView = next === 'compact' ? 'compact' : 'graphs'
+    setView(v)
+    try { localStorage.setItem(OVERVIEW_VIEW_KEY, v) } catch { /* private mode keeps it for this page */ }
+  }
   if (!app.loaded) {
     return (
-      <Page>
+      <Page wide>
         <PageHeader title={t('Overview')} />
         <div class="grid gap-4 md:grid-cols-3" aria-busy="true">{[0, 1, 2].map((i) => <Skeleton key={i} class="h-44 rounded-xl" />)}</div>
       </Page>
@@ -49,7 +68,7 @@ export function Overview() {
   }
   if (app.targets.length === 0) {
     return (
-      <Page>
+      <Page wide>
         <PageHeader title={t('Welcome')} />
         <div class="mx-auto mt-10 flex max-w-xl flex-col items-center gap-3 rounded-xl border border-dashed px-8 py-12 text-center">
           <span class="grid size-11 place-items-center rounded-full bg-muted"><Icon name="overview" /></span>
@@ -106,7 +125,7 @@ export function Overview() {
   )
 
   return (
-    <Page>
+    <Page wide>
       <PageHeader title={t('Overview')}
         description={tn(hosts.length, '{n} host is monitored.', '{n} hosts are monitored.', { n: hosts.length })}
         actions={<>
@@ -117,6 +136,10 @@ export function Overview() {
       <div class="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2">
         {chips}
         <p class="text-xs text-muted-foreground">{preset ? t('Last {range}', { range: t(RANGES.find((r) => r.id === preset)!.label) }) : tn(hours, 'Last {n} hour', 'Last {n} hours', { n: hours })}</p>
+        {fine.length + quiet.length > 0 && (
+          <Segmented class="ml-auto" label={t('View of the hosts without a problem')} value={view} onChange={chooseView}
+            options={[{ id: 'graphs', label: t('Graphs'), title: t('Every host as a card with its graph') }, { id: 'compact', label: t('Compact'), title: t('Every host as a short row, for long lists') }]} />
+        )}
       </div>
       <div class="space-y-8">
 
@@ -125,7 +148,7 @@ export function Overview() {
           <section aria-labelledby="bucket-title">
             <SectionTitle id="bucket-title">{t(bucket.label)}</SectionTitle>
             {inBucket(bucket).length
-              ? <HostTiles hosts={inBucket(bucket)} label={t(bucket.label)} showPath hours={hours} large={bucket.id !== 'ok'} />
+              ? <HostTiles hosts={inBucket(bucket)} label={t(bucket.label)} showPath hours={hours} large={bucket.id === 'down' || bucket.id === 'degraded'} compact={view === 'compact' && (bucket.id === 'ok' || bucket.id === 'quiet')} />
               : <p class="text-muted-foreground">{t('No host is in this state now.')}</p>}
           </section>
           {folderSection}
@@ -150,13 +173,13 @@ export function Overview() {
           {fine.length > 0 && (
             <section aria-labelledby="fine-title">
               <SectionTitle id="fine-title">{t('Answer cleanly')}</SectionTitle>
-              <HostTiles hosts={fine} label={t('Answer cleanly')} showPath hours={hours} />
+              <HostTiles hosts={fine} label={t('Answer cleanly')} showPath hours={hours} compact={view === 'compact'} />
             </section>
           )}
           {quiet.length > 0 && (
             <section aria-labelledby="quiet-title">
               <SectionTitle id="quiet-title">{t('No data or off')}</SectionTitle>
-              <HostTiles hosts={quiet} label={t('No data or off')} showPath hours={hours} />
+              <HostTiles hosts={quiet} label={t('No data or off')} showPath hours={hours} compact={view === 'compact'} />
             </section>
           )}
         </>

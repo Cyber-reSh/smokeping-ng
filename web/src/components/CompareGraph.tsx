@@ -97,7 +97,7 @@ export function CompareGraph({ series, from, to, logScale, rangeText, onToggle, 
     <>
     <section class="overflow-hidden rounded-xl border bg-card shadow-xs" aria-label={t('Comparison graph')}>
       {toolbar}
-      <div class="px-2 pt-3"><div class="relative h-72 sm:h-80" ref={wrap}>
+      <div class="px-2 pt-3"><div class="relative h-(--graph-height)" ref={wrap}>
         <canvas
           ref={canvas}
           role="img"
@@ -178,7 +178,7 @@ export function CompareGraph({ series, from, to, logScale, rangeText, onToggle, 
           : t('The lines show the median round trip time of every host. A short mark in the lowest lane of the graph is a round with lost packets, a hollow ring on a line the same.')}
         {onZoom ? ' ' + t('Drag across the graph to zoom in. Ctrl and the mouse wheel zoom around the pointer; with the graph selected the arrow keys move it, plus and minus zoom, 0 resets.') : ''}
       </span>
-      <button type="button" class="ml-auto inline-flex items-center gap-1 font-medium text-foreground hover:underline" onClick={saveImage}><Icon name="download" class="size-3.5" />{t('Save as image')}</button>
+      <button type="button" class="touch-area ml-auto inline-flex items-center gap-1 font-medium text-foreground hover:underline" onClick={saveImage}><Icon name="download" class="size-3.5" />{t('Save as image')}</button>
     </p>
     </>
   )

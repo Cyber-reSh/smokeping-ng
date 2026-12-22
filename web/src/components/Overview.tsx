@@ -43,6 +43,46 @@ function fmt(n: number): string {
   return String(Number(n.toFixed(n < 10 ? 1 : 0)))
 }
 
+/** What a card and a row say about a host: where it is, its median, its loss and whether an alarm is active. */
+function hostFacts(app: ReturnType<typeof useApp>, target: Target, summary: HostSummary, showPath?: boolean) {
+  const status = summary.main?.row.status
+  const tone = toneOf(summary.state)
+  return {
+    alarm: app.alarms.some((a) => a.targetId === target.id),
+    tone,
+    median: status?.medianMs !== undefined && status.medianMs !== null ? `${fmt(status.medianMs)} ms` : '–',
+    loss: status?.loss !== undefined && status.loss !== null ? t('{loss} % loss', { loss: fmt(status.loss) }) : '',
+    // A colour reports a state: loss below the limits of a host that answers stays in the quiet text colour.
+    lossClass: status?.loss && tone !== 'ok' ? TONE_TEXT[tone] : 'text-muted-foreground',
+    where: [showPath && target.parentId ? pathOf(app.targets, target.parentId) : '', target.address].filter(Boolean).join(' · '),
+  }
+}
+
+/** One host as a short row: state, name, place, median and loss. For long lists of hosts without a problem. */
+export function HostRow({ target, summary, showPath }: { target: Target; summary: HostSummary; showPath?: boolean }) {
+  const app = useApp()
+  const { alarm, tone, median, loss, lossClass, where } = hostFacts(app, target, summary, showPath)
+  return (
+    <li class="min-w-0" data-view="compact">
+      <a href={targetPath(target)} onClick={linkClick} title={target.name}
+        class="flex h-full items-center gap-2.5 rounded-lg border bg-card px-3 py-2 shadow-xs transition-[border-color,box-shadow] hover:border-input hover:shadow-sm">
+        <StateDot state={summary.state} label={undefined} />
+        <span class="min-w-0 flex-1">
+          <span class="block truncate font-medium">{target.name}</span>
+          <span class="block truncate text-xs text-muted-foreground">{where}</span>
+        </span>
+        <span class="shrink-0 text-right">
+          <span class="block font-semibold num">{median}</span>
+          {summary.state !== 'ok'
+            ? <span class={cn('block text-xs', TONE_TEXT[tone])}>{stateName(summary.state)}</span>
+            : loss && <span class={cn('block text-xs num', lossClass)}>{loss}</span>}
+        </span>
+        {alarm && <span class="shrink-0 rounded bg-bad-soft px-1.5 text-xs font-medium text-bad">{t('Alarm')}</span>}
+      </a>
+    </li>
+  )
+}
+
 /** One host as a card: state, median and loss in numbers, and a smoke graph of its main check. */
 export function HostTile({ target, summary, showPath, hours, large }: { target: Target; summary: HostSummary; showPath?: boolean; hours: number; large?: boolean }) {
   const app = useApp()
@@ -72,14 +112,9 @@ export function HostTile({ target, summary, showPath, hours, large }: { target: 
   const step = main?.check.stepSeconds || app.stepSeconds
   const hasChecks = app.checks.some((c) => c.targetId === target.id)
   const text = main ? detailOf(summary.state, main.row, step) : ''
-  const alarm = app.alarms.some((a) => a.targetId === target.id)
-  const status = main?.row.status
-  const tone = toneOf(summary.state)
-  const median = status?.medianMs !== undefined && status.medianMs !== null ? `${fmt(status.medianMs)} ms` : '–'
-  const loss = status?.loss !== undefined && status.loss !== null ? t('{loss} % loss', { loss: fmt(status.loss) }) : ''
-  const where = [showPath && target.parentId ? pathOf(app.targets, target.parentId) : '', target.address].filter(Boolean).join(' · ')
+  const { alarm, tone, median, loss, lossClass, where } = hostFacts(app, target, summary, showPath)
   return (
-    <li ref={ref} class="min-w-0">
+    <li ref={ref} class="min-w-0" data-view="graph">
       <a href={targetPath(target)} onClick={linkClick} title={target.name}
         class="group block h-full rounded-xl border bg-card p-4 shadow-xs transition-[border-color,box-shadow] hover:border-input hover:shadow-sm">
         <div class="flex items-start gap-2.5">
@@ -90,7 +125,7 @@ export function HostTile({ target, summary, showPath, hours, large }: { target: 
           </div>
           <div class="-mt-1 shrink-0 text-right">
             <p class="font-semibold num">{median}</p>
-            {loss && <p class={cn('text-xs num', status?.loss ? TONE_TEXT[tone === 'ok' ? 'warn' : tone] : 'text-muted-foreground')}>{loss}</p>}
+            {loss && <p class={cn('text-xs num', lossClass)}>{loss}</p>}
           </div>
         </div>
         <div class="mt-3" aria-hidden="true">
@@ -111,24 +146,34 @@ export function HostTile({ target, summary, showPath, hours, large }: { target: 
   )
 }
 
-/** Hosts as cards, the worst first. */
-export function HostTiles({ hosts, label, showPath, hours, large }: { hosts: Target[]; label: string; showPath?: boolean; hours?: number; large?: boolean }) {
+/** Hosts as cards with a graph, or as short rows with `compact`, the worst first. The columns follow the width:
+ * as many as fit with the smallest width of a card, so a wide screen shows more hosts side by side. */
+export function HostTiles({ hosts, label, showPath, hours, large, compact }: { hosts: Target[]; label: string; showPath?: boolean; hours?: number; large?: boolean; compact?: boolean }) {
   const app = useApp()
   const summaries = new Map(hosts.map((h) => [h.id, summarize(app.checks, h.id)]))
+  const sorted = worstFirst(hosts, summaries)
+  if (compact) {
+    return (
+      <ul aria-label={label} class="grid grid-cols-[repeat(auto-fill,minmax(min(var(--row-min),100%),1fr))] gap-2">
+        {sorted.map((h) => <HostRow key={h.id} target={h} summary={summaries.get(h.id)!} showPath={showPath} />)}
+      </ul>
+    )
+  }
   return (
-    <ul aria-label={label} class={cn('grid gap-4', large ? 'md:grid-cols-2 xl:grid-cols-3' : 'sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4')}>
-      {worstFirst(hosts, summaries).map((h) => <HostTile key={h.id} target={h} summary={summaries.get(h.id)!} showPath={showPath} hours={hours ?? app.overviewHours} large={large} />)}
+    <ul aria-label={label} class={cn('grid gap-4', large ? 'grid-cols-[repeat(auto-fill,minmax(min(var(--card-min-large),100%),1fr))]' : 'grid-cols-[repeat(auto-fill,minmax(min(var(--card-min),100%),1fr))]')}>
+      {sorted.map((h) => <HostTile key={h.id} target={h} summary={summaries.get(h.id)!} showPath={showPath} hours={hours ?? app.overviewHours} large={large} />)}
     </ul>
   )
 }
 
 /** What the hosts below a folder add up to: their number, the states that need a word, and the worst state. */
-export function folderSummary(targets: Target[], checks: Check[], folderId: number): { total: number; state?: HostState; words: string } {
+export function folderSummary(targets: Target[], checks: Check[], folderId: number): { total: number; state?: HostState; words: string; parts: Array<{ state: HostState; text: string }> } {
   const counts = countBelow(targets, checks, folderId)
   const total = Object.values(counts).reduce((a, b) => a + b, 0)
   const state = total ? worst((Object.keys(counts) as HostState[]).filter((k) => counts[k] > 0)) : undefined
-  const words = (['down', 'error', 'degraded', 'nodata'] as HostState[]).filter((k) => counts[k] > 0).map((k) => `${counts[k]} ${stateWord(k)}`).join(' · ')
-  return { total, state, words }
+  // One part per state, so a page can give each count the colour of its own state.
+  const parts = (['down', 'error', 'degraded', 'nodata'] as HostState[]).filter((k) => counts[k] > 0).map((k) => ({ state: k, text: `${counts[k]} ${stateWord(k)}` }))
+  return { total, state, words: parts.map((p) => p.text).join(' · '), parts }
 }
 
 /** A folder on an overview: how many hosts below it are in which state, and which of them have a problem. */

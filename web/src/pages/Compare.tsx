@@ -73,10 +73,10 @@ export function Compare() {
   const words = find.trim().toLowerCase()
   const listed = words ? hosts.filter((h) => `${pathOf(app.targets, h.id)} ${h.address}`.toLowerCase().includes(words)) : hosts
   return (
-    <Page>
+    <Page wide>
       <PageHeader title={t('Compare hosts')} description={t('Several hosts in one graph: the median round trip time of each as a line in its own color.')} />
       <div class="grid items-start gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
-        <aside class="rounded-xl border bg-card lg:sticky lg:top-4" aria-labelledby="compare-pick">
+        <aside class="min-w-0 rounded-xl border bg-card lg:sticky lg:top-4" aria-labelledby="compare-pick">
           <div class="flex items-baseline gap-2 border-b px-4 py-3">
             <h2 id="compare-pick" class="text-sm font-semibold">{t('Choose hosts')}</h2>
             <span class="ml-auto text-xs text-muted-foreground num">({t('{count} of {max}', { count: ids.length, max: COMPARE_MAX_HOSTS })})</span>
@@ -84,7 +84,7 @@ export function Compare() {
           {hosts.length === 0 ? <p class="p-4 text-muted-foreground">{t('Nothing is monitored yet. Add an endpoint first.')}</p> : (
             <>
               <div class="p-2"><input type="search" class={inputClass} placeholder={t('Find a host')} aria-label={t('Find a host to compare')} value={find} onInput={(e) => setFind(e.currentTarget.value)} /></div>
-              <ul class="max-h-[50vh] overflow-y-auto px-2 pb-2 lg:max-h-[60vh]">
+              <ul class="max-h-[32vh] overflow-y-auto px-2 pb-2 lg:max-h-[60vh]">
                 {listed.map((h) => {
                   const on = ids.includes(h.id)
                   const color = on ? colorAt(ids.indexOf(h.id), COMPARE_COLORS) : undefined

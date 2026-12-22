@@ -3,6 +3,11 @@
 The tab **Graph** of every host shows the smoke graph in a frame with its toolbar on top and the numbers of the range
 below it. A host with several checks or places gets a choice for each in the toolbar.
 
+The graph grows with the height of the window (`--graph-height` in `web/src/ui/theme.css`, between 11rem and 44rem)
+and with the width of the screen up to `--page-max-wide`. On a narrow screen or in a low window the switches
+**Logarithmic scale** and **Smoke** and the link to the view sit in the menu **Display of the graph** at the right end
+of the toolbar.
+
 ## What the graph shows
 
 - **Smoke.** Gray bands from the sorted pings of every round, darker toward the median. The switch **Smoke** hides
