@@ -390,6 +390,8 @@ export interface Channel {
   lastAt: string | null
   lastOk: boolean | null
   lastError: string
+  /** Messages that have not reached the channel yet and are tried again; missing on an older server. */
+  waiting?: number
 }
 export interface ChannelInput {
   name?: string

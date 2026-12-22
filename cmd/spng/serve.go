@@ -19,6 +19,7 @@ import (
 	"github.com/brightcolor/spng/internal/api"
 	"github.com/brightcolor/spng/internal/apperr"
 	"github.com/brightcolor/spng/internal/auth"
+	"github.com/brightcolor/spng/internal/backup"
 	"github.com/brightcolor/spng/internal/config"
 	"github.com/brightcolor/spng/internal/notify"
 	"github.com/brightcolor/spng/internal/privilege"
@@ -141,12 +142,15 @@ func serveUntil(ctx context.Context, configFile string, out io.Writer) int {
 	tracer := trace.NewService(st, trace.NewRaw(), vals, time.Now)
 	defer tracer.Close()
 	notifier.SetPaths(tracer)
+	notifier.SetHealth(func() []string { return sched.Health().Problems })
 	alarms.AddMaintainer(tracer.Maintain)
 	alarms.SetSink(alarmSink(tracer, notifier))
 	// The first reload ends alarms whose rule or endpoint is gone; the sink has to hear about them.
 	if err := alarms.Reload(ctx); err != nil {
 		return fail(out, err)
 	}
+	copies := backup.New(st, vals, time.Now)
+	sched.AddProblems(copies.Problems)
 	agents := agenthub.New(st, sched, vals, time.Now)
 	agents.SetObserver(alarms)
 	agents.SetSink(notifier.Event) // an agent that goes offline has no host to trace
@@ -158,6 +162,7 @@ func serveUntil(ctx context.Context, configFile string, out io.Writer) int {
 		notifier.SetValues(v)
 		tracer.SetValues(v)
 		agents.SetValues(v)
+		copies.SetValues(v)
 	})
 
 	handler := api.NewServer(api.Deps{
@@ -195,6 +200,7 @@ func serveUntil(ctx context.Context, configFile string, out io.Writer) int {
 		notifier.Run(ctx)
 	}()
 	go agents.Watch(ctx)
+	go copies.Run(ctx)
 	go func() {
 		if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
 			errc <- err
@@ -250,6 +256,51 @@ func setupCode(ctx context.Context, args []string, out io.Writer) int {
 		return fail(out, err)
 	}
 	fmt.Fprintln(out, code)
+	return 0
+}
+
+// backupNow makes a copy of the database and the key file and removes the copies beyond backup.keep. It works
+// while the server runs.
+func backupNow(ctx context.Context, args []string, out io.Writer) int {
+	fs := flag.NewFlagSet("backup", flag.ContinueOnError)
+	fs.SetOutput(out)
+	configFile := configFlag(fs)
+	fs.Usage = func() {
+		fmt.Fprintln(out, "Usage: spng backup [-config file]")
+		fmt.Fprintln(out, "The folder and the number of copies come from the settings backup.dir and backup.keep.")
+		fs.PrintDefaults()
+	}
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if err := asDataOwner(*configFile); err != nil {
+		return fail(out, err)
+	}
+	st, mgr, err := boot(ctx, *configFile)
+	if err != nil {
+		return fail(out, err)
+	}
+	defer st.Close()
+	vals := mgr.Current()
+	path, err := backup.Create(ctx, st, vals, time.Now())
+	if err != nil {
+		fmt.Fprintln(out, "The copy could not be made:", err)
+		return 1
+	}
+	fmt.Fprintf(out, "A copy of the database and the key file is in %s\n", path)
+	removed, err := backup.Prune(vals)
+	if err != nil {
+		fmt.Fprintln(out, "Old copies could not be removed:", err)
+		return 1
+	}
+	switch keep := vals.Int("backup.keep"); len(removed) {
+	case 0:
+	case 1:
+		fmt.Fprintf(out, "1 older copy was removed; the newest %d stay (setting backup.keep).\n", keep)
+	default:
+		fmt.Fprintf(out, "%d older copies were removed; the newest %d stay (setting backup.keep).\n", len(removed), keep)
+	}
+	fmt.Fprintf(out, "To go back to it, stop the server, put both files of the copy into the data folder %s and start the server.\n", vals.String("data.dir"))
 	return 0
 }
 

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'preact/hooks'
 import { api, type Channel, type TestResult } from '../api'
 import { CHANNEL_EXAMPLES } from '../defaults'
-import { t } from '../i18n'
+import { t, tn } from '../i18n'
 import { Alert } from './Alert'
 import { Icon } from './Icon'
 import { Button, cn } from '../ui/Button'
@@ -173,6 +173,12 @@ export function Channels() {
                       <code class="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">{c.scheme}</code>
                     </p>
                     <p class="mt-1 text-xs"><Status c={c} /></p>
+                    {(c.waiting ?? 0) > 0 && (
+                      <p class="mt-1 flex items-center gap-1.5 text-xs text-warn" role="status">
+                        <Icon name="clock" class="size-3.5 shrink-0" />
+                        {tn(c.waiting ?? 0, '{n} message waits and is tried again.', '{n} messages wait and are tried again.', { n: c.waiting ?? 0 })}
+                      </p>
+                    )}
                     {tests[c.id] && <TestNote r={tests[c.id] as TestResult} />}
                   </td>
                   <td class="px-3 py-2">

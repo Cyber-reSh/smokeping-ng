@@ -135,3 +135,16 @@ func TestHealthForgetsRemovedChecks(t *testing.T) {
 		t.Errorf("%d checks counted after the only check was removed, want 0", n)
 	}
 }
+
+func TestHealthNamesTheProblemsOfOtherParts(t *testing.T) {
+	e := newEnv(t, map[string]probe.Probe{"icmp": &probe.Fake{Results: []probe.Result{ok3}}}, nil)
+	var problems []string
+	e.sched.AddProblems(func() []string { return problems })
+	if h := e.sched.Health(); len(h.Problems) != 0 {
+		t.Fatalf("problems = %v, want none", h.Problems)
+	}
+	problems = []string{"The copy of the database failed: the disk is full."}
+	if h := e.sched.Health(); len(h.Problems) != 1 || h.Problems[0] != problems[0] {
+		t.Errorf("problems = %v, want the one of the other part", h.Problems)
+	}
+}

@@ -50,6 +50,7 @@ type Scheduler struct {
 	lastErr map[int64]string
 	hints   map[int64]Hints
 	stats   map[int64]*checkStat
+	others  []func() []string // problems of other parts of the server, see AddProblems
 	secrets SecretOpener
 	version string
 	limit   *probe.Limiter // the budget of every address, shared by all checks and test rounds

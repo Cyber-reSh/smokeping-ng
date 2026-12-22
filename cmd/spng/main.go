@@ -31,6 +31,7 @@ var commands = map[string]command{
 		},
 	},
 	"serve":      {summary: "run the server (web interface, API and measurements)", run: serve},
+	"backup":     {summary: "copy the database and the key file into the folder of the setting backup.dir", run: backupNow},
 	"setup-code": {summary: "print the one-time code for the first-run setup", run: setupCode},
 	"totp-reset": {summary: "turn two-step sign-in off for an account that lost its app", run: totpReset},
 }

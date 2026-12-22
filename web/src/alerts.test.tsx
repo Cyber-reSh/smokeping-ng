@@ -242,6 +242,14 @@ describe('notification channels', () => {
     expect(document.body.textContent).not.toContain('ntfy.sh')
   })
 
+  it('says how many messages wait for a channel that cannot be reached', async () => {
+    withChannels([{ ...channel, waiting: 3 }, { ...channel, id: 4, name: 'Mail', waiting: 1 }, { ...channel, id: 5, name: 'Chat', waiting: 0 }])
+    render(<App />)
+    expect(await screen.findByText('3 messages wait and are tried again.')).toBeTruthy()
+    expect(screen.getByText('1 message waits and is tried again.')).toBeTruthy()
+    expect(screen.getAllByText(/tried again/)).toHaveLength(2)
+  })
+
   it('adds a channel from an example and sends the address once', async () => {
     const calls = withChannels([], { 'POST /api/v1/notification-channels': json(201, { channel }) })
     render(<App />)

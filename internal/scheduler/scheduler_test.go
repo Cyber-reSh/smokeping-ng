@@ -391,7 +391,9 @@ func TestStoppingSavesTheRoundsThatAreFinished(t *testing.T) {
 	go func() { defer close(done); _ = e.sched.Run(ctx) }()
 	e.idle(t, len(ids)+1)
 	e.clock.Advance(30 * time.Second)
-	waitFor(t, "all probes ran", func() bool { return f.Calls() == len(ids) })
+	// A probe that was called has not returned yet, and a round counts as finished once its probe returned
+	// before the stop. The health counts a check from that moment on.
+	waitFor(t, "all probes returned", func() bool { return f.Calls() == len(ids) && e.sched.Health().Checks == len(ids) })
 	cancel()
 	<-done
 	saved := 0

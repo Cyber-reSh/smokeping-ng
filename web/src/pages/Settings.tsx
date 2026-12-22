@@ -13,6 +13,7 @@ import { Page, PageHeader } from '../ui/Page'
 const GROUP_TITLES: Record<string, string> = {
   server: 'Web server',
   data: 'Storage',
+  backup: 'Copies of the database',
   check: 'Measuring',
   health: 'Measuring health',
   status: 'State of endpoints',

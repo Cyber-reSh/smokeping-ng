@@ -32,25 +32,35 @@ type Service struct {
 	log    *slog.Logger
 	now    func() time.Time
 	after  func(time.Duration) <-chan time.Time // the waits of a collection; tests replace it
+	tick   func(time.Duration) <-chan time.Time // the wait until the waiting messages are looked at again
 
 	mu    sync.Mutex
 	vals  config.Values
 	paths PathSource
 	queue chan store.AlertEvent
 
-	// lanes holds one queue per channel while Run runs, so a slow channel delays only its own messages.
-	// Only the goroutine of Run touches it.
-	lanes   map[int64]chan func()
+	// lanes holds one worker per channel while Run runs, so a slow channel delays only its own messages. A value
+	// in the lane wakes the worker, which then sends what waits for its channel; true ignores the waits between
+	// tries. Only the goroutine of Run touches the map.
+	lanes   map[int64]chan bool
 	workers sync.WaitGroup
+	// direct holds, per channel, the messages that the database could not keep. Guarded by mu.
+	direct map[int64][]message
+
+	health func() []string // the problems the server has with itself; nil when nobody set it. Guarded by mu.
+	own    ownState        // only the goroutine that calls checkOwn touches it
 }
+
+// message is the text of one notification.
+type message struct{ title, body string }
 
 // New creates the service. The queue size comes from the setting notify.queue_size and is read once.
 func New(st *store.Store, sender Sender, c *secret.Cipher, vals config.Values, now func() time.Time) *Service {
 	if now == nil {
 		now = time.Now
 	}
-	return &Service{st: st, sender: sender, cipher: c, vals: vals, now: now, after: time.After, log: slog.Default(),
-		queue: make(chan store.AlertEvent, vals.Int("notify.queue_size"))}
+	return &Service{st: st, sender: sender, cipher: c, vals: vals, now: now, after: time.After, tick: time.After, log: slog.Default(),
+		queue: make(chan store.AlertEvent, vals.Int("notify.queue_size")), direct: map[int64][]message{}}
 }
 
 // SetValues replaces the settings.
@@ -86,8 +96,9 @@ func (s *Service) Event(ev store.AlertEvent) {
 }
 
 // Run delivers queued alarms until ctx ends. Alarms that arrive within notify.group_window_seconds of the
-// first one are collected and announced together. When ctx ends, what is waiting is still sent for up to
-// notify.shutdown_wait_seconds.
+// first one are collected and announced together. Messages that did not reach their channel wait in the database;
+// Run sends them at its start and looks after them every notify.waiting_check_seconds. When ctx ends, what is
+// waiting is still sent for up to notify.shutdown_wait_seconds, and the rest stays for the next start.
 func (s *Service) Run(ctx context.Context) {
 	send, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	defer cancel()
@@ -95,11 +106,17 @@ func (s *Service) Run(ctx context.Context) {
 	stopLimit := context.AfterFunc(ctx, func() { time.AfterFunc(wait, cancel) })
 	defer stopLimit()
 
-	s.lanes = map[int64]chan func(){}
+	s.lanes = map[int64]chan bool{}
+	_ = contain.Do("the delivery of waiting notifications", func() { s.sendWaiting(send, true) })
+	again := s.tick(s.values().Duration("notify.waiting_check_seconds"))
 	var last []store.AlertEvent
 	for ctx.Err() == nil {
 		select {
 		case <-ctx.Done():
+		case <-again:
+			_ = contain.Do("the delivery of waiting notifications", func() { s.sendWaiting(send, false) })
+			_ = contain.Do("the look at the server's own state", func() { s.checkOwn(send) })
+			again = s.tick(s.values().Duration("notify.waiting_check_seconds"))
 		case ev := <-s.queue:
 			batch := s.collect(ctx, ev)
 			if ctx.Err() != nil {
@@ -122,21 +139,25 @@ func (s *Service) Run(ctx context.Context) {
 	s.lanes = nil
 }
 
-// lane returns the queue of a channel and starts its worker on first use.
-func (s *Service) lane(id int64) chan func() {
-	if q, ok := s.lanes[id]; ok {
-		return q
+// wake tells the worker of a channel to send what waits for it, and starts the worker on first use. A worker
+// that is already told needs no second word: it reads everything that waits when it starts.
+func (s *Service) wake(ctx context.Context, id int64, force bool) {
+	q, ok := s.lanes[id]
+	if !ok {
+		q = make(chan bool, 1)
+		s.lanes[id] = q
+		s.workers.Add(1)
+		go func() {
+			defer s.workers.Done()
+			for force := range q {
+				_ = contain.Do("the delivery of a notification", func() { s.drain(ctx, id, force) })
+			}
+		}()
 	}
-	q := make(chan func(), s.values().Int("notify.queue_size"))
-	s.lanes[id] = q
-	s.workers.Add(1)
-	go func() {
-		defer s.workers.Done()
-		for job := range q {
-			_ = contain.Do("the delivery of a notification", job)
-		}
-	}()
-	return q
+	select {
+	case q <- force:
+	default:
+	}
 }
 
 // collect gathers the alarms that follow first within the grouping window. An alarm of a check that measures
@@ -335,9 +356,10 @@ func (s *Service) deliverWithin(ctx context.Context, ev store.AlertEvent, wait t
 	s.fanOut(ctx, ev.Kind, Title(ev), body)
 }
 
-// fanOut sends a message to every enabled channel in parallel. Channels that do not want to hear about ended
-// alarms are skipped for messages of kind cleared. While Run runs it only hands the message to the queues of the
-// channels; otherwise it waits until every channel has it.
+// fanOut hands a message to every enabled channel. Channels that do not want to hear about ended alarms are
+// skipped for messages of kind cleared. The message is first written to the waiting messages of each channel and
+// removed after its delivery. While Run runs, fanOut only wakes the workers of the channels; otherwise it waits
+// until every channel was tried.
 func (s *Service) fanOut(ctx context.Context, kind, title, body string) {
 	channels, err := s.st.ListChannels(ctx)
 	if err != nil {
@@ -349,22 +371,140 @@ func (s *Service) fanOut(ctx context.Context, kind, title, body string) {
 		if !ch.Enabled || (kind == store.EventCleared && !ch.SendEnded) {
 			continue
 		}
+		if _, err := s.st.AddWaiting(context.WithoutCancel(ctx), ch.ID, kind, title, body, s.now()); err != nil {
+			s.log.Warn("A notification could not be written to the database, so it is sent without waiting there. A channel that cannot be reached now loses it. Check the disk space of the data folder.",
+				"channel", ch.Name, "title", title, "problem", err.Error())
+			s.mu.Lock()
+			s.direct[ch.ID] = append(s.direct[ch.ID], message{title, body})
+			s.mu.Unlock()
+		}
 		if s.lanes != nil {
-			select {
-			case s.lane(ch.ID) <- func() { _ = s.send(ctx, ch, title, body) }:
-			default:
-				s.log.Warn("A notification was dropped because too many wait for this channel. Check why it is slow or raise the setting notify.queue_size.",
-					"channel", ch.Name, "title", title)
-			}
+			s.wake(ctx, ch.ID, false)
 			continue
 		}
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_ = s.send(ctx, ch, title, body)
+			s.drain(ctx, ch.ID, false)
 		}()
 	}
 	wg.Wait()
+}
+
+// sendWaiting gives up the messages that waited longer than notify.waiting_keep_hours and has every channel with
+// waiting messages try them again. force ignores the waits between tries, for the start of the server.
+func (s *Service) sendWaiting(ctx context.Context, force bool) {
+	keep := s.values().Duration("notify.waiting_keep_hours")
+	bg := context.WithoutCancel(ctx)
+	expired, err := s.st.ExpireWaiting(bg, s.now().Add(-keep))
+	if err != nil {
+		s.log.Warn("The waiting notifications could not be read.", "problem", err.Error())
+		return
+	}
+	for _, m := range expired {
+		msg := fmt.Sprintf("The message %q was given up after %d hours, because the channel could not be reached in that time. Check the address of the channel and send a test message.",
+			m.Title, int(keep.Hours()))
+		_ = s.st.RecordDelivery(bg, m.ChannelID, s.now(), false, msg)
+		s.log.Warn(msg, "channel_id", m.ChannelID)
+	}
+	ids, err := s.st.WaitingChannels(ctx)
+	if err != nil {
+		s.log.Warn("The waiting notifications could not be read.", "problem", err.Error())
+		return
+	}
+	for _, id := range ids {
+		if s.lanes != nil {
+			s.wake(ctx, id, force)
+		} else {
+			s.drain(ctx, id, force)
+		}
+	}
+}
+
+// drain sends what waits for a channel. It first tries the oldest message whose wait is over. When that one
+// arrives, the channel works, and all the others follow, oldest first. When it fails, the channel counts as
+// unreachable and the rest keeps waiting. Two failures in a row end the round as well.
+func (s *Service) drain(ctx context.Context, id int64, force bool) {
+	s.mu.Lock()
+	direct := s.direct[id]
+	delete(s.direct, id)
+	s.mu.Unlock()
+	rows, err := s.st.WaitingFor(ctx, id)
+	if err != nil {
+		s.log.Warn("The waiting notifications of a channel could not be read.", "channel_id", id, "problem", err.Error())
+	}
+	if len(direct) == 0 && len(rows) == 0 {
+		return
+	}
+	ch, err := s.st.GetChannel(ctx, id)
+	if err != nil {
+		return // the channel was deleted, and its messages went with it
+	}
+	if !ch.Enabled {
+		if n, _ := s.st.DeleteWaitingOf(context.WithoutCancel(ctx), id); n > 0 {
+			s.log.Info("Waiting notifications were dropped because their channel is switched off.", "channel", ch.Name, "messages", n)
+		}
+		return
+	}
+	for _, m := range direct {
+		_ = s.send(ctx, ch, m.title, m.body)
+	}
+	now, first := s.now(), -1
+	for i, m := range rows {
+		if force || !m.NextAt.After(now) {
+			first = i
+			break
+		}
+	}
+	if first < 0 || !s.sendOne(ctx, ch, rows[first]) {
+		return
+	}
+	failed := 0
+	for i, m := range rows {
+		if i == first {
+			continue
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		if s.sendOne(ctx, ch, m) {
+			failed = 0
+		} else if failed++; failed == 2 {
+			return
+		}
+	}
+}
+
+// LateNote is the line that a message carries when it could not be delivered at its first attempt.
+func LateNote(since time.Time) string {
+	return "Sent late: it has waited since " + since.UTC().Format(time.RFC3339) + ", because the channel could not be reached."
+}
+
+// sendOne sends a waiting message and removes it after the delivery. After a failure the message waits
+// notify.waiting_retry_seconds, twice as long after every further failure, at most notify.waiting_retry_max_seconds.
+func (s *Service) sendOne(ctx context.Context, ch store.Channel, m store.WaitingMessage) bool {
+	body := m.Body
+	if m.Tries > 0 {
+		body += "\n" + LateNote(m.CreatedAt)
+	}
+	var err error
+	if crash := contain.Do("the delivery of a notification", func() { err = s.send(ctx, ch, m.Title, body) }); crash != nil {
+		err = crash
+	}
+	bg := context.WithoutCancel(ctx)
+	if err == nil {
+		_ = s.st.DeleteWaiting(bg, m.ID)
+		return true
+	}
+	v := s.values()
+	wait, most := v.Duration("notify.waiting_retry_seconds"), v.Duration("notify.waiting_retry_max_seconds")
+	for i := 0; i < m.Tries && wait < most; i++ {
+		wait *= 2
+	}
+	next := s.now().Add(min(wait, max(most, v.Duration("notify.waiting_retry_seconds"))))
+	_ = s.st.DeferWaiting(bg, m.ID, next)
+	s.log.Info("The notification waits in the database and is tried again.", "channel", ch.Name, "title", m.Title, "next_try", next.UTC().Format(time.RFC3339))
+	return false
 }
 
 // send delivers one message to a channel, tries again after a failure and records the result.
@@ -410,10 +550,12 @@ func (s *Service) attempt(ctx context.Context, raw, title, body string) error {
 	return err
 }
 
-// ChannelView is a channel as the API shows it: the address is hidden.
+// ChannelView is a channel as the API shows it: the address is hidden. Waiting counts the messages that have not
+// reached the channel yet.
 type ChannelView struct {
 	store.Channel
 	Address string `json:"address"`
+	Waiting int    `json:"waiting"`
 }
 
 // List returns the channels with hidden addresses.
@@ -422,9 +564,13 @@ func (s *Service) List(ctx context.Context) ([]ChannelView, error) {
 	if err != nil {
 		return nil, err
 	}
+	waiting, err := s.st.CountWaiting(ctx)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]ChannelView, 0, len(channels))
 	for _, c := range channels {
-		out = append(out, ChannelView{Channel: c, Address: c.Scheme + "://…"})
+		out = append(out, ChannelView{Channel: c, Address: c.Scheme + "://…", Waiting: waiting[c.ID]})
 	}
 	return out, nil
 }

@@ -51,6 +51,7 @@ nav:
   - Get started:
       - Installing: install.md
       - Two-step sign-in: two-step-sign-in.md
+      - Copies of the database: backup.md
   - Measure:
       - Checks: checks.md
       - Ping settings: ping-settings.md

@@ -136,3 +136,9 @@ func nullID(id int64) any {
 	}
 	return id
 }
+
+// CopyTo writes a complete, consistent copy of the database to a new file while the server keeps working.
+func (s *Store) CopyTo(ctx context.Context, path string) error {
+	_, err := s.db.ExecContext(ctx, "VACUUM INTO ?", filepath.ToSlash(path))
+	return err
+}

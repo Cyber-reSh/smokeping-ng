@@ -13,6 +13,7 @@ import { Count, Kbd } from './ui/Controls'
 import { ConfirmHost, Toaster } from './ui/Feedback'
 import { Menu } from './ui/Menu'
 import { MeasuringNotice } from './components/MeasuringNotice'
+import { StaleNotice } from './components/StaleNotice'
 import { Overview } from './pages/Overview'
 import { StateLegend, Tree } from './components/Tree'
 import { FALLBACK_LOSS_STEPS, FALLBACK_OVERVIEW_HOURS, FALLBACK_STEP_SECONDS, TARGETS_REFRESH_SECONDS, THEME_KEY } from './defaults'
@@ -109,6 +110,9 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
   const [stepSeconds, setStepSeconds] = useState(FALLBACK_STEP_SECONDS)
   const [overviewHours, setOverviewHours] = useState(FALLBACK_OVERVIEW_HOURS)
   const [error, setError] = useState<unknown>(null)
+  // Why the latest refresh failed, and when the list was last loaded; the notice in the page tells both.
+  const [lost, setLost] = useState<unknown>(null)
+  const [freshAt, setFreshAt] = useState<number | null>(null)
   const [problems, setProblems] = useState<string[]>([])
   const [alarms, setAlarms] = useState<ActiveAlert[]>([])
   const [add, setAdd] = useState<{ parentId: number } | null>(null)
@@ -122,8 +126,10 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
       setTargets(r.targets)
       setChecks(r.checks)
       setError(null)
+      setLost(null)
+      setFreshAt(Date.now())
     } catch (e) {
-      setError(e)
+      setLost(e)
     }
     setLoaded(true)
     // A failed health request must not hide the endpoints; the notice simply stays as it was.
@@ -146,7 +152,16 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
   useEffect(() => {
     void reload()
     void reloadSettings()
-    return refreshEvery(TARGETS_REFRESH_SECONDS, () => void reload())
+    // A device that loses or regains its network says so; the page then looks at once and does not wait for its turn.
+    const look = () => void reload()
+    window.addEventListener('offline', look)
+    window.addEventListener('online', look)
+    const stop = refreshEvery(TARGETS_REFRESH_SECONDS, look)
+    return () => {
+      stop()
+      window.removeEventListener('offline', look)
+      window.removeEventListener('online', look)
+    }
   }, [reload, reloadSettings])
   useEffect(() => setMenu(false), [path])
 
@@ -285,6 +300,7 @@ function Signed({ user, version, onSignOut }: { user: User; version: string; onS
             {alarms.length > 0 && <a href="/alerts" class={buttonClass('ghost', 'sm', 'text-bad')} onClick={linkClick} aria-label={tn(alarms.length, '{n} alarm active', '{n} alarms active', { n: alarms.length })}><Icon name="alarms" /><span aria-hidden="true" class="num">{alarms.length}</span></a>}
           </header>
           <main id="main" tabIndex={-1} class="min-w-0 flex-1 outline-none">
+            <StaleNotice error={lost} since={freshAt} onRetry={() => void reload()} />
             <AlarmNotice alarms={alarms} targets={targets} />
             <MeasuringNotice problems={problems} />
             {page}
