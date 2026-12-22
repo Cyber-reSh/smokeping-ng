@@ -84,6 +84,10 @@ func Create(ctx context.Context, st *store.Store, vals config.Values, at time.Ti
 		return "", apperr.New("backup_failed", fmt.Sprintf("The database could not be copied to %q: %s.", root, reason(err)),
 			"Check the free space there; a copy needs about as much as the database itself.")
 	}
+	// The copy holds what the database holds, so only the owner may read it, as with the database itself.
+	if err := os.Chmod(filepath.Join(part, DatabaseName), 0o600); err != nil {
+		return "", unusable(root, err)
+	}
 	key := keyFile(vals)
 	raw, err := os.ReadFile(key)
 	if err != nil {
